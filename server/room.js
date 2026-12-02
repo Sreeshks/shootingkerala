@@ -184,30 +184,35 @@ class Room {
         if (now >= p.respawnAt) this.spawn(p);
         continue;
       }
-      if (p.bot) this.think(p, dt, now);
-      const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, this.speedFor ? this.speedFor(p) : 1);
-      p.x = pos.x; p.y = pos.y; p.a = p.input.a;
-
-      if (p.input.sw && p.loadout.length > 1) {
-        p.ammoBy[p.weapon] = p.ammo;
-        p.wi = (p.wi + 1) % p.loadout.length;
-        p.weapon = p.loadout[p.wi];
-        p.ammo = p.ammoBy[p.weapon] ?? WEAPONS[p.weapon].mag;
-        p.reloadUntil = 0;
-        p.lastShot = now - WEAPONS[p.weapon].interval + 250;
-      }
-      p.input.sw = false;
-      const w = WEAPONS[p.weapon];
-      if (p.reloadUntil && now >= p.reloadUntil) { p.ammo = w.mag; p.reloadUntil = 0; }
-      if (p.input.reload && !p.reloadUntil && p.ammo < w.mag) p.reloadUntil = now + w.reload;
-      p.input.reload = false;
-      if (p.input.fire && !p.reloadUntil && p.ammo > 0 && now - p.lastShot >= w.interval && !SK.inWater(this.map, p.x, p.y)) {
-        this.fire(p, w, now);
-      }
+      this.updatePlayer(p, dt, now);
     }
 
     this.updateBullets(dt, now);
     this.updatePickups(now);
+  }
+
+  // move, switch, reload and shoot for one living player
+  updatePlayer(p, dt, now) {
+    if (p.bot) this.think(p, dt, now);
+    const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, this.speedFor ? this.speedFor(p) : 1);
+    p.x = pos.x; p.y = pos.y; p.a = p.input.a;
+
+    if (p.input.sw && p.loadout.length > 1) {
+      p.ammoBy[p.weapon] = p.ammo;
+      p.wi = (p.wi + 1) % p.loadout.length;
+      p.weapon = p.loadout[p.wi];
+      p.ammo = p.ammoBy[p.weapon] ?? WEAPONS[p.weapon].mag;
+      p.reloadUntil = 0;
+      p.lastShot = now - WEAPONS[p.weapon].interval + 250;
+    }
+    p.input.sw = false;
+    const w = WEAPONS[p.weapon];
+    if (p.reloadUntil && now >= p.reloadUntil) { p.ammo = w.mag; p.reloadUntil = 0; }
+    if (p.input.reload && !p.reloadUntil && p.ammo < w.mag) p.reloadUntil = now + w.reload;
+    p.input.reload = false;
+    if (p.input.fire && !p.reloadUntil && p.ammo > 0 && now - p.lastShot >= w.interval && !SK.inWater(this.map, p.x, p.y)) {
+      this.fire(p, w, now);
+    }
   }
 
   fire(p, w, now) {

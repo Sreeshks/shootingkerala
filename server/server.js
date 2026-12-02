@@ -10,7 +10,8 @@ const { RaceRoom } = require("./race.js");
 const { AdventureRoom } = require("./adventure.js");
 const { SnakesRoom } = require("./snakes.js");
 const { LudoRoom } = require("./ludo.js");
-const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
+const { ZombieRoom } = require("./zombie.js");
+const ROOM_TYPES = { zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start

@@ -7,6 +7,7 @@ import { buildPerson, buildGun, projectileMesh, buildProp } from "./person3d.js"
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
 import { createLudo } from "./ludo3d.js";
+import { createZombies } from "./zombies3d.js";
 
 const SK = window.SK;
 const { C, WEAPONS, DISTRICTS, VEHICLES } = SK;
@@ -55,13 +56,14 @@ const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
 let gameMode = store.get("mode", "shoot");
-if (!["shoot", "race", "hide", "adventure", "snakes", "ludo"].includes(gameMode)) gameMode = "shoot";
+if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore a big Kerala, from Bekal Fort to Kovalam. Take jobs in the towns: draw water, deliver chaya, pluck coconuts, fish. Walking makes you tired, so stop for chaya and pazhampori at the shops. Top points shine on the giant LED boards. 20-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
+  zombie: "Night has fallen on the village and the zombies are coming. Team up with friends (and helper bots) and survive wave after wave. Runners are fast, the big Thadiyan takes a lot of bullets. Coins for every zombie, bonus for every wave survived.",
   ludo: "Ludo on a wooden 3D board. Roll a 6 to bring a pawn out, cut other pawns to send them back to their yard, and get all four home first. Play solo with up to 4, or in teams (partners sit opposite). Winner gets 60 coins.",
   snakes: "Paambum Koniyum on a big 3D board in a Kerala courtyard. Roll the dice, climb the wooden ladders, and try not to get swallowed by the snakes. A 6 rolls again, land exactly on 100 to win. Play solo, or in teams: once you're home you keep rolling for your teammate. Winner gets 50 coins.",
   hide: "Prop hunt! Hiders turn into a kudam, vaikol, chakka, cycle… and blend in with the real ones. Seekers must grab the right one: grab a real object and you're dizzy for 2 s. Hiders whistle every 25 s. Survive for 30 coins.",
@@ -73,13 +75,13 @@ function renderModes() {
   document.body.classList.toggle("home-shoot", gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo");
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
-  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo" };
+  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala" };
   $("#modeTitle").textContent = MODE_NAME[gameMode];
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
   $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
-  $("#createBtn").textContent = gameMode === "snakes" || gameMode === "ludo" ? "Create board room" : gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
+  $("#createBtn").textContent = gameMode === "zombie" ? "Create zombie room" : gameMode === "snakes" || gameMode === "ludo" ? "Create board room" : gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
   const max = { max: 640, accel: 640, turn: 3.1 };
   $("#vehCards").innerHTML = Object.values(VEHICLES).map((v) => `<button class="veh-card ${v.id === vehicle ? "sel" : ""}" data-veh="${v.id}" aria-pressed="${v.id === vehicle}">
       <span class="em">${v.emoji}</span><b>${v.name}</b>
@@ -190,13 +192,14 @@ function startGame(res) {
   $("#lockHint").classList.add("hidden");
   $("#teamScore").classList.toggle("hidden", !teamMode);
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "board-game", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "board-game", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
   myDg = null; if (curMode === "hide") renderDgBar();
   race.goUntil = 0; race.lastPhase = null;
   if (BOARD[curMode]) { BOARD[curMode].start(res); document.body.classList.add("board-game"); }
-  else if (res.map + (res.mode === "hide" ? ":d" : "") !== builtKey) buildWorld(SK.getMap(res.map), res.mode === "hide");
+  else if (res.map + (res.mode === "hide" ? ":d" : "") !== builtKey || night) { setNight(false); buildWorld(SK.getMap(res.map), res.mode === "hide"); }
+  if (curMode === "zombie") { setNight(true); if (!ZB) ZB = createZombies(scene, (x, y) => SK.heightAt(MAP, x, y)); ZB.clear(); }
   snaps = []; latest = null; announceQ = []; prevPlaces = new Map();
   lastPhase = null; banked = 0; matchKey = null; lastMyAlive = true;
   $("#home").classList.add("hidden");
@@ -246,7 +249,8 @@ function exitGame() {
   engineStop();
   const bg = boardGame();
   if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "board-game", "hider", "seeker");
+  if (night) { setNight(false); if (ZB) ZB.clear(); buildWorld(homeMap(), gameMode === "hide"); }
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "board-game", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
@@ -301,7 +305,22 @@ function handleEvents(s) {
       case "spark": fxSpark(e.x, e.y); break;
       case "boom": fxBoom(e.x, e.y, e.r); sfx("boom", e.x, e.y); break;
       case "blocked": fxRing(e.x, e.y); break;
+      case "zdie": {
+        const z = (latest.zs || []).find((q) => q[0] === e.id);
+        if (ZB) ZB.die(z ? { id: z[0], x: e.x, y: e.y, a: z[3], kind: z[5] } : { id: e.id, x: e.x, y: e.y, a: 0, kind: e.k });
+        fxSpark(e.x, e.y);
+        if (e.by === myId) { dmgText(e.x, e.y, `+${e.coins} 🪙`, "heal"); sfx("kill"); }
+        break;
+      }
+      case "groan": sfx("groan", e.x, e.y); break;
+      case "wave_start": queueAnnounce(`🧟 Wave ${e.wave}`, e.wave === 1 ? "Stay together and keep shooting!" : `${e.count} zombies are coming`); sfx("die"); break;
+      case "wave_clear": queueAnnounce(`✅ Wave ${e.wave} survived!`, `+${e.bonus} coins · everyone is back up`); sfx("kill"); break;
+      case "zdown":
+        if (e.id === myId) killedByText = "🧟 The zombies got you. Your friends can hold on!";
+        pushFeed(`🧟 <b>${esc(e.name)}</b> is down`, e.id === myId ? "me" : "info");
+        break;
       case "hit":
+        if (ZB && typeof e.id === "string" && e.id[0] === "z") ZB.hit(e.id);
         dmgText(e.x, e.y, "-" + e.dmg, e.by === myId ? "mine" : "");
         if (e.by === myId) { sfx("hit"); hitMarker(); }
         if (e.id === myId) { sfx("hit"); hurtFlash(); }
@@ -420,7 +439,8 @@ scene.fog = new THREE.Fog(SKY, 700, 2600);
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 2, 4000);
 
-scene.add(new THREE.HemisphereLight("#e8f6ff", "#4f7f3c", 1.15));
+const hemi = new THREE.HemisphereLight("#e8f6ff", "#4f7f3c", 1.15);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight("#fff0d2", 2.0);
 sun.position.set(-500, 900, -300);
 sun.castShadow = !isTouch;
@@ -428,6 +448,20 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -650, right: 650, top: 650, bottom: -650, near: 10, far: 2500 });
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
+
+// Zombie Kerala happens at night: moonlight, dark fog and a lantern that follows you
+const lantern = new THREE.PointLight("#ffc77a", 0, 520, 1.4);
+scene.add(lantern);
+let night = false;
+function setNight(on) {
+  if (on === night) return;
+  night = on;
+  hemi.color.set(on ? "#4a5a8a" : "#e8f6ff"); hemi.groundColor.set(on ? "#1a2414" : "#4f7f3c"); hemi.intensity = on ? 0.55 : 1.15;
+  sun.color.set(on ? "#9fb4ff" : "#fff0d2"); sun.intensity = on ? 0.55 : 2.0;
+  lantern.intensity = on ? 2.4 : 0;
+  if (on) { scene.background = new THREE.Color("#0b1630"); scene.fog.color.set("#0b1630"); scene.fog.near = 250; scene.fog.far = 1700; camera.far = 2000; camera.updateProjectionMatrix(); }
+}
+let ZB = null;
 
 const lamCache = new Map();
 const lambert = (color, extra = {}) => {
@@ -1486,6 +1520,14 @@ function sfx(kind, x, y) {
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.5);
     return;
   }
+  if (kind === "groan") {
+    const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+    o.type = "sawtooth"; o.frequency.setValueAtTime(110 + Math.random() * 40, t); o.frequency.linearRampToValueAtTime(70, t + 0.9);
+    f.type = "lowpass"; f.frequency.value = 500;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+    o.connect(f).connect(g).connect(actx.destination); o.start(t); o.stop(t + 1.05);
+    return;
+  }
   if (kind === "dice") {
     // dice rattling on the tray
     for (let i = 0; i < 6; i++) {
@@ -1738,6 +1780,18 @@ function noteClock(serverT, localT) {
 const INTERP_DELAY = 110;
 // other players: draw them slightly in the past between two snapshots; if a snapshot is late,
 // keep them moving along their last direction for a short while instead of freezing
+function interpZombies() {
+  if (!snaps.length || !latest.zs) return [];
+  const renderT = Date.now() + (clockOffset || 0) - INTERP_DELAY;
+  let a = snaps[0], b = snaps[snaps.length - 1];
+  for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
+  const span = b.t - a.t, t = Math.max(0, Math.min(1.5, span > 0 ? (renderT - a.t) / span : 1));
+  const prev = new Map((a.zs || []).map((z) => [z[0], z]));
+  return (b.zs || []).map((z) => {
+    const p = prev.get(z[0]) || z;
+    return { id: z[0], x: lerp(p[1], z[1], t), y: lerp(p[2], z[2], t), a: lerpAng(p[3], z[3], Math.min(1, t)), hp: z[4], kind: z[5] };
+  });
+}
 function interpPlayers() {
   if (!snaps.length) return [];
   const renderT = Date.now() + (clockOffset || 0) - INTERP_DELAY;
@@ -1843,6 +1897,10 @@ function frame(nowP) {
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
   }
   for (const [id, av] of avatars) if (!seen.has(id)) { av.dispose(); avatars.delete(id); }
+  if (curMode === "zombie" && ZB) {
+    ZB.update(interpZombies(), dt, me.x, me.y, 2100);
+    lantern.position.set(me.x + Math.cos(view.yaw) * 90, SK.heightAt(MAP, me.x, me.y) + 120, me.y + Math.sin(view.yaw) * 90);
+  }
 
   if (latest.cars) { renderCars(dt, 0); carPrompt(); }
 
@@ -1889,8 +1947,8 @@ function updateHud(s) {
   if (!mine) return;
   const secs = Math.ceil(s.timeLeft / 1000);
   const live = s.phase === "playing" || s.phase === "seeking" || s.phase === "hiding";
-  const hurry = (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
-  $("#timer").textContent = live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
+  const hurry = curMode !== "zombie" && (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
+  $("#timer").textContent = curMode === "zombie" ? (s.phase !== "playing" ? "Night over" : s.ws === "break" ? `Wave ${s.wave + 1} in ${Math.ceil(s.breakLeft / 1000)}` : `🧟 Wave ${s.wave} · ${s.left} left`) : live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
   $("#timer").classList.toggle("hurry", hurry);
   $("#board").classList.toggle("hurry", hurry);
   const bar = curMode === "adventure" ? Math.round(mine.en ?? 100) : Math.max(0, mine.hp);
@@ -2046,6 +2104,7 @@ function helpFor(mode) {
   const common = [["Full map", k("M")], ["Scoreboard (hold)", k("Tab")], ["Controls (this)", k("H")], ["Sound on/off", k("N")]];
   const pc = {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
+    zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
     adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
     ludo: [["Roll the dice", k("Space") + " or the 🎲 button"], ["Move a pawn", "Click a glowing pawn, or " + k("1") + "…" + k("4")], ["6", "Bring a pawn out, and roll again"], ["Cut a pawn", "Land on it: it goes back to its yard, you roll again"], ["★ squares", "Safe: no cutting there"], ["Win", "All 4 pawns home (exact roll)"], ["Team mode", "Partners sit opposite and can't cut each other"], ["Sound on/off", k("N")]],
@@ -2054,13 +2113,14 @@ function helpFor(mode) {
   }[mode] || [];
   const phone = {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
+    zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
     adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
     ludo: [["Roll the dice", "Tap 🎲 Roll"], ["Move a pawn", "Tap a glowing pawn"], ["6", "Bring a pawn out, roll again"], ["Win", "All 4 pawns home first"]],
     snakes: [["Roll the dice", "Tap 🎲 Roll"], ["Ladder / snake", "Up the ladder, down the snake"], ["Win", "Land exactly on 100"], ["Team mode", "Once home, you roll for your teammate"]],
     race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
   }[mode] || [];
-  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo" }[mode];
+  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala" }[mode];
   $("#helpTitle").textContent = `Controls · ${name}`;
   $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
 }
@@ -2191,6 +2251,11 @@ function showResults(s) {
     title = top && top.coins > 0 ? (top.id === myId ? "You're the top collector! 👑" : `${top.name} is the top collector! 👑`) : "Adventure over";
     sub = d0 && d0.coins > 0 ? `${d0.district} collected the most coins 🏆` : "";
     crown = !!(top && top.coins > 0);
+  } else if (curMode === "zombie") {
+    const waves = Math.max(0, (r.wave || 1) - 1);
+    title = `🧟 Night over: you survived ${waves} wave${waves === 1 ? "" : "s"}`;
+    sub = top && top.kills > 0 ? `${top.id === myId ? "You" : top.name} got the most zombies (${top.kills}) · best night: wave ${r.best || waves}` : "";
+    crown = !!(top && top.kills > 0);
   } else if (curMode === "hide") {
     const me0 = r.players.find((p) => p.id === myId);
     title = r.winner === "hiders" ? "Hiders win! 🙈" : "Seekers win! 👀";
@@ -2243,6 +2308,7 @@ function drawMinimap() {
   mmx.fillStyle = "#5b3420";
   for (const b of MAP.rects) mmx.fillRect(b.x * sx, b.y * sy, Math.max(1, b.w * sx), Math.max(1, b.h * sy));
   for (const [, x, y] of latest.pickups) { mmx.fillStyle = "#f2b632"; mmx.fillRect(x * sx - 1.5, y * sy - 1.5, 3, 3); }
+  if (curMode === "zombie") { mmx.fillStyle = "#ff3b2f"; for (const z of latest.zs || []) mmx.fillRect(z[1] * sx - 1.5, z[2] * sy - 1.5, 3, 3); mmx.fillStyle = "#7ff3ff"; for (const p of latest.players) if (p.id !== myId && p.al) mmx.fillRect(p.x * sx - 2, p.y * sy - 2, 4, 4); }
   if (curMode === "race") for (const p of latest.players) if (p.id !== myId) { mmx.fillStyle = p.c; mmx.beginPath(); mmx.arc(p.x * sx, p.y * sy, 3.5, 0, Math.PI * 2); mmx.fill(); }
   const leader = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId);
   if (leader) { mmx.font = "12px serif"; mmx.textAlign = "center"; mmx.fillText("👑", leader.x * sx, leader.y * sy + 4); }
@@ -2287,7 +2353,7 @@ function boot() {
   lobbyBuild();
   buildWorld(homeMap(), gameMode === "hide");
   MapUI.renderCards();
-  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide")) buildWorld(SK.getMap(id), gameMode === "hide"); });
+  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide" || gameMode === "zombie")) buildWorld(SK.getMap(id), gameMode === "hide"); });
   requestAnimationFrame(frame);
 }
 let booted = false;
