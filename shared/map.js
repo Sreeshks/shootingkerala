@@ -65,6 +65,7 @@
     tea: { speed: 0.8 },
     water: { speed: 0.45, swim: true },
     bridge: { speed: 1 },
+    land: { speed: 1 },
   };
 
   // house walls with doorways
@@ -355,14 +356,199 @@
     CIRCUIT.trees.push(...coco(placed));
   }
 
+
+  // =====================================================================
+  // KERALAM — the adventure map, north (Kasaragod) to south (Thiruvananthapuram)
+  // =====================================================================
+  const KERALAM = (() => {
+    const W = 2400, H = 7200;
+    let ks = 9001;
+    const kr = () => ((ks = (ks * 16807) % 2147483647) / 2147483647);
+    const rects = [], trees = [], props = [], zones = [], roads = [], floors = [], rings = [], labels = [], landmarks = [];
+    const lat = (x, y, w, h) => rects.push({ x, y, w, h, kind: "laterite" });
+    const stone = (x, y, w, h) => rects.push({ x, y, w, h, kind: "stone" });
+    const lm = (id, name, ml, x, y, r = 220) => { landmarks.push({ id, name, ml, x, y, r }); labels.push([x, y - r * 0.55, name]); };
+
+    // coast, sea and the national highway
+    zones.push({ type: "water", shape: "rect", x: -20, y: -20, w: 280, h: H + 40 });
+    floors.push({ x: 260, y: 0, w: 130, h: H, kind: "sand" });
+    roads.push({ x: 830, y: 0, w: 80, h: H });
+
+    // ---- Kasaragod: Bekal Fort (round, by the sea) ----
+    {
+      const cx = 560, cy = 470, R = 175;
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        if (Math.abs(a - Math.PI / 2) < 0.25) continue; // gate facing the road side (south)
+        lat(Math.round(cx + Math.cos(a) * R - 20), Math.round(cy + Math.sin(a) * R - 20), 40, 40);
+      }
+      rects.push({ x: cx - 40, y: cy - 40, w: 80, h: 80, kind: "laterite" });
+      roads.push({ x: 560 - 30, y: 645, w: 60, h: 40 }, { x: 560, y: 660, w: 300, h: 50 });
+      lm("bekal", "Bekal Fort", "ബേക്കൽ കോട്ട", cx, cy, 230);
+    }
+    // ---- Kannur: St. Angelo Fort (square, with bastions) ----
+    {
+      const x = 400, y = 1100, w = 360, h = 300, t = 26;
+      lat(x, y, w, t); lat(x, y + h - t, 140, t); lat(x + 220, y + h - t, w - 220, t);
+      lat(x, y, t, h); lat(x + w - t, y, t, h);
+      for (const [bx, by] of [[x - 25, y - 25], [x + w - 45, y - 25], [x - 25, y + h - 45], [x + w - 45, y + h - 45]]) lat(bx, by, 70, 70);
+      roads.push({ x: 560, y: 1400, w: 270, h: 50 });
+      lm("angelo", "St. Angelo Fort", "സെന്റ് ആഞ്ചലോ കോട്ട", x + w / 2, y + h / 2, 230);
+    }
+    // ---- Kozhikode beach + lighthouse ----
+    rects.push({ x: 300, y: 1960, w: 44, h: 44, kind: "lighthouse" });
+    floors.push({ x: 390, y: 1850, w: 300, h: 260, kind: "sand" });
+    lm("kozhikode", "Kozhikode Beach", "കോഴിക്കോട് ബീച്ച്", 480, 1980, 220);
+    // ---- Wayanad: Edakkal rocks in the hills ----
+    for (const [x, y, w, h] of [[1800, 1700, 120, 90], [1940, 1760, 90, 140], [1860, 1880, 150, 70], [2050, 1680, 80, 80], [1760, 1840, 60, 60]]) rects.push({ x, y, w, h, kind: "rock" });
+    lm("edakkal", "Edakkal Rocks", "എടക്കൽ ഗുഹ", 1910, 1800, 230);
+    // ---- Palakkad: Fort with a moat, Malampuzha dam, paddy and karimpana ----
+    {
+      const x = 1250, y = 2780, w = 500, h = 420, t = 28;
+      zones.push({ type: "water", shape: "rect", x: x - 70, y: y - 70, w: w + 140, h: h + 140 });
+      zones.push({ type: "land", shape: "rect", x: x - 8, y: y - 8, w: w + 16, h: h + 16 });
+      zones.push({ type: "bridge", shape: "rect", x: x + w / 2 - 50, y: y + h, w: 100, h: 80 });
+      floors.push({ x: x + w / 2 - 50, y: y + h - 4, w: 100, h: 84, kind: "wood" });
+      lat(x, y, w, t); lat(x, y + h - t, w / 2 - 50, t); lat(x + w / 2 + 50, y + h - t, w / 2 - 50, t);
+      lat(x, y, t, h); lat(x + w - t, y, t, h);
+      for (const [bx, by] of [[x - 30, y - 30], [x + w - 50, y - 30], [x - 30, y + h - 50], [x + w - 50, y + h - 50]]) lat(bx, by, 80, 80);
+      lat(x + 120, y + 140, 26, 140); lat(x + 350, y + 140, 26, 140);
+      props.push({ kind: "flag", x: x + w / 2, y: y + h / 2 });
+      roads.push({ x: 910, y: 3270, w: x + w / 2 - 910, h: 50 }, { x: x + w / 2 - 25, y: y + h + 80, w: 50, h: 3270 - (y + h + 80) });
+      lm("palakkadfort", "Palakkad Fort", "പാലക്കാട് കോട്ട", x + w / 2, y + h / 2, 300);
+      zones.push({ type: "water", shape: "ellipse", cx: 2010, cy: 2560, rx: 260, ry: 150 });
+      stone(1760, 2725, 500, 34);
+      lm("malampuzha", "Malampuzha Dam", "മലമ്പുഴ ഡാം", 2010, 2600, 260);
+      zones.push({ type: "paddy", shape: "rect", x: 420, y: 2650, w: 360, h: 520 }, { type: "paddy", shape: "rect", x: 960, y: 3330, w: 700, h: 300 });
+      for (let i = 0; i < 26; i++) { const px = 420 + kr() * 1300, py = 2500 + kr() * 1150; trees.push({ x: Math.round(px), y: Math.round(py), r: 10, canopy: 46, kind: "palm" }); }
+      labels.push([1000, 2560, "Palakkad"]);
+    }
+    // ---- Thrissur: Swaraj Round, Vadakkunnathan, Thekkinkadu, Pooram ----
+    {
+      const cx = 1300, cy = 4100;
+      rings.push({ cx, cy, r: 470, w: 90 });
+      floors.push({ kind: "maidan", cx, cy, r: 425 });
+      const s = 300, t = 26, x = cx - s / 2, y = cy - s / 2, gap = 70;
+      for (const side of [0, 1, 2, 3]) {
+        const a = (s - gap) / 2;
+        if (side === 0) { lat(x, y, a, t); lat(x + a + gap, y, a, t); }
+        if (side === 1) { lat(x, y + s - t, a, t); lat(x + a + gap, y + s - t, a, t); }
+        if (side === 2) { lat(x, y + t, t, a - t); lat(x, y + a + gap, t, a); }
+        if (side === 3) { lat(x + s - t, y + t, t, a - t); lat(x + s - t, y + a + gap, t, a); }
+      }
+      rects.push({ x: cx - 55, y: cy - 75, w: 110, h: 60, kind: "temple" }, { x: cx - 45, y: cy + 25, w: 90, h: 50, kind: "temple" });
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3; props.push({ kind: "kuda", x: Math.round(cx + Math.cos(a) * 340), y: Math.round(cy + Math.sin(a) * 340), c: i }); }
+      for (const [ex, ey] of [[cx - 300, cy - 160], [cx + 300, cy - 160], [cx - 320, cy + 140], [cx + 320, cy + 140]]) props.push({ kind: "aana", x: ex, y: ey });
+      roads.push({ x: 910, y: 4080, w: cx - 470 - 910 + 10, h: 50 });
+      lm("round", "Thrissur Round", "തൃശ്ശൂർ റൗണ്ട്", cx, cy - 470 + 60, 160);
+      lm("vadakkunnathan", "Vadakkunnathan", "വടക്കുന്നാഥൻ", cx, cy, 170);
+      lm("thekkinkadu", "Thekkinkadu Maidanam", "തേക്കിൻകാട് മൈതാനം", cx + 300, cy + 280, 140);
+      labels.push([cx, cy + 560, "Thrissur"]);
+      // Athirappilly falls in the east
+      stone(2080, 4300, 300, 40);
+      zones.push({ type: "water", shape: "ellipse", cx: 2230, cy: 4440, rx: 150, ry: 90 });
+      props.push({ kind: "falls", x: 2230, y: 4340, w: 220 });
+      lm("athirappilly", "Athirappilly Falls", "അതിരപ്പിള്ളി", 2230, 4420, 230);
+    }
+    // ---- Kochi: Chinese fishing nets, Fort Kochi ----
+    {
+      for (const y of [4820, 4990, 5160]) props.push({ kind: "cheenavala", x: 250, y });
+      floors.push({ x: 390, y: 4760, w: 60, h: 480, kind: "wood" });
+      for (const [hx, hy] of [[520, 4800], [520, 5060], [700, 4930]]) house(hx, hy, 150, 140, "bl").forEach((r) => rects.push(r));
+      lm("fortkochi", "Fort Kochi", "ഫോർട്ട് കൊച്ചി", 450, 4990, 260);
+      labels.push([620, 5300, "Ernakulam"]);
+    }
+    // ---- Idukki / Munnar tea ----
+    {
+      zones.push({ type: "tea", shape: "rect", x: 1500, y: 4800, w: 760, h: 700 });
+      for (let yy = 4850, row = 0; yy < 5460; yy += 100, row++) {
+        const gaps = row % 2 ? [0.35, 0.75] : [0.55];
+        let start = 1520;
+        for (const g of gaps) { const gx = 1500 + 760 * g; rects.push({ x: start, y: yy, w: gx - 45 - start, h: 26, kind: "hedge" }); start = gx + 45; }
+        rects.push({ x: start, y: yy, w: 2240 - start, h: 26, kind: "hedge" });
+      }
+      lm("munnar", "Munnar Tea", "മൂന്നാർ", 1880, 5150, 320);
+    }
+    // ---- Alappuzha backwaters ----
+    {
+      zones.push({ type: "water", shape: "rect", x: 260, y: 5850, w: 1500, h: 220 });
+      zones.push({ type: "bridge", shape: "rect", x: 820, y: 5830, w: 100, h: 260 });
+      floors.push({ x: 820, y: 5830, w: 100, h: 260, kind: "wood" });
+      rects.push({ x: 820, y: 5850, w: 10, h: 220, kind: "rail" }, { x: 910, y: 5850, w: 10, h: 220, kind: "rail" });
+      for (const [bx, by] of [[400, 5900], [1050, 5940], [1400, 5880]]) rects.push({ x: bx, y: by, w: 250, h: 88, kind: "boat" });
+      zones.push({ type: "paddy", shape: "rect", x: 1000, y: 6150, w: 700, h: 300 });
+      lm("alappuzha", "Alappuzha Kayal", "ആലപ്പുഴ കായൽ", 1100, 5960, 300);
+    }
+    // ---- Thiruvananthapuram: Kovalam lighthouse, the gopuram ----
+    {
+      rects.push({ x: 310, y: 6880, w: 44, h: 44, kind: "lighthouse" });
+      for (const [x, y, w, h] of [[280, 6930, 90, 60], [360, 6960, 60, 50]]) rects.push({ x, y, w, h, kind: "rock" });
+      lm("kovalam", "Kovalam Beach", "കോവളം", 420, 6880, 230);
+      rects.push({ x: 1220, y: 6720, w: 170, h: 70, kind: "gopuram" });
+      lat(1100, 6800, 24, 260); lat(1486, 6800, 24, 260); lat(1100, 7040, 160, 24); lat(1350, 7040, 160, 24);
+      zones.push({ type: "water", shape: "ellipse", cx: 1305, cy: 6590, rx: 140, ry: 70 });
+      lm("gopuram", "Padmanabhaswamy Gopuram", "പത്മനാഭസ്വാമി ഗോപുരം", 1305, 6880, 240);
+      labels.push([1000, 7120, "Thiruvananthapuram"]);
+    }
+    // district names down the state
+    for (const [y, n] of [[200, "Kasaragod"], [1000, "Kannur"], [1700, "Kozhikode"], [1500, "Wayanad"], [2300, "Malappuram"], [5600, "Kottayam"], [6500, "Kollam"], [4700, "Idukki"]]) labels.push([n === "Wayanad" || n === "Idukki" ? 1950 : 1250, y, n]);
+    // laterite cover walls scattered along the state
+    for (let i = 0; i < 26; i++) {
+      const x = 450 + kr() * 1600, y = 200 + kr() * 6800, horiz = kr() < 0.5;
+      lat(Math.round(x), Math.round(y), horiz ? 180 : 24, horiz ? 24 : 180);
+    }
+
+    const map = {
+      id: "keralam", name: "Keralam", ml: "കേരളം", price: 0, adventure: true,
+      desc: "All of Kerala, from Bekal Fort to Kovalam. Collect coins and fruit, discover places, fight.",
+      world: { w: W, h: H },
+      theme: { grass: "#5a9846", outer: "#2f6f8f", sky: "#cfe9f3", fog: [800, 2800], swatch: ["#5a9846", "#4b9cbf", "#c9a86a"] },
+      zones, roads, floors, rings, rects, trees, props, labels, landmarks, spawns: [],
+      regions: [
+        { name: "Wayanad", x0: 1550, y0: 1350, y1: 2250 }, { name: "Idukki", x0: 1450, y0: 4700, y1: 5650 },
+        { name: "Kasaragod", y0: 0, y1: 800 }, { name: "Kannur", y0: 800, y1: 1500 }, { name: "Kozhikode", y0: 1500, y1: 2250 },
+        { name: "Malappuram", y0: 2250, y1: 2550 }, { name: "Palakkad", y0: 2550, y1: 3650 }, { name: "Thrissur", y0: 3650, y1: 4650 },
+        { name: "Ernakulam", y0: 4650, y1: 5500 }, { name: "Alappuzha", y0: 5500, y1: 6300 }, { name: "Kollam", y0: 6300, y1: 6650 },
+        { name: "Thiruvananthapuram", y0: 6650, y1: 99999 },
+      ],
+    };
+
+    // remove decoration walls that landed on something important
+    const clash = (r) => zones.some((z) => z.type === "water" && inZone(z, r.x + r.w / 2, r.y + r.h / 2)) ||
+      landmarks.some((l) => Math.hypot(l.x - (r.x + r.w / 2), l.y - (r.y + r.h / 2)) < l.r + 60) ||
+      (r.x < 930 && r.x + r.w > 810) || rings.some((g) => Math.abs(Math.hypot(g.cx - r.x, g.cy - r.y) - g.r) < 140);
+    map.rects = rects.filter((r, i) => i < rects.length - 26 || !clash(r));
+
+    const blocked = (x, y, pad) => x < 300 || x > W - 40 || y < 40 || y > H - 40 ||
+      zoneAt(map, x, y)?.type === "water" || map.rects.some((r) => x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad) ||
+      (x > 800 && x < 940) || map.rings.some((g) => Math.abs(Math.hypot(g.cx - x, g.cy - y) - g.r) < g.w / 2 + 20);
+    const treeOk = (x, y) => !blocked(x, y, 50) && !trees.some((t) => Math.hypot(t.x - x, t.y - y) < 80) && !landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
+    // coconut trees along the coast and everywhere; jackfruit and mango trees for fruit; eucalyptus in the hills
+    for (let i = 0; i < 900 && trees.length < 330; i++) {
+      const coast = i % 3 === 0;
+      const x = coast ? 420 + kr() * 260 : 300 + kr() * (W - 340), y = 60 + kr() * (H - 120);
+      if (!treeOk(x, y)) continue;
+      const roll = kr();
+      const kind = x > 2050 ? "euca" : coast ? "coconut" : roll < 0.1 ? "mango" : roll < 0.18 ? "jack" : roll < 0.75 ? "coconut" : "euca";
+      const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50] }[kind];
+      trees.push({ x: Math.round(x), y: Math.round(y), r: size[0], canopy: size[1], kind });
+    }
+    // spawn points: along the highway and near each landmark
+    for (let y = 150; y < H - 100; y += 260) for (const x of [700, 1050]) if (!blocked(x, y, 30)) map.spawns.push([x, y]);
+    map.trees = trees.filter((t) => t.kind !== "palm" || !blocked(t.x, t.y, 30));
+    map.spawns = map.spawns.filter(([x, y]) => { const r = resolveCircle(map, x, y, 18); return Math.hypot(r.x - x, r.y - y) < 1 && !inWater(map, x, y); });
+    return map;
+  })();
+
   const MAPS = { gramam: GRAMAM, kayal: KAYAL, munnar: MUNNAR };
   const RACE_MAPS = { circuit: CIRCUIT };
+  const ADV_MAPS = { keralam: KERALAM };
   const MAP_LIST = [GRAMAM, KAYAL, MUNNAR];
-  for (const m of [...MAP_LIST, CIRCUIT]) m.mangoTrees = m.trees.filter((t) => t.kind === "mango");
-  const getMap = (id) => MAPS[id] || RACE_MAPS[id] || GRAMAM;
+  for (const m of [...MAP_LIST, CIRCUIT, KERALAM]) m.mangoTrees = m.trees.filter((t) => t.kind === "mango");
+  const getMap = (id) => MAPS[id] || RACE_MAPS[id] || ADV_MAPS[id] || GRAMAM;
 
   // ---------------- helpers ----------------
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   function inZone(z, x, y) {
     if (z.shape === "ellipse") { const dx = (x - z.cx) / z.rx, dy = (y - z.cy) / z.ry; return dx * dx + dy * dy < 1; }
@@ -461,7 +647,7 @@
   }
 
   const SK = {
-    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
+    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

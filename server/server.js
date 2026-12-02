@@ -7,7 +7,8 @@ const SK = require("../shared/map.js");
 const { Room } = require("./room.js");
 const { HideRoom } = require("./hide.js");
 const { RaceRoom } = require("./race.js");
-const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom };
+const { AdventureRoom } = require("./adventure.js");
+const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -50,7 +51,7 @@ io.on("connection", (socket) => {
 
     const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
     const Type = ROOM_TYPES[gameMode];
-    const mapId = gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : (SK.MAPS[msg.map] ? msg.map : "gramam");
+    const mapId = gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
       room = new Type(newCode(), { bots: !!msg.bots, mapId });
       rooms.set(room.code, room);
@@ -58,7 +59,7 @@ io.on("connection", (socket) => {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       room = rooms.get(code) || null;
       if (!room) return reply({ ok: false, error: `No room with code ${code || "(empty)"}. Check the code and try again.` });
-      if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race or Hide & Seek room. Open the 3D game to join it." }); }
+      if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race, Hide & Seek or Adventure room. Open the 3D game to join it." }); }
     } else {
       // quick play: a public room of this mode and map with space, or a new one with bots
       room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < SK.C.MAX_PLAYERS - 1) || null;

@@ -101,7 +101,14 @@
     g.clearRect(0, 0, c.width, c.height);
     if (!st) return;
     const sx = c.width / fmMap.world.w, sy = c.height / fmMap.world.h;
-    for (const [, x, y] of st.pickups || []) { g.font = "14px serif"; g.textAlign = "center"; g.fillText("🥭", x * sx, y * sy + 5); }
+    for (const [, x, y, k] of st.pickups || []) {
+      if (!k || k === "manga" && fmMap.mangoTrees.length < 5) { g.font = "14px serif"; g.textAlign = "center"; g.fillText("🥭", x * sx, y * sy + 5); continue; }
+      g.fillStyle = { coin: "#ffd34a", manga: "#f2a03a", chakka: "#9bb83a", thenga: "#8a5a2a" }[k] || "#fff";
+      g.beginPath(); g.arc(x * sx, y * sy, 2.2, 0, Math.PI * 2); g.fill();
+    }
+    for (const l of st.landmarks || []) {
+      g.font = "16px serif"; g.textAlign = "center"; g.fillText(l.found ? "✅" : "📍", l.x * sx, l.y * sy + 6);
+    }
     for (const o of st.others || []) {
       g.fillStyle = o.c; g.strokeStyle = "#fff"; g.lineWidth = 2;
       g.beginPath(); g.arc(o.x * sx, o.y * sy, 6, 0, Math.PI * 2); g.fill(); g.stroke();

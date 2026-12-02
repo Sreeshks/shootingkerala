@@ -62,6 +62,14 @@
         }
       }
     }
+    for (const f of map.floors) {
+      if (f.kind === "sand") { g.fillStyle = "#e3cf9a"; g.fillRect(f.x, f.y, f.w, f.h); g.fillStyle = "rgba(180,150,90,0.25)"; for (let i = 0; i < (f.w * f.h) / 1500; i++) g.fillRect(f.x + srand() * f.w, f.y + srand() * f.h, 3, 3); }
+      if (f.kind === "maidan") { g.fillStyle = "#6fae4e"; g.beginPath(); g.arc(f.cx, f.cy, f.r, 0, Math.PI * 2); g.fill(); }
+    }
+    for (const r of map.rings || []) {
+      g.strokeStyle = "#5a5b5d"; g.lineWidth = r.w; g.beginPath(); g.arc(r.cx, r.cy, r.r, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([24, 30]); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 4; g.beginPath(); g.arc(r.cx, r.cy, r.r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
     if (map.track) drawTrack(map.track, g);
     for (const f of map.floors) {
       if (f.kind === "redoxide") {
@@ -125,6 +133,13 @@
         case "hedge": g.fillStyle = "#24592a"; rr(g, b.x, b.y, b.w, b.h, 12); g.fill(); g.fillStyle = "rgba(140,200,90,0.35)"; for (let x = b.x + 8; x < b.x + b.w - 4; x += 16) { g.beginPath(); g.arc(x, b.y + b.h / 2, 6, 0, Math.PI * 2); g.fill(); } break;
         case "crate": g.fillStyle = "#9a6b3c"; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = "#5e3d1e"; g.lineWidth = 3; g.strokeRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4); break;
         case "rail": g.fillStyle = "#5e3d1e"; g.fillRect(b.x, b.y, b.w, b.h); break;
+        case "rock": g.fillStyle = "#7b746b"; rr(g, b.x, b.y, b.w, b.h, 18); g.fill(); g.fillStyle = "rgba(255,255,255,0.12)"; rr(g, b.x + 6, b.y + 6, b.w * 0.5, b.h * 0.4, 10); g.fill(); break;
+        case "lighthouse": g.fillStyle = "#c8372d"; g.beginPath(); g.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 4, 0, Math.PI * 2); g.fill(); break;
+        case "temple": case "gopuram":
+          g.fillStyle = "#7a2f1f"; g.fillRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
+          g.fillStyle = b.kind === "gopuram" ? "#d9c7a0" : "#c0502f"; g.fillRect(b.x, b.y, b.w, b.h);
+          g.strokeStyle = "rgba(80,20,10,0.4)"; g.lineWidth = 2; for (let y = b.y; y < b.y + b.h; y += 10) { g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke(); }
+          break;
         case "bench": g.fillStyle = "#6b4426"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "#8a5a33"; g.fillRect(b.x, b.y + 3, b.w, 5); break;
         case "boat": {
           g.fillStyle = "#5a3a1c"; rr(g, b.x, b.y, b.w, b.h, b.h / 2); g.fill();
@@ -156,11 +171,16 @@
     for (const p of map.props || []) {
       if (p.kind === "pillar") { g.fillStyle = "#5b3420"; g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.fill(); }
       if (p.kind === "thulasi") { g.fillStyle = "#c8a24a"; g.fillRect(p.x - 13, p.y - 13, 26, 26); g.fillStyle = "#3f9443"; g.beginPath(); g.arc(p.x, p.y, 8, 0, Math.PI * 2); g.fill(); }
+      if (p.kind === "kuda") { g.fillStyle = ["#e63946", "#f4c430", "#2a9d8f", "#8338ec", "#ff006e"][p.c % 5]; g.beginPath(); g.arc(p.x, p.y, 16, 0, Math.PI * 2); g.fill(); }
+      if (p.kind === "aana") { g.fillStyle = "#5d5a57"; rr(g, p.x - 30, p.y - 16, 60, 32, 14); g.fill(); g.fillStyle = "#e0b23a"; g.fillRect(p.x + 22, p.y - 10, 10, 20); }
+      if (p.kind === "flag") { g.fillStyle = "#333"; g.beginPath(); g.arc(p.x, p.y, 5, 0, Math.PI * 2); g.fill(); }
+      if (p.kind === "falls") { g.fillStyle = "rgba(240,250,255,0.9)"; g.fillRect(p.x - p.w / 2, p.y - 10, p.w, 30); }
+      if (p.kind === "cheenavala") { g.strokeStyle = "#5e3d1e"; g.lineWidth = 4; g.beginPath(); g.moveTo(p.x + 60, p.y); g.lineTo(p.x - 40, p.y - 40); g.moveTo(p.x + 60, p.y); g.lineTo(p.x - 40, p.y + 40); g.stroke(); g.strokeStyle = "rgba(255,255,255,0.6)"; g.lineWidth = 1; g.strokeRect(p.x - 60, p.y - 40, 40, 80); }
       if (p.kind === "steps") { g.fillStyle = "#b65b34"; for (let i = 0; i < 4; i++) g.fillRect(p.x - p.w / 2 + i * 6, p.y - 14 + i * 10, p.w - i * 12, 9); }
     }
     for (const t of map.trees) {
       g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.arc(t.x + 5, t.y + 6, t.r, 0, Math.PI * 2); g.fill();
-      g.fillStyle = t.kind === "mango" ? "#5a3b22" : t.kind === "euca" ? "#cfc6b4" : "#7a5a3a";
+      g.fillStyle = t.kind === "mango" || t.kind === "jack" ? "#5a3b22" : t.kind === "euca" ? "#cfc6b4" : t.kind === "palm" ? "#3a3027" : "#7a5a3a";
       g.beginPath(); g.arc(t.x, t.y, t.r, 0, Math.PI * 2); g.fill();
     }
   }
@@ -186,6 +206,13 @@
       mango: makeSprite(250, (g, c) => {
         for (let i = 0; i < 22; i++) { const a = srand() * Math.PI * 2, d = srand() * 70; g.fillStyle = i % 3 ? "#2c6b2f" : "#3d8240"; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 36 + srand() * 18, 0, Math.PI * 2); g.fill(); }
         for (let i = 0; i < 9; i++) { const a = srand() * Math.PI * 2, d = srand() * 80; g.fillStyle = "#f2b632"; g.beginPath(); g.ellipse(c + Math.cos(a) * d, c + Math.sin(a) * d, 6, 8, a, 0, Math.PI * 2); g.fill(); }
+      }),
+      jack: makeSprite(230, (g, c) => {
+        for (let i = 0; i < 20; i++) { const a = srand() * Math.PI * 2, d = srand() * 64; g.fillStyle = i % 3 ? "#235a27" : "#2f6f33"; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 34 + srand() * 16, 0, Math.PI * 2); g.fill(); }
+        for (let i = 0; i < 6; i++) { const a = srand() * Math.PI * 2, d = srand() * 50; g.fillStyle = "#9bb83a"; g.beginPath(); g.ellipse(c + Math.cos(a) * d, c + Math.sin(a) * d, 9, 13, a, 0, Math.PI * 2); g.fill(); }
+      }),
+      palm: makeSprite(100, (g, c) => {
+        for (let i = 0; i < 14; i++) { g.save(); g.translate(c, c); g.rotate((i / 14) * Math.PI * 2); g.fillStyle = i % 2 ? "#2c5f2a" : "#3a7436"; g.beginPath(); g.moveTo(0, 0); g.lineTo(44, -9); g.lineTo(44, 9); g.closePath(); g.fill(); g.restore(); }
       }),
       euca: makeSprite(110, (g, c) => {
         for (let i = 0; i < 12; i++) { const a = srand() * Math.PI * 2, d = srand() * 26; g.fillStyle = i % 2 ? "#5f8f6a" : "#7aa784"; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 16 + srand() * 10, 0, Math.PI * 2); g.fill(); }

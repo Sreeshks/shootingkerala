@@ -376,3 +376,12 @@ body.mode-race #swapBtn, body.mode-hide #swapBtn { display: none; }
   .shop-card { padding: 14px; }
   .wallet-row { flex-wrap: wrap; }
 }
+
+.modes { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 640px) { .modes { grid-template-columns: repeat(2, 1fr); } }
+.adv-hud, .region-banner { display: none; }
+body.mode-adventure .adv-hud { display: block; position: absolute; left: 14px; bottom: 92px; color: #fff; font-weight: 700; text-shadow: 0 2px 0 rgba(0,0,0,0.55); background: rgba(0,0,0,0.35); padding: 3px 10px; border-radius: 10px; }
+body.mode-adventure.touch .adv-hud { left: 50%; transform: translateX(-50%); bottom: 74px; font-size: 0.85rem; white-space: nowrap; }
+body.mode-adventure .region-banner { display: block; position: absolute; left: 50%; top: 120px; transform: translateX(-50%); font-size: 2.4rem; font-weight: 800; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.45); opacity: 0; pointer-events: none; }
+.region-banner.show { animation: regionIn 3s ease both; }
+@keyframes regionIn { 0% { opacity: 0; letter-spacing: 0.3em; } 20%, 70% { opacity: 1; letter-spacing: 0.02em; } 100% { opacity: 0; } }

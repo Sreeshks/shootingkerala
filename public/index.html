@@ -39,12 +39,17 @@
           <button class="mode-tab" data-mode="shoot" role="tab"><span>🔫</span><b>Shooting</b><small lang="ml">വെടി</small></button>
           <button class="mode-tab" data-mode="race" role="tab"><span>🏁</span><b>Race</b><small lang="ml">ഓട്ടം</small></button>
           <button class="mode-tab" data-mode="hide" role="tab"><span>🙈</span><b>Hide &amp; Seek</b><small lang="ml">ഒളിച്ചുകളി</small></button>
+          <button class="mode-tab" data-mode="adventure" role="tab"><span>🗺️</span><b>Adventure</b><small lang="ml">സാഹസികം</small></button>
         </div>
         <p class="mode-help muted" id="modeHelp"></p>
       </div>
       <div class="field" id="mapField">
         <label>Choose map</label>
         <div class="maps" id="mapCards"></div>
+      </div>
+      <div class="field hidden" id="advField">
+        <label>Map: Keralam <span lang="ml">കേരളം</span></label>
+        <p class="muted small">15 places to discover: Bekal Fort, St. Angelo Fort, Kozhikode Beach, Edakkal, <b>Palakkad Fort</b>, Malampuzha, <b>Thrissur Round</b>, Vadakkunnathan, Thekkinkadu, Athirappilly, Fort Kochi, Munnar, Alappuzha, Kovalam, Padmanabhaswamy gopuram.</p>
       </div>
       <div class="field hidden" id="vehField">
         <label>Choose your vehicle</label>
@@ -133,6 +138,10 @@
     <div class="countdown hidden" id="countdown">3</div>
     <div class="wrong-way hidden" id="wrongWay">⟲ Wrong way! Turn around</div>
     <div class="end-in hidden" id="endIn"></div>
+
+    <!-- adventure HUD -->
+    <div class="adv-hud" id="advItems"></div>
+    <div class="region-banner" id="regionBanner"></div>
 
     <!-- hide & seek HUD -->
     <div class="role-hud" id="roleHud"><b id="roleTxt">🙈 You are hiding</b><small id="roleSub">Find a good spot</small></div>

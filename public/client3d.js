@@ -24,6 +24,7 @@ const fmtTime = (ms) => { const t = Math.max(0, ms) / 1000; return `${Math.floor
 function sortFor(players) {
   if (curMode === "race") return [...players].sort((a, b) => a.pl - b.pl);
   if (curMode === "hide") return [...players].sort((a, b) => b.pt - a.pt || b.k - a.k);
+  if (curMode === "adventure") return [...players].sort((a, b) => b.co - a.co || b.k - a.k);
   return [...players].sort(rankSort);
 }
 let seed = 7;
@@ -50,20 +51,23 @@ const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
 let gameMode = store.get("mode", "shoot");
-if (!["shoot", "race", "hide"].includes(gameMode)) gameMode = "shoot";
+if (!["shoot", "race", "hide", "adventure"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
+  adventure: "Explore all of Kerala, from Bekal Fort to Kovalam. Collect coins, mangoes, jackfruit and coconuts, discover famous places, and fight anyone you meet. 10-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
   hide: "Hiders get 30 seconds to hide, then seekers hunt them. Caught hiders become seekers. Survive the round for 30 coins.",
 };
+function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
 function renderModes() {
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
-  $("#mapField").classList.toggle("hidden", gameMode === "race");
+  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure");
+  $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
-  $("#createBtn").textContent = gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
+  $("#createBtn").textContent = gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
   const max = { max: 640, accel: 640, turn: 3.1 };
   $("#vehCards").innerHTML = Object.values(VEHICLES).map((v) => `<button class="veh-card ${v.id === vehicle ? "sel" : ""}" data-veh="${v.id}" aria-pressed="${v.id === vehicle}">
       <span class="em">${v.emoji}</span><b>${v.name}</b>
@@ -72,7 +76,7 @@ function renderModes() {
 }
 document.addEventListener("click", (e) => {
   const m = e.target.closest(".mode-tab");
-  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(gameMode === "race" ? SK.getMap("circuit") : SK.getMap(MapUI.selected())); return; }
+  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(homeMap()); return; }
   const v = e.target.closest("[data-veh]");
   if (v) { vehicle = v.dataset.veh; store.set("veh", vehicle); renderModes(); }
 });
@@ -88,7 +92,7 @@ function join(mode) {
   if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
   store.set("name", name); store.set("district", districtIn.value); setErr("");
   document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : MapUI.selected() }, (res) => {
+  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : gameMode === "adventure" ? "keralam" : MapUI.selected() }, (res) => {
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
     if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
     startGame(res);
@@ -173,6 +177,7 @@ function toggleMap() {
   MapUI.toggleFull(MAP, () => latest && {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
+    landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
@@ -220,7 +225,15 @@ function handleEvents(s) {
         if (e.by === myId) { sfx("hit"); hitMarker(); }
         if (e.id === myId) { sfx("hit"); hurtFlash(); }
         break;
-      case "pickup": dmgText(e.x, e.y, "+25 🥭", "heal"); if (e.id === myId) sfx("coin"); break;
+      case "pickup": {
+        const em = { coin: "🪙", manga: "🥭", chakka: "🍈", thenga: "🥥" }[e.kind] || "🥭";
+        if (e.coins != null) { if (e.id === myId) { dmgText(e.x, e.y, `+${e.coins} ${em}${e.heal ? ` +${e.heal}❤` : ""}`, "heal"); sfx("coin"); } }
+        else { dmgText(e.x, e.y, "+25 🥭", "heal"); if (e.id === myId) sfx("coin"); }
+        break;
+      }
+      case "discover":
+        if (e.id === myId) { queueAnnounce(`📍 ${esc(e.name)} discovered!`, `${esc(e.ml)} · +20 coins · ${e.count}/${e.total} places`); sfx("kill"); pushFeed(`📍 You discovered <b>${esc(e.name)}</b>`, "me"); }
+        break;
       case "kill": onKill(e); break;
       case "new_leader":
         if (s.players.length > 1) queueAnnounce(e.id === myId ? "You're No. 1! 👑" : `${esc(e.name)} is now No. 1! 👑`, esc(e.district));
@@ -369,8 +382,10 @@ function buildWorld(map) {
   scene.fog.near = map.theme.fog[0]; scene.fog.far = map.theme.fog[1];
 
   // ground
-  groundCv.width = WORLD.w; groundCv.height = WORLD.h;
-  MapDraw.drawGround(map, groundCv.getContext("2d"), { treeShadows: true });
+  const gs = WORLD.h > 4000 ? 0.5 : 1;
+  groundCv.width = WORLD.w * gs; groundCv.height = WORLD.h * gs;
+  const gctx = groundCv.getContext("2d"); gctx.setTransform(gs, 0, 0, gs, 0, 0);
+  MapDraw.drawGround(map, gctx, { treeShadows: true, light: gs < 1 });
   const ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) })), false, true);
   ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
   add(ground); solids.push(ground);
@@ -425,7 +440,7 @@ function buildWorld(map) {
   const plaster = new THREE.MeshLambertMaterial({ map: canvasTex(plasterCv) });
   const tileMat = new THREE.MeshLambertMaterial({ map: canvasTex(tileCv, [3, 2]) });
   const wood = lambert("#6b4426");
-  const H = { house: 120, laterite: 62, shop: 105, bench: 22, auto: 48, rail: 30, boat: 80, hedge: 42, crate: 40, stone: 52 };
+  const H = { house: 120, laterite: 62, shop: 105, bench: 22, auto: 48, rail: 30, boat: 80, hedge: 42, crate: 40, stone: 52, rock: 90, temple: 70, lighthouse: 260, gopuram: 300 };
   for (const b of map.rects) {
     const h = H[b.kind] || 60;
     let mesh;
@@ -456,10 +471,20 @@ function buildWorld(map) {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h + 8), lambert("#2f6b30"));
       const top = add(new THREE.Mesh(new THREE.BoxGeometry(b.w + 4, 8, b.h + 14), lambert("#4c8f3e")));
       top.position.set(b.x + b.w / 2, h, b.y + b.h / 2);
-    } else if (b.kind === "stone") { mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), lambert("#8b8f8a")); }
+    }
+    else if (b.kind === "stone") { mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), lambert("#8b8f8a")); }
+    else if (b.kind === "rock") { mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), lambert("#7b746b", { flatShading: true })); mesh.scale.set(b.w * 0.62, h * 0.7, b.h * 0.62); }
+    else if (b.kind === "lighthouse") { mesh = buildLighthouse(b); }
+    else if (b.kind === "gopuram") { mesh = buildGopuram(b); }
+    else if (b.kind === "temple") {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), plaster);
+      const roof = add(shadow(new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(b.w, b.h) / 2 + 20, 60, 4, 1), tileMat)));
+      roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, b.h / b.w); roof.position.set(b.x + b.w / 2, h + 30, b.y + b.h / 2);
+    }
     else if (b.kind === "crate") { mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), lambert("#9a6b3c")); }
     else { mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), wood); }
-    if (b.kind !== "auto" && b.kind !== "boat") mesh.position.set(b.x + b.w / 2, h / 2, b.y + b.h / 2);
+    if (b.kind === "lighthouse" || b.kind === "gopuram") mesh.position.set(b.x + b.w / 2, 0, b.y + b.h / 2);
+    else if (b.kind !== "auto" && b.kind !== "boat") mesh.position.set(b.x + b.w / 2, h / 2, b.y + b.h / 2);
     shadow(mesh);
     add(mesh); solids.push(mesh);
   }
@@ -467,19 +492,112 @@ function buildWorld(map) {
   for (const p of map.props || []) {
     if (p.kind === "pillar") { const m = add(shadow(new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 110, 10), wood))); m.position.set(p.x, 55, p.y); }
     if (p.kind === "thulasi") { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(26, 30, 26), lambert("#c8a24a")))); m.position.set(p.x, 15, p.y); const l = add(new THREE.Mesh(new THREE.IcosahedronGeometry(10, 0), lambert("#3f9443"))); l.position.set(p.x, 38, p.y); }
+    if (p.kind === "kuda") { const k = buildKuda(p.c); k.position.set(p.x, 0, p.y); add(k); }
+    if (p.kind === "aana") { const e = buildAana(); e.position.set(p.x, 0, p.y); e.rotation.y = p.x < 1300 ? 0 : Math.PI; add(e); }
+    if (p.kind === "flag") {
+      const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 170, 8), lambert("#444"))); pole.position.set(p.x, 85, p.y);
+      const fl = add(new THREE.Mesh(new THREE.PlaneGeometry(60, 36), lambert("#e07b2e", { side: THREE.DoubleSide }))); fl.position.set(p.x + 30, 150, p.y);
+    }
+    if (p.kind === "falls") {
+      const f = add(new THREE.Mesh(new THREE.PlaneGeometry(p.w, 140), new THREE.MeshLambertMaterial({ color: "#eef8ff", transparent: true, opacity: 0.85, side: THREE.DoubleSide })));
+      f.position.set(p.x, 60, p.y);
+      const cliff = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 120, 150, 40), lambert("#6f6a62")))); cliff.position.set(p.x, 75, p.y - 30);
+    }
+    if (p.kind === "cheenavala") add(buildNet(p));
     if (p.kind === "steps") for (let i = 0; i < 4; i++) { const st = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w - i * 14, 6, 12), latMat))); st.position.set(p.x, 3 + (3 - i) * 4, p.y - 12 + i * 11); }
   }
   // trees
-  map.trees.forEach((t, i) => add(t.kind === "mango" ? buildMango(t, i) : t.kind === "euca" ? buildEuca(t, i) : buildCoconut(t, i)));
+  map.trees.forEach((t, i) => add(t.kind === "mango" ? buildMango(t, i) : t.kind === "jack" ? buildJack(t, i) : t.kind === "palm" ? buildPalm(t, i) : t.kind === "euca" ? buildEuca(t, i) : buildCoconut(t, i)));
   // scenery outside the walls
   seed = 99;
   const outside = map.id === "munnar" ? buildEuca : buildCoconut;
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < (map.adventure ? 0 : 70); i++) {
     const side = i % 4, t = srand();
     const x = side < 2 ? t * WORLD.w : side === 2 ? -80 - srand() * 400 : WORLD.w + 80 + srand() * 400;
     const z = side >= 2 ? t * WORLD.h : side === 0 ? -80 - srand() * 400 : WORLD.h + 80 + srand() * 400;
     add(outside({ x, y: z, r: 15 }, i + 100, false));
   }
+}
+
+function buildLighthouse(b) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const seg = shadow(new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2 - i * 1.6, b.w / 2 - i * 1.6 + 1.6, 38, 16), lambert(i % 2 ? "#f4f1e6" : "#c8372d")));
+    seg.position.y = 19 + i * 38; g.add(seg);
+  }
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2 + 4, b.w / 2, 6, 16), lambert("#333")); deck.position.y = 232; g.add(deck);
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 18, 12), new THREE.MeshBasicMaterial({ color: "#fff3a0" })); lamp.position.y = 245; g.add(lamp);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(14, 16, 12), lambert("#c8372d")); cap.position.y = 262; g.add(cap);
+  return g;
+}
+function buildGopuram(b) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const k = 1 - i * 0.1, h = i === 0 ? 70 : 34;
+    const t = shadow(new THREE.Mesh(new THREE.BoxGeometry(b.w * k, h, b.h * k), lambert(i % 2 ? "#e3d3ad" : "#d2bf92")));
+    t.position.y = i === 0 ? 35 : 70 + (i - 1) * 34 + 17; g.add(t);
+    if (i > 0) { const ledge = new THREE.Mesh(new THREE.BoxGeometry(b.w * k + 8, 4, b.h * k + 8), lambert("#b89c62")); ledge.position.y = 70 + (i - 1) * 34; g.add(ledge); }
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(b.w * 0.18, b.w * 0.3, 20, 4, 1), lambert("#c9962b")); top.position.y = 284; top.rotation.y = Math.PI / 4; g.add(top);
+  for (let i = -2; i <= 2; i++) { const kal = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), lambert("#e0b23a")); kal.position.set(i * 14, 300, 0); g.add(kal); }
+  const door = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.3, 50, b.h + 2), lambert("#3a2414")); door.position.y = 25; g.add(door);
+  return g;
+}
+const kudaCols = ["#e63946", "#f4c430", "#2a9d8f", "#8338ec", "#ff006e"];
+function buildKuda(c) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 100, 6), lambert("#5b3420")); pole.position.y = 50; g.add(pole);
+  const top = shadow(new THREE.Mesh(new THREE.ConeGeometry(26, 26, 16), lambert(kudaCols[c % 5]))); top.position.y = 108; g.add(top);
+  const fr = new THREE.Mesh(new THREE.CylinderGeometry(26, 26, 8, 16, 1, true), lambert("#e0b23a", { side: THREE.DoubleSide })); fr.position.y = 92; g.add(fr);
+  return g;
+}
+function buildAana() {
+  // festival elephant statue with a golden nettipattam
+  const g = new THREE.Group(), grey = lambert("#5d5a57");
+  const body = shadow(new THREE.Mesh(new THREE.SphereGeometry(30, 14, 10), grey)); body.scale.set(1.5, 1, 1); body.position.y = 62; g.add(body);
+  for (const [x, z] of [[-26, -14], [-26, 14], [24, -14], [24, 14]]) { const l = shadow(new THREE.Mesh(new THREE.CylinderGeometry(8, 9, 46, 8), grey)); l.position.set(x, 23, z); g.add(l); }
+  const head = shadow(new THREE.Mesh(new THREE.SphereGeometry(20, 12, 10), grey)); head.position.set(48, 76, 0); g.add(head);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(4, 7, 50, 8), grey); trunk.position.set(62, 50, 0); trunk.rotation.z = 0.25; g.add(trunk);
+  for (const z of [-18, 18]) { const ear = new THREE.Mesh(new THREE.CircleGeometry(16, 12), lambert("#6b6763", { side: THREE.DoubleSide })); ear.position.set(42, 78, z); ear.rotation.y = Math.PI / 2; g.add(ear); }
+  const nett = new THREE.Mesh(new THREE.PlaneGeometry(26, 34), lambert("#e0b23a", { side: THREE.DoubleSide })); nett.position.set(66, 80, 0); nett.rotation.y = Math.PI / 2; g.add(nett);
+  const kuda = buildKuda(0); kuda.position.set(0, 80, 0); kuda.scale.setScalar(0.8); g.add(kuda);
+  return g;
+}
+function buildNet(p) {
+  // cheenavala: poles leaning over the sea with a square net
+  const g = new THREE.Group(), wood = lambert("#5e3d1e");
+  for (const z of [-30, 30]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 200, 6), wood); pole.position.set(-20, 80, z); pole.rotation.z = 0.6; g.add(pole); }
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(90, 90, 6, 6), new THREE.MeshBasicMaterial({ color: "#f4f1e6", wireframe: true }));
+  net.rotation.x = -Math.PI / 2; net.position.set(-80, 12, 0); g.add(net);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(40, 16, 70), wood); base.position.set(40, 8, 0); g.add(base);
+  g.position.set(p.x, 0, p.y);
+  return g;
+}
+function buildPalm(t, i) {
+  // karimpana (palmyra): tall straight trunk, round crown of stiff leaves
+  const g = new THREE.Group();
+  seed = 900 + i;
+  const h = 280 + srand() * 60;
+  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 10, h, 7), lambert("#3a3027"))); trunk.position.y = h / 2; g.add(trunk);
+  for (let k = 0; k < 14; k++) {
+    const leaf = shadow(new THREE.Mesh(new THREE.ConeGeometry(14, 40, 4), lambert(k % 2 ? "#2c5f2a" : "#3a7436")), true, false);
+    const a = (k / 14) * Math.PI * 2;
+    leaf.position.set(Math.cos(a) * 18, h + 8, Math.sin(a) * 18); leaf.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
+    g.add(leaf);
+  }
+  g.position.set(t.x, 0, t.y);
+  solids.push(trunk);
+  return g;
+}
+function buildJack(t, i) {
+  const g = buildMango(t, i);
+  seed = 1300 + i;
+  for (let k = 0; k < 6; k++) {
+    const a = srand() * Math.PI * 2;
+    const j = new THREE.Mesh(new THREE.IcosahedronGeometry(9, 1), lambert("#8fae3a")); j.scale.set(1, 1.4, 1);
+    j.position.set(Math.cos(a) * 24, 50 + srand() * 50, Math.sin(a) * 24); g.add(j);
+  }
+  return g;
 }
 
 function buildBoat(b) {
@@ -709,6 +827,23 @@ const specialPool = { chappal: [], thenga: [], chakka: [] };
 function bulletMesh(i) { if (!bulletPool[i]) { bulletPool[i] = new THREE.Mesh(bulletGeo, bulletMat); scene.add(bulletPool[i]); } return bulletPool[i]; }
 
 const mangoMeshes = new Map();
+function pickupMesh(kind) {
+  if (!kind || kind === "manga") return mangoMesh();
+  const g = new THREE.Group();
+  if (kind === "coin") {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 3, 20), new THREE.MeshLambertMaterial({ color: "#f2c230", emissive: "#6b4a00" }));
+    c.rotation.x = Math.PI / 2; g.add(c);
+    const r = new THREE.Mesh(new THREE.TorusGeometry(10, 1.4, 6, 20), lambert("#c9962b")); g.add(r);
+  } else if (kind === "chakka") {
+    const j = new THREE.Mesh(new THREE.IcosahedronGeometry(11, 1), lambert("#8fae3a", { flatShading: true })); j.scale.set(1, 1.4, 1); g.add(j);
+  } else if (kind === "thenga") {
+    const c = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 10), lambert("#6b4a1f")); c.scale.set(1, 1.15, 1); g.add(c);
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(14, 17, 24), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = -15; g.add(ring);
+  scene.add(g);
+  return g;
+}
 function mangoMesh() {
   const g = new THREE.Group();
   const m = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 10), lambert("#f2b632")); m.scale.set(1, 1.35, 1);
@@ -1098,7 +1233,8 @@ function frame(nowP) {
       else if (!inp.mx && !inp.my && err > 2) { me.x += ex * 0.15; me.y += ey * 0.15; }
     }
     myRole = mine.r || "";
-    if (curMode === "shoot") updateDeath(mine);
+    if (curMode !== "hide") updateDeath(mine);
+    if (curMode === "adventure") updateAdvHud(mine);
     else updateHideHud(mine);
   }
   if (nowP - lastSend > 33) {
@@ -1141,10 +1277,10 @@ function frame(nowP) {
 
   // mangoes
   const live = new Set();
-  for (const [id, x, y] of latest.pickups) {
+  for (const [id, x, y, kind] of latest.pickups) {
     live.add(id);
     let m = mangoMeshes.get(id);
-    if (!m) { m = mangoMesh(); mangoMeshes.set(id, m); }
+    if (!m) { m = pickupMesh(kind); mangoMeshes.set(id, m); }
     m.position.set(x, 18 + Math.sin(nowP / 300 + id) * 4, y);
     m.rotation.y = nowP / 600;
   }
@@ -1180,7 +1316,7 @@ function updateHud(s) {
   ammo.classList.toggle("reload", !!mine.rl);
   $("#coinTxt").textContent = mine.co;
   const ranked = sortFor(s.players);
-  const crowned = curMode === "shoot" && !!s.leaderId;
+  const crowned = (curMode === "shoot" || curMode === "adventure") && !!s.leaderId;
   $(".board-head").textContent = curMode === "race" ? "Race positions" : curMode === "hide" ? "Olichukali" : "Leaderboard";
   if (curMode === "race") {
     $("#rPos").textContent = mine.pl; $("#rPosSuf").textContent = ordinal(mine.pl).replace(/\d+/, ""); $("#rOf").textContent = "/ " + s.players.length;
@@ -1196,7 +1332,7 @@ function updateHud(s) {
     return `<li class="${i === 0 ? "first" : ""} ${p.id === myId ? "me" : ""} ${moved ? "moved" : ""}">
       <span class="place">${placeLabel(i, crowned)}</span>
       <span class="who">${p.id === myId ? "▶ " : ""}${curMode === "race" ? (VEHICLES[p.v] || {}).emoji + " " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
-      <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : p.k}</span></li>`;
+      <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : curMode === "adventure" ? "🪙 " + p.co : p.k}</span></li>`;
   };
   const rows = ranked.slice(0, 5).map(row);
   if (myIdx >= 5) { rows.push('<li class="sep"></li>'); rows.push(row(ranked[myIdx], myIdx)); }
@@ -1216,6 +1352,18 @@ function updateDeath(mine) {
   }
   if (!lastMyAlive && mine.al) killedByText = "";
   lastMyAlive = !!mine.al;
+}
+
+let lastRegion = "";
+function updateAdvHud(mine) {
+  const it = mine.it || [0, 0, 0, 0];
+  $("#advItems").innerHTML = `🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0} places`;
+  const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.x0 || me.x >= r.x0));
+  const name = reg ? reg.name : "";
+  if (name && name !== lastRegion) {
+    lastRegion = name;
+    const b = $("#regionBanner"); b.textContent = name; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
+  }
 }
 
 function updateHideHud(mine) {
@@ -1270,6 +1418,12 @@ function playersTable(list, opts = {}) {
     : curMode === "hide"
       ? `<th>Place</th><th>Player</th><th>Role</th><th class="num">Catches</th><th class="num">Points</th><th class="num">Coins</th>`
       : `<th>Place</th><th>Player</th><th class="num">Kills</th><th class="num">Deaths</th><th class="num">Points</th><th class="num">Coins</th>`;
+  if (curMode === "adventure") {
+    return `<table><thead><tr><th>Place</th><th>Player</th><th class="num">Coins</th><th class="num">Kills</th><th class="num">Places</th></tr></thead><tbody>
+    ${list.map((p, i) => `<tr class="${i === 0 && opts.crown ? "first" : ""} ${p.id === myId ? "me" : ""}"><td>${placeLabel(i, opts.crown)}</td>
+      <td><span class="sw" style="background:${p.color}"></span>${esc(p.name)}${p.bot ? " 🤖" : ""} <small>${esc(p.district)}</small></td>
+      <td class="num">${p.coins}</td><td class="num">${p.kills}</td><td class="num">${p.places ?? p.dc ?? 0}</td></tr>`).join("")}</tbody></table>`;
+  }
   const cells = (p) => curMode === "race"
     ? `<td>${(VEHICLES[p.vehicle] || {}).emoji || ""} ${(VEHICLES[p.vehicle] || {}).name || ""}</td><td class="num">${p.time ? fmtTime(p.time) : p.laps != null ? `DNF (lap ${p.laps + 1})` : "—"}</td><td class="num">${p.coins}</td>`
     : curMode === "hide"
@@ -1283,9 +1437,9 @@ function playersTable(list, opts = {}) {
     </tbody></table>`;
 }
 function districtsTable(list) {
-  const col = curMode === "race" ? "Best place" : curMode === "hide" ? "Points" : "Kills";
-  const val = (d) => (curMode === "race" ? ordinal(d.best) : curMode === "hide" ? d.points : d.kills);
-  const lit = (d) => (curMode === "race" ? true : curMode === "hide" ? d.points > 0 : d.kills > 0);
+  const col = curMode === "race" ? "Best place" : curMode === "hide" ? "Points" : curMode === "adventure" ? "Coins" : "Kills";
+  const val = (d) => (curMode === "race" ? ordinal(d.best) : curMode === "hide" ? d.points : curMode === "adventure" ? d.coins : d.kills);
+  const lit = (d) => (curMode === "race" ? true : curMode === "hide" ? d.points > 0 : curMode === "adventure" ? d.coins > 0 : d.kills > 0);
   return `<table><thead><tr><th>Place</th><th>District</th><th class="num">Players</th><th class="num">${col}</th></tr></thead><tbody>
     ${list.map((d, i) => `<tr class="${i === 0 && lit(d) ? "first" : ""}"><td>${placeLabel(i, lit(d))}</td><td>${esc(d.district)}</td><td class="num">${d.players}</td><td class="num">${val(d)}</td></tr>`).join("")}
     </tbody></table>`;
@@ -1294,18 +1448,20 @@ function liveDistricts(players) {
   const m = new Map();
   for (const p of players) {
     const d = m.get(p.d) || { district: p.d, players: 0, kills: 0, points: 0, best: 99 };
+    d.coins = (d.coins || 0) + (p.co || 0);
     d.players++; d.kills += p.k || 0; d.points += p.pt || 0; d.best = Math.min(d.best, p.pl || 99); m.set(p.d, d);
   }
   const list = [...m.values()];
   if (curMode === "race") return list.sort((a, b) => a.best - b.best);
   if (curMode === "hide") return list.sort((a, b) => b.points - a.points);
+  if (curMode === "adventure") return list.sort((a, b) => b.coins - a.coins);
   return list.sort((a, b) => b.kills - a.kills || b.players - a.players);
 }
 function renderSb() {
   if (!latest) return;
   const ranked = sortFor(latest.players);
   $("#sbBody").innerHTML = sbTab === "players"
-    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b, role: p.r, vehicle: p.v, time: p.fin, laps: p.lap - 1 })), { crown: curMode === "shoot" && !!latest.leaderId })
+    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b, role: p.r, dc: p.dc, vehicle: p.v, time: p.fin, laps: p.lap - 1 })), { crown: (curMode === "shoot" || curMode === "adventure") && !!latest.leaderId })
     : districtsTable(liveDistricts(latest.players));
 }
 
@@ -1322,6 +1478,10 @@ function showResults(s) {
     title = top && top.time ? (top.id === myId ? "You won the race! 🏁" : `${top.name} wins the race! 🏁`) : "Race over";
     sub = d0 ? `${d0.district} takes the top spot! 🏆` : "";
     crown = !!(top && top.time);
+  } else if (curMode === "adventure") {
+    title = top && top.coins > 0 ? (top.id === myId ? "You're the top collector! 👑" : `${top.name} is the top collector! 👑`) : "Adventure over";
+    sub = d0 && d0.coins > 0 ? `${d0.district} collected the most coins 🏆` : "";
+    crown = !!(top && top.coins > 0);
   } else if (curMode === "hide") {
     const me0 = r.players.find((p) => p.id === myId);
     title = r.winner === "hiders" ? "Hiders win! 🙈" : "Seekers win! 👀";
@@ -1337,7 +1497,7 @@ function showResults(s) {
   $("#podium").innerHTML = [1, 0, 2].map((i) => {
     const p = r.players[i];
     if (!p) return "";
-    const stat = curMode === "race" ? (p.time ? fmtTime(p.time) : "DNF") : curMode === "hide" ? `${p.points} pts` : `${p.kills} ${p.kills === 1 ? "kill" : "kills"}`;
+    const stat = curMode === "adventure" ? `🪙 ${p.coins} · 📍 ${p.places}` : curMode === "race" ? (p.time ? fmtTime(p.time) : "DNF") : curMode === "hide" ? `${p.points} pts` : `${p.kills} ${p.kills === 1 ? "kill" : "kills"}`;
     const icon = curMode === "race" ? (VEHICLES[p.vehicle] || {}).emoji || "" : i === 0 ? "👑" : "";
     return `<div class="pod p${i + 1}"><div class="avatar" style="background:${p.color}">${icon}</div>
       <div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.district)}</div><div class="kk">${stat}</div>
@@ -1363,6 +1523,7 @@ let mmLast = 0;
 function drawMinimap() {
   if (isTouch || performance.now() - mmLast < 100) return;
   mmLast = performance.now();
+  if (MAP.adventure) { drawLocalMinimap(); return; }
   mmx.drawImage(miniCv, 0, 0);
   const sx = 180 / WORLD.w, sy = 120 / WORLD.h;
   mmx.fillStyle = "#5b3420";
@@ -1378,11 +1539,28 @@ function drawMinimap() {
   mmx.restore();
 }
 
+// adventure: the minimap shows the area around you
+function drawLocalMinimap() {
+  const span = 1500, gs = groundCv.width / WORLD.w;
+  const x0 = me.x - span / 2, y0 = me.y - span / 3;
+  mmx.fillStyle = "#2f6f8f"; mmx.fillRect(0, 0, 180, 120);
+  mmx.drawImage(groundCv, x0 * gs, y0 * gs, span * gs, (span * 2 / 3) * gs, 0, 0, 180, 120);
+  const k = 180 / span;
+  for (const [, x, y, kind] of latest.pickups) { mmx.fillStyle = kind === "coin" ? "#ffd34a" : "#ff9a3a"; mmx.fillRect((x - x0) * k - 1, (y - y0) * k - 1, 2.5, 2.5); }
+  const found = new Set(latest.found || []);
+  mmx.font = "10px serif"; mmx.textAlign = "center";
+  for (const l of MAP.landmarks || []) { const lx = (l.x - x0) * k, ly = (l.y - y0) * k; if (lx > -10 && lx < 190 && ly > -10 && ly < 130) mmx.fillText(found.has(l.id) ? "✅" : "📍", lx, ly + 4); }
+  mmx.save(); mmx.translate((me.x - x0) * k, (me.y - y0) * k); mmx.rotate(view.yaw);
+  mmx.fillStyle = "#fff"; mmx.strokeStyle = "#b4472e"; mmx.lineWidth = 1.5;
+  mmx.beginPath(); mmx.moveTo(7, 0); mmx.lineTo(-5, -5); mmx.lineTo(-2, 0); mmx.lineTo(-5, 5); mmx.closePath(); mmx.fill(); mmx.stroke();
+  mmx.restore();
+}
+
 // ---------------- boot ----------------
 function boot() {
-  buildWorld(gameMode === "race" ? SK.getMap("circuit") : MAP);
+  buildWorld(homeMap());
   MapUI.renderCards();
-  MapUI.onSelect((id) => { if (!inGame && gameMode !== "race") buildWorld(SK.getMap(id)); });
+  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide")) buildWorld(SK.getMap(id)); });
   requestAnimationFrame(frame);
 }
 let booted = false;

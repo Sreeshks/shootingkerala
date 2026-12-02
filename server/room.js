@@ -13,7 +13,8 @@ class Room {
   constructor(code, { bots = false, isPublic = false, mapId = "gramam" } = {}) {
     this.code = code;
     this.mode = "shoot";
-    this.map = SK.MAPS[mapId] || SK.getMap("gramam");
+    this.map = SK.MAPS[mapId] || SK.ADV_MAPS[mapId] || SK.getMap("gramam");
+    this.botTarget = BOT_TARGET;
     this.bots = bots;
     this.isPublic = isPublic;
     this.players = new Map();
@@ -310,7 +311,7 @@ class Room {
   // ---------------- bots ----------------
   balanceBots() {
     const bots = [...this.players.values()].filter((p) => p.bot);
-    const want = Math.max(0, BOT_TARGET - this.humans);
+    const want = Math.max(0, this.botTarget - this.humans);
     if (bots.length < want && this.players.size < C.MAX_PLAYERS) {
       const used = new Set([...this.players.values()].map((p) => p.name));
       const name = BOT_NAMES.find((n) => !used.has(n)) || `Bot${this.nextId}`;
