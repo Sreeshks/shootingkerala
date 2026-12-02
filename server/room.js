@@ -4,13 +4,16 @@ const { C, WEAPONS } = SK;
 
 const BOT_NAMES = ["Kuttan", "Appu", "Unni", "Chandu", "Biju", "Shaji", "Pappan", "Dasan", "Vijayan", "Ammini", "Kunjumon", "Sasi"];
 const COLORS = ["#e63946", "#2a9d8f", "#e9c46a", "#f4a261", "#457b9d", "#8338ec", "#ff006e", "#06d6a0", "#118ab2", "#ef476f", "#ffd166", "#3a86ff"];
-const BOT_TARGET = 4; // keep at least this many players when bots are on
+const BOT_TARGET = 4;
+const TEAM = { COLORS: { T: "#2f9e5b", M: "#f2a03a" }, WIN_COINS: 30 }; // keep at least this many players when bots are on
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 class Room {
-  constructor(code, { bots = false, isPublic = false, mapId = "gramam" } = {}) {
+  constructor(code, { bots = false, isPublic = false, mapId = "gramam", teams = false } = {}) {
+    this.teams = !!teams;
+    this.teamKills = { T: 0, M: 0 };
     this.code = code;
     this.mode = "shoot";
     this.map = SK.MAPS[mapId] || SK.ADV_MAPS[mapId] || SK.getMap("gramam");
@@ -37,6 +40,7 @@ class Room {
     this.pickups = [];
     this.leaderId = null;
     this.results = null;
+    this.teamKills = { T: 0, M: 0 };
     for (const p of this.players.values()) {
       Object.assign(p, { kills: 0, deaths: 0, points: 0, coins: 0, streak: 0 });
       this.spawn(p, true);
@@ -50,8 +54,14 @@ class Room {
     this.bullets = [];
     const ranking = this.ranking();
     const districts = this.districtRanking();
+    let winner = null;
+    if (this.teams) {
+      winner = this.teamKills.T > this.teamKills.M ? "T" : this.teamKills.M > this.teamKills.T ? "M" : "draw";
+      for (const p of this.players.values()) if (p.team === winner) { p.coins += TEAM.WIN_COINS; p.points += 300; }
+    }
     this.results = {
-      players: ranking.map((p, i) => ({ id: p.id, place: i + 1, name: p.name, district: p.district, kills: p.kills, deaths: p.deaths, points: p.points, coins: p.coins, color: p.color, bot: p.bot })),
+      teams: this.teams ? { ...this.teamKills, winner } : null,
+      players: ranking.map((p, i) => ({ id: p.id, place: i + 1, name: p.name, district: p.district, kills: p.kills, deaths: p.deaths, points: p.points, coins: p.coins, color: p.color, bot: p.bot, team: p.team })),
       districts,
     };
     this.emit({ type: "match_end", results: this.results });
@@ -73,7 +83,13 @@ class Room {
 
   emit(ev) { this.events.push(ev); }
 
-  addPlayer({ id, name, district, bot = false, weapon = "pistol", outfit = "mundu", glasses = false }) {
+  addPlayer({ id, name, district, bot = false, weapon = "pistol", outfit = "mundu", glasses = false, team = null }) {
+    let tm = null;
+    if (this.teams) {
+      const n = { T: 0, M: 0 };
+      for (const o of this.players.values()) if (o.team) n[o.team]++;
+      tm = (team === "T" || team === "M") && n[team] < C.MAX_PLAYERS / 2 ? team : n.T <= n.M ? "T" : "M";
+    }
     if (bot) {
       weapon = pick(["pistol", "pistol", "smg", "rifle", "shotgun"]);
       outfit = pick(Object.keys(SK.OUTFITS));
@@ -82,7 +98,7 @@ class Room {
     const loadout = [...new Set([WEAPONS[weapon] ? weapon : "pistol", "pistol"])];
     const p = {
       id, name, district, bot,
-      color: COLORS[this.colorIdx++ % COLORS.length],
+      color: tm ? TEAM.COLORS[tm] : COLORS[this.colorIdx++ % COLORS.length], team: tm,
       x: 0, y: 0, a: 0, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0,
       kills: 0, deaths: 0, points: 0, coins: 0, streak: 0,
       loadout, wi: 0, weapon: loadout[0], ammo: WEAPONS[loadout[0]].mag, ammoBy: {}, reloadUntil: 0, lastShot: 0,
@@ -108,10 +124,12 @@ class Room {
   spawn(p, initial = false) {
     // pick the spawn point furthest from other living players
     let best = null, bestD = -1;
+    const midX = this.map.world.w / 2;
     for (const [sx, sy] of this.map.spawns) {
       let minD = Infinity;
-      for (const o of this.players.values()) if (o !== p && o.alive) minD = Math.min(minD, Math.hypot(o.x - sx, o.y - sy));
-      const score = minD + rand(0, 250);
+      for (const o of this.players.values()) if (o !== p && o.alive && (!p.team || o.team !== p.team)) minD = Math.min(minD, Math.hypot(o.x - sx, o.y - sy));
+      let score = minD + rand(0, 250);
+      if (p.team && (p.team === "T") !== (sx < midX)) score -= 3000;
       if (score > bestD) { bestD = score; best = [sx, sy]; }
     }
     const pos = SK.resolveCircle(this.map, best[0], best[1], C.PLAYER_R);
@@ -242,6 +260,8 @@ class Room {
   }
 
   damage(victim, b, now) {
+    const shooter = this.players.get(b.owner);
+    if (this.teams && shooter && shooter.team && shooter.team === victim.team) return;
     if (now < victim.shieldUntil) { this.emit({ type: "blocked", x: Math.round(victim.x), y: Math.round(victim.y) }); return; }
     victim.hp -= b.dmg;
     this.emit({ type: "hit", id: victim.id, by: b.owner, x: Math.round(victim.x), y: Math.round(victim.y), dmg: b.dmg });
@@ -259,6 +279,7 @@ class Room {
     const bonus = [];
     if (killer && killer !== victim) {
       killer.kills++;
+      if (this.teams && killer.team) { this.teamKills[killer.team]++; }
       killer.points += C.KILL_POINTS;
       killer.coins += C.KILL_COINS;
       killer.streak++;
@@ -309,7 +330,20 @@ class Room {
   }
 
   // ---------------- bots ----------------
+  balanceTeams() {
+    if (!this.teams) return;
+    const list = [...this.players.values()];
+    const nT = list.filter((p) => p.team === "T").length, nM = list.length - nT;
+    if (Math.abs(nT - nM) < 2) return;
+    const big = nT > nM ? "T" : "M", small = big === "T" ? "M" : "T";
+    const bot = list.find((p) => p.bot && p.team === big);
+    if (!bot) return;
+    bot.team = small; bot.color = TEAM.COLORS[small];
+    this.spawn(bot);
+  }
+
   balanceBots() {
+    this.balanceTeams();
     const bots = [...this.players.values()].filter((p) => p.bot);
     const want = Math.max(0, this.botTarget - this.humans);
     if (bots.length < want && this.players.size < C.MAX_PLAYERS) {
@@ -328,7 +362,7 @@ class Room {
     // find nearest visible enemy
     let target = null, td = Infinity;
     for (const o of this.players.values()) {
-      if (o === p || !o.alive) continue;
+      if (o === p || !o.alive || (p.team && o.team === p.team)) continue;
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d < 950 && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; target = o; }
     }
@@ -386,8 +420,9 @@ class Room {
       phase: this.phase,
       timeLeft: Math.max(0, this.phaseEndsAt - now),
       leaderId: this.leaderId,
+      teams: this.teams ? this.teamKills : null,
       players: [...this.players.values()].map((p) => ({
-        id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0,
+        id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined,
         x: Math.round(p.x), y: Math.round(p.y), a: +p.a.toFixed(2),
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,

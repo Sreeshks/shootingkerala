@@ -69,13 +69,21 @@
           <h3>Play with friends</h3>
           <button class="btn" id="createBtn">Create room</button>
           <label class="check"><input type="checkbox" id="botsIn" checked /> Add practice bots</label>
+          <label class="check team-only"><input type="checkbox" id="teamsIn" /> Team match 🥥 vs 🥭</label>
         </div>
         <div class="box">
           <h3>Have a code?</h3>
           <div class="join-row">
-            <input id="codeIn" maxlength="4" placeholder="KL7X" autocomplete="off" />
+            <input id="codeIn" maxlength="6" placeholder="KL7X" autocomplete="off" aria-label="Room code" />
             <button class="btn" id="joinBtn">Join</button>
           </div>
+          <label class="team-pick team-only">Team code
+            <select id="teamIn" aria-label="Team">
+              <option value="">Auto</option>
+              <option value="T">🥥 T · Team Thenga</option>
+              <option value="M">🥭 M · Team Manga</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -119,6 +127,7 @@
         <button id="copyBtn" class="mini">Copy</button>
       </div>
       <div class="timer" id="timer">5:00</div>
+      <div class="team-score hidden" id="teamScore"></div>
     </div>
 
     <div class="board kasavu-thin" id="board">

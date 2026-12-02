@@ -53,7 +53,7 @@ io.on("connection", (socket) => {
     const Type = ROOM_TYPES[gameMode];
     const mapId = gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
-      room = new Type(newCode(), { bots: !!msg.bots, mapId });
+      room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: gameMode === "shoot" && !!msg.teams });
       rooms.set(room.code, room);
     } else if (msg.mode === "join") {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -78,9 +78,9 @@ io.on("connection", (socket) => {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
-    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, outfit: msg.outfit, glasses: !!msg.glasses });
+    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, outfit: msg.outfit, glasses: !!msg.glasses, team: msg.team });
     socket.join(room.code);
-    reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode });
+    reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode, teams: !!room.teams, team: (room.players.get(socket.id) || {}).team || null });
   });
 
   socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });

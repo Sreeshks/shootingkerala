@@ -43,7 +43,9 @@ districtIn.innerHTML = DISTRICTS.map((d) => `<option>${d}</option>`).join("");
 nameIn.value = store.get("name", "");
 districtIn.value = store.get("district", "Ernakulam");
 const urlRoom = new URLSearchParams(location.search).get("room");
-if (urlRoom) codeIn.value = urlRoom.toUpperCase().slice(0, 4);
+if (urlRoom) codeIn.value = urlRoom.toUpperCase().slice(0, 6);
+const urlTeam = (new URLSearchParams(location.search).get("team") || "").toLowerCase();
+if (urlTeam) setTimeout(() => ($("#teamIn").value = urlTeam.startsWith("t") ? "T" : urlTeam.startsWith("m") ? "M" : ""), 0);
 if (urlRoom) $("#liteLink").href = "lite.html?room=" + encodeURIComponent(urlRoom);
 let wallet = store.get("wallet", 0);
 $("#walletAmt").textContent = wallet;
@@ -61,7 +63,10 @@ const MODE_HELP = {
   hide: "Hiders get 30 seconds to hide, then seekers hunt them. Caught hiders become seekers. Survive the round for 30 coins.",
 };
 function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
+const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
+let myTeam = null, teamMode = false;
 function renderModes() {
+  document.body.classList.toggle("home-shoot", gameMode === "shoot");
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
   $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure");
@@ -89,10 +94,14 @@ socket.on("disconnect", () => { if (inGame) { exitGame(); setErr("Disconnected f
 function join(mode) {
   const name = nameIn.value.trim();
   if (!name) { setErr("Enter your name first."); nameIn.focus(); return; }
+  // "KL7X-M" style team codes
+  const raw = codeIn.value.trim().toUpperCase();
+  const m2 = raw.match(/^([A-Z0-9]{4})[-\s]?([TM])$/);
+  if (m2) { codeIn.value = m2[1]; $("#teamIn").value = m2[2]; }
   if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
   store.set("name", name); store.set("district", districtIn.value); setErr("");
   document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : gameMode === "adventure" ? "keralam" : MapUI.selected() }, (res) => {
+  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), teams: $("#teamsIn").checked, team: $("#teamIn").value || null, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : gameMode === "adventure" ? "keralam" : MapUI.selected() }, (res) => {
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
     if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
     startGame(res);
@@ -121,6 +130,9 @@ const meCar = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", ready: false 
 function startGame(res) {
   myId = res.id; roomCode = res.code; inGame = true; firstSnap = true;
   curMode = res.mode || "shoot";
+  teamMode = !!res.teams; myTeam = res.team || null;
+  $("#teamScore").classList.toggle("hidden", !teamMode);
+  $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
@@ -139,7 +151,8 @@ function startGame(res) {
     $("#lockHint").innerHTML = curMode === "hide" ? "Click to look around <small>Seekers: click near a hider to catch · Esc frees the mouse</small>" : "Click to aim and shoot <small>Esc frees the mouse</small>";
     $("#lockHint").classList.remove("hidden");
   }
-  history.replaceState(null, "", "?room=" + roomCode);
+  history.replaceState(null, "", "?room=" + roomCode + (teamMode && myTeam ? "&team=" + (myTeam === "T" ? "thenga" : "manga") : ""));
+  if (teamMode) { $("#roomCode").textContent = `${roomCode}-${myTeam}`; pushFeed(`You are in <b>${TEAM_NAME[myTeam]}</b>. Team code: <b>${roomCode}-${myTeam}</b>`, "info"); }
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
   if (curMode === "race") engineStart();
@@ -186,7 +199,7 @@ $("#mapBtn").onclick = toggleMap;
 $("#minimap").addEventListener("click", toggleMap);
 
 $("#copyBtn").onclick = () => {
-  const link = `${location.origin}${location.pathname}?room=${roomCode}`;
+  const link = `${location.origin}${location.pathname}?room=${roomCode}${teamMode && myTeam ? `&team=${myTeam === "T" ? "thenga" : "manga"}` : ""}`;
   const done = () => { $("#copyBtn").textContent = "Copied"; setTimeout(() => ($("#copyBtn").textContent = "Copy"), 1500); };
   if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, done); else done();
 };
@@ -735,7 +748,7 @@ class Avatar {
   }
   drawLabel(p, leader) {
     const hpb = Math.round(p.hp / 5);
-    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}`;
+    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}|${p.tm || ""}`;
     if (key === this.labelKey) return;
     this.labelKey = key;
     const g = this.labelCv.getContext("2d"), w = 256;
@@ -743,8 +756,8 @@ class Avatar {
     g.textAlign = "center"; g.lineJoin = "round";
     if (leader) { g.font = "30px serif"; g.fillText("👑", w / 2, 30); }
     g.font = "800 30px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)";
-    const nm = p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.n;
-    g.strokeText(nm, w / 2, 62); g.fillStyle = "#fff"; g.fillText(nm, w / 2, 62);
+    const nm = p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.tm ? TEAM_EM[p.tm] + " " + p.n : p.n;
+    g.strokeText(nm, w / 2, 62); g.fillStyle = p.tm ? (p.tm === myTeam ? "#a8f0b4" : "#ff9a8a") : "#fff"; g.fillText(nm, w / 2, 62);
     g.font = "700 20px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 4;
     g.strokeText(p.d, w / 2, 84); g.fillStyle = "#f3d27a"; g.fillText(p.d, w / 2, 84);
     if (p.hp < C.MAX_HP) {
@@ -1317,6 +1330,10 @@ function updateHud(s) {
   $("#coinTxt").textContent = mine.co;
   const ranked = sortFor(s.players);
   const crowned = (curMode === "shoot" || curMode === "adventure") && !!s.leaderId;
+  if (s.teams) {
+    const t = s.teams;
+    $("#teamScore").innerHTML = `<span class="t ${myTeam === "T" ? "mine" : ""}">🥥 Thenga</span><b>${t.T}</b>–<b>${t.M}</b><span class="m ${myTeam === "M" ? "mine" : ""}">Manga 🥭</span>`;
+  }
   $(".board-head").textContent = curMode === "race" ? "Race positions" : curMode === "hide" ? "Olichukali" : "Leaderboard";
   if (curMode === "race") {
     $("#rPos").textContent = mine.pl; $("#rPosSuf").textContent = ordinal(mine.pl).replace(/\d+/, ""); $("#rOf").textContent = "/ " + s.players.length;
@@ -1331,7 +1348,7 @@ function updateHud(s) {
     const moved = prev != null && i < prev;
     return `<li class="${i === 0 ? "first" : ""} ${p.id === myId ? "me" : ""} ${moved ? "moved" : ""}">
       <span class="place">${placeLabel(i, crowned)}</span>
-      <span class="who">${p.id === myId ? "▶ " : ""}${curMode === "race" ? (VEHICLES[p.v] || {}).emoji + " " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
+      <span class="who">${p.id === myId ? "▶ " : ""}${p.tm ? TEAM_EM[p.tm] + " " : ""}${curMode === "race" ? (VEHICLES[p.v] || {}).emoji + " " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
       <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : curMode === "adventure" ? "🪙 " + p.co : p.k}</span></li>`;
   };
   const rows = ranked.slice(0, 5).map(row);
@@ -1432,7 +1449,7 @@ function playersTable(list, opts = {}) {
   return `<table><thead><tr>${head}</tr></thead><tbody>
     ${list.map((p, i) => `<tr class="${i === 0 && opts.crown ? "first" : ""} ${p.id === myId ? "me" : ""}">
       <td>${placeLabel(i, opts.crown)}</td>
-      <td><span class="sw" style="background:${p.color}"></span>${esc(p.name)}${p.bot ? " 🤖" : ""} <small>${esc(p.district)}</small></td>
+      <td><span class="sw" style="background:${p.color}"></span>${p.team || p.tm ? TEAM_EM[p.team || p.tm] + " " : ""}${esc(p.name)}${p.bot ? " 🤖" : ""} <small>${esc(p.district)}</small></td>
       ${cells(p)}</tr>`).join("")}
     </tbody></table>`;
 }
@@ -1461,7 +1478,7 @@ function renderSb() {
   if (!latest) return;
   const ranked = sortFor(latest.players);
   $("#sbBody").innerHTML = sbTab === "players"
-    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b, role: p.r, dc: p.dc, vehicle: p.v, time: p.fin, laps: p.lap - 1 })), { crown: (curMode === "shoot" || curMode === "adventure") && !!latest.leaderId })
+    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b, role: p.r, dc: p.dc, tm: p.tm, vehicle: p.v, time: p.fin, laps: p.lap - 1 })), { crown: (curMode === "shoot" || curMode === "adventure") && !!latest.leaderId })
     : districtsTable(liveDistricts(latest.players));
 }
 
@@ -1487,6 +1504,11 @@ function showResults(s) {
     title = r.winner === "hiders" ? "Hiders win! 🙈" : "Seekers win! 👀";
     sub = me0 ? (r.winner === "hiders" ? (me0.survived ? "You stayed hidden. +30 coins!" : "Some hiders stayed hidden all round.") : "Every hider was found.") : "";
     crown = top && top.points > 0;
+  } else if (r.teams) {
+    const t = r.teams;
+    title = t.winner === "draw" ? "It's a draw! 🤝" : `${TEAM_NAME[t.winner]} wins! ${t.winner === myTeam ? "🎉" : ""}`;
+    sub = `🥥 Thenga ${t.T} – ${t.M} Manga 🥭${t.winner === myTeam ? " · +30 coins for your team" : ""}`;
+    crown = top && top.kills > 0;
   } else {
     title = top && top.kills > 0 ? (top.id === myId ? "You win! 👑" : `${top.name} wins! 👑`) : "Match over";
     sub = d0 && d0.kills > 0 ? `${d0.district} wins this round! 🏆` : "";

@@ -385,3 +385,11 @@ body.mode-adventure.touch .adv-hud { left: 50%; transform: translateX(-50%); bot
 body.mode-adventure .region-banner { display: block; position: absolute; left: 50%; top: 120px; transform: translateX(-50%); font-size: 2.4rem; font-weight: 800; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.45); opacity: 0; pointer-events: none; }
 .region-banner.show { animation: regionIn 3s ease both; }
 @keyframes regionIn { 0% { opacity: 0; letter-spacing: 0.3em; } 20%, 70% { opacity: 1; letter-spacing: 0.02em; } 100% { opacity: 0; } }
+
+.team-pick { display: grid; gap: 3px; font-size: 0.85rem; font-weight: 700; color: var(--ink-2); }
+.team-pick select { padding: 6px 8px; border-radius: 8px; border: 2px solid var(--cream-2); background: #fff; font-weight: 600; }
+body:not(.home-shoot) .team-only { display: none; }
+.team-score { display: flex; gap: 8px; align-items: center; background: rgba(0,0,0,0.5); color: #fff; padding: 2px 12px; border-radius: 99px; font-weight: 800; }
+.team-score .t { color: #8de0a0; } .team-score .m { color: #ffc46b; }
+.team-score .mine { text-decoration: underline; text-underline-offset: 3px; }
+.team-score b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }

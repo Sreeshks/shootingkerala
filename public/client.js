@@ -28,7 +28,7 @@
   nameIn.value = store.get("name", "");
   districtIn.value = store.get("district", "Ernakulam");
   const urlRoom = new URLSearchParams(location.search).get("room");
-  if (urlRoom) codeIn.value = urlRoom.toUpperCase().slice(0, 4);
+  if (urlRoom) codeIn.value = urlRoom.toUpperCase().slice(0, 6);
   let wallet = store.get("wallet", 0);
   $("#walletAmt").textContent = wallet;
 
@@ -41,12 +41,17 @@
   function join(mode) {
     const name = nameIn.value.trim();
     if (!name) { setErr("Enter your name first."); nameIn.focus(); return; }
+    const raw = codeIn.value.trim().toUpperCase(), tm = raw.match(/^([A-Z0-9]{4})[-\s]?([TM])$/);
+    let team = null;
+    if (tm) { codeIn.value = tm[1]; team = tm[2]; }
+    const ut = (new URLSearchParams(location.search).get("team") || "").toLowerCase();
+    if (!team && ut) team = ut.startsWith("t") ? "T" : ut.startsWith("m") ? "M" : null;
     if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
     store.set("name", name);
     store.set("district", districtIn.value);
     setErr("");
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected(), lite: true }, (res) => {
+    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected(), lite: true, team }, (res) => {
       document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
       if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
       startGame(res);
