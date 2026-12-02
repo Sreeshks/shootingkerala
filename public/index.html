@@ -34,8 +34,22 @@
         <select id="districtIn"></select>
       </div>
       <div class="field">
+        <label>Game mode</label>
+        <div class="modes" id="modeTabs" role="tablist">
+          <button class="mode-tab" data-mode="shoot" role="tab"><span>🔫</span><b>Shooting</b><small lang="ml">വെടി</small></button>
+          <button class="mode-tab" data-mode="race" role="tab"><span>🏁</span><b>Race</b><small lang="ml">ഓട്ടം</small></button>
+          <button class="mode-tab" data-mode="hide" role="tab"><span>🙈</span><b>Hide &amp; Seek</b><small lang="ml">ഒളിച്ചുകളി</small></button>
+        </div>
+        <p class="mode-help muted" id="modeHelp"></p>
+      </div>
+      <div class="field" id="mapField">
         <label>Choose map</label>
         <div class="maps" id="mapCards"></div>
+      </div>
+      <div class="field hidden" id="vehField">
+        <label>Choose your vehicle</label>
+        <div class="vehs" id="vehCards"></div>
+        <p class="muted small">Track: <b>Kerala Circuit</b> · 3 laps past paddy, a canal bridge and the chayakada hairpin</p>
       </div>
 
       <div class="wallet">Wallet: <b id="walletAmt">0</b> coins</div>
@@ -69,6 +83,8 @@
         <ul>
           <li><b>PC:</b> click the game to lock the mouse. Move the mouse to look around, WASD to move, click to shoot, R to reload, M for the full map, hold Tab for the scoreboard, Esc to free the mouse.</li>
           <li><b>Phone:</b> left stick to move, drag the right side of the screen to look, and hold FIRE to shoot.</li>
+          <li><b>Race:</b> W/↑ gas, S/↓ brake, A/D or ←/→ steer, R puts you back on the track. Phone: ◀ ▶ to steer, GAS and BRAKE.</li>
+          <li><b>Hide &amp; Seek:</b> hiders get 30 seconds to hide. Seekers catch a hider by getting close and clicking (or tapping CATCH). Caught hiders become seekers.</li>
           <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
           <li>You respawn <b>5 seconds</b> after dying. Mangoes 🥭 under the mango trees heal 25 HP.</li>
           <li>The padam (paddy field) slows you down. In the kulam (pond) you can swim but not shoot.</li>
@@ -104,6 +120,20 @@
 
     <div class="announce" id="announce"></div>
 
+    <!-- race HUD -->
+    <div class="race-hud" id="raceHud">
+      <div class="race-pos"><b id="rPos">1</b><sup id="rPosSuf">st</sup><span id="rOf">/ 5</span></div>
+      <div class="race-lap">Lap <b id="rLap">1</b> / <span id="rLaps">3</span></div>
+      <div class="race-time" id="rTime">0:00.0</div>
+    </div>
+    <div class="speedo" id="speedo"><b id="rSpeed">0</b><small>km/h</small></div>
+    <div class="countdown hidden" id="countdown">3</div>
+    <div class="wrong-way hidden" id="wrongWay">⟲ Wrong way! Turn around</div>
+    <div class="end-in hidden" id="endIn"></div>
+
+    <!-- hide & seek HUD -->
+    <div class="role-hud" id="roleHud"><b id="roleTxt">🙈 You are hiding</b><small id="roleSub">Find a good spot</small></div>
+
     <div class="bottom-left">
       <div class="hp-wrap">
         <div class="hp-bar"><div id="hpFill"></div></div>
@@ -127,6 +157,19 @@
       <button class="tbtn fire small" id="fireBtnL">🔫</button>
       <button class="tbtn" id="reloadBtn">R</button>
       <button class="tbtn" id="scoreBtn">🏆</button>
+      <button class="tbtn race-btn" id="steerL" aria-label="Steer left">◀</button>
+      <button class="tbtn race-btn" id="steerR" aria-label="Steer right">▶</button>
+      <button class="tbtn race-btn gas" id="gasBtn">GAS</button>
+      <button class="tbtn race-btn brake" id="brakeBtn">BRAKE</button>
+      <button class="tbtn race-btn" id="resetBtn" aria-label="Back on track">↺</button>
+    </div>
+  </div>
+
+  <div id="blind" class="overlay hidden">
+    <div class="blind-card">
+      <p>You are the seeker 👀</p>
+      <div class="count" id="blindCount">30</div>
+      <p class="muted">Eyes closed. Hiders are hiding…</p>
     </div>
   </div>
 

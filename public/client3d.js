@@ -1,9 +1,10 @@
 /* Shooting Kerala — 3D third-person client (Three.js)
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
+import { buildVehicle } from "./vehicles3d.js";
 
 const SK = window.SK;
-const { C, WEAPONS, DISTRICTS } = SK;
+const { C, WEAPONS, DISTRICTS, VEHICLES } = SK;
 
 // ---------------- helpers ----------------
 const $ = (s) => document.querySelector(s);
@@ -17,6 +18,12 @@ const store = {
 const ordinal = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
 const placeLabel = (i, crowned) => (i === 0 ? (crowned ? "👑" : "1st") : i === 1 ? "🥈" : i === 2 ? "🥉" : ordinal(i + 1));
 const rankSort = (a, b) => b.k - a.k || a.de - b.de || b.pt - a.pt;
+const fmtTime = (ms) => { const t = Math.max(0, ms) / 1000; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`; };
+function sortFor(players) {
+  if (curMode === "race") return [...players].sort((a, b) => a.pl - b.pl);
+  if (curMode === "hide") return [...players].sort((a, b) => b.pt - a.pt || b.k - a.k);
+  return [...players].sort(rankSort);
+}
 let seed = 7;
 const srand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
@@ -39,6 +46,36 @@ let wallet = store.get("wallet", 0);
 $("#walletAmt").textContent = wallet;
 const setErr = (m) => ($("#homeErr").textContent = m || "");
 
+// game mode + vehicle pickers
+let gameMode = store.get("mode", "shoot");
+if (!["shoot", "race", "hide"].includes(gameMode)) gameMode = "shoot";
+let vehicle = store.get("veh", "auto");
+if (!VEHICLES[vehicle]) vehicle = "auto";
+const MODE_HELP = {
+  shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
+  race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
+  hide: "Hiders get 30 seconds to hide, then seekers hunt them. Caught hiders become seekers. Survive the round for 30 coins.",
+};
+function renderModes() {
+  document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
+  $("#modeHelp").textContent = MODE_HELP[gameMode];
+  $("#mapField").classList.toggle("hidden", gameMode === "race");
+  $("#vehField").classList.toggle("hidden", gameMode !== "race");
+  $("#createBtn").textContent = gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
+  const max = { max: 640, accel: 640, turn: 3.1 };
+  $("#vehCards").innerHTML = Object.values(VEHICLES).map((v) => `<button class="veh-card ${v.id === vehicle ? "sel" : ""}" data-veh="${v.id}" aria-pressed="${v.id === vehicle}">
+      <span class="em">${v.emoji}</span><b>${v.name}</b>
+      <span class="bars" title="Speed / acceleration / handling"><i style="--v:${Math.round((v.max / max.max) * 100)}%"></i><i style="--v:${Math.round((v.accel / max.accel) * 100)}%"></i><i style="--v:${Math.round(v.grip * 100)}%"></i></span>
+    </button>`).join("") + `<p class="veh-desc">${VEHICLES[vehicle].emoji} <b>${VEHICLES[vehicle].name}</b>: ${VEHICLES[vehicle].desc}. Bars: speed, acceleration, grip.</p>`;
+}
+document.addEventListener("click", (e) => {
+  const m = e.target.closest(".mode-tab");
+  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(gameMode === "race" ? SK.getMap("circuit") : SK.getMap(MapUI.selected())); return; }
+  const v = e.target.closest("[data-veh]");
+  if (v) { vehicle = v.dataset.veh; store.set("veh", vehicle); renderModes(); }
+});
+renderModes();
+
 const socket = io({ transports: ["websocket", "polling"] });
 socket.on("connect_error", () => setErr("Can't reach the game server. Check your internet and try again."));
 socket.on("disconnect", () => { if (inGame) { exitGame(); setErr("Disconnected from the server. Tap a button to play again."); } });
@@ -49,7 +86,7 @@ function join(mode) {
   if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
   store.set("name", name); store.set("district", districtIn.value); setErr("");
   document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-  socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected() }, (res) => {
+  socket.emit("join", { mode, gameMode, vehicle, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : MapUI.selected() }, (res) => {
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
     if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
     startGame(res);
@@ -70,9 +107,17 @@ let announceQ = [], announceUntil = 0;
 let prevPlaces = new Map(), lastPhase = null, matchKey = null, banked = 0;
 let lastMyAlive = true, killedByText = "", firstSnap = true;
 let sbOpen = false, sbTab = "players";
+let curMode = "shoot", myRole = "";
+const race = { goUntil: 0, lastPhase: null, camYaw: 0 };
+const meCar = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", ready: false };
 
 function startGame(res) {
   myId = res.id; roomCode = res.code; inGame = true; firstSnap = true;
+  curMode = res.mode || "shoot";
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "hider", "seeker");
+  document.body.classList.add("mode-" + curMode);
+  $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
+  race.goUntil = 0; race.lastPhase = null;
   if (res.map !== builtMap) buildWorld(SK.getMap(res.map));
   snaps = []; latest = null; announceQ = []; prevPlaces = new Map();
   lastPhase = null; banked = 0; matchKey = null; lastMyAlive = true;
@@ -83,12 +128,14 @@ function startGame(res) {
   if (isTouch) {
     $("#touch").classList.remove("hidden");
     if (innerHeight > innerWidth) { $("#rotate").classList.remove("hidden"); setTimeout(() => $("#rotate").classList.add("hidden"), 4000); }
-  } else {
+  } else if (curMode !== "race") {
+    $("#lockHint").innerHTML = curMode === "hide" ? "Click to look around <small>Seekers: click near a hider to catch · Esc frees the mouse</small>" : "Click to aim and shoot <small>Esc frees the mouse</small>";
     $("#lockHint").classList.remove("hidden");
   }
   history.replaceState(null, "", "?room=" + roomCode);
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
+  if (curMode === "race") engineStart();
 }
 
 function bankCoins() {
@@ -110,6 +157,11 @@ function exitGame() {
   codeIn.value = roomCode;
   for (const av of avatars.values()) av.dispose();
   avatars.clear();
+  for (const c of cars.values()) c.dispose();
+  cars.clear();
+  engineStop();
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "hider", "seeker");
+  ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
 function toggleMap() {
@@ -118,6 +170,7 @@ function toggleMap() {
   MapUI.toggleFull(MAP, () => latest && {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
+    others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
 }
@@ -171,6 +224,34 @@ function handleEvents(s) {
       case "joined": pushFeed(`<b>${esc(e.name)}</b> <span class="dist">${esc(e.district)}</span> joined`, "info"); break;
       case "left": pushFeed(`<b>${esc(e.name)}</b> left`, "info"); break;
       case "match_start": banked = 0; break;
+      // ---- hide & seek ----
+      case "round_start": {
+        banked = 0;
+        const mine = s.players.find((p) => p.id === myId);
+        if (mine && mine.r === "s") queueAnnounce("You are the seeker 👀", "Wait 30 seconds, then find them all");
+        else queueAnnounce("Hide! 🙈", "Seekers open their eyes in 30 seconds");
+        break;
+      }
+      case "seek_start": queueAnnounce("Seekers are coming! 👀", ""); sfx("kill"); break;
+      case "new_seeker": if (e.id === myId) queueAnnounce("You are now a seeker 👀", "Find the hiders"); break;
+      case "catch_try": if (e.id === myId && !e.ok) dmgText(me.x, me.y, "Too far!", ""); break;
+      case "caught": {
+        pushFeed(`👀 <b style="color:${e.seeker.color}">${esc(e.seeker.name)}</b> caught 🙈 <b style="color:${e.hider.color}">${esc(e.hider.name)}</b> <span class="dist">${e.left} left</span>`, e.seeker.id === myId || e.hider.id === myId ? "me" : "");
+        fxPuff(e.x, e.y);
+        if (e.seeker.id === myId) { sfx("kill"); queueAnnounce("Caught! +5 coins", `${e.left} hider${e.left === 1 ? "" : "s"} left`); }
+        if (e.hider.id === myId) { sfx("die"); queueAnnounce("You were caught!", "Now you're a seeker 👀"); }
+        break;
+      }
+      // ---- race ----
+      case "race_countdown": banked = 0; meCar.ready = false; break;
+      case "race_go": race.goUntil = performance.now() + 900; sfx("kill"); break;
+      case "lap": if (e.id === myId) { queueAnnounce(e.lap === s.laps ? "Final lap! 🏁" : `Lap ${e.lap} / ${s.laps}`, ""); sfx("coin"); } break;
+      case "finish":
+        pushFeed(`🏁 <b>${esc(e.name)}</b> <span class="dist">${esc(e.district)}</span> finished ${ordinal(e.place)} (${fmtTime(e.time)})`, e.id === myId ? "me" : "");
+        if (e.id === myId) { queueAnnounce(`You finished ${ordinal(e.place)}! 🏁`, fmtTime(e.time)); sfx("kill"); }
+        break;
+      case "crash": if (e.id === myId) { sfx("hit"); hurtFlash(); } break;
+      case "bump": sfx("hit", e.x, e.y); break;
     }
   }
 }
@@ -195,7 +276,7 @@ function onKill(e) {
 function handlePhase(s) {
   if (s.phase !== lastPhase) {
     if (s.phase === "results") { showResults(s); if (document.pointerLockElement) document.exitPointerLock(); }
-    else { $("#results").classList.add("hidden"); if (lastPhase === "results") queueAnnounce("New match! Fight!", "Everyone starts at 0"); }
+    else { $("#results").classList.add("hidden"); if (lastPhase === "results" && curMode === "shoot") queueAnnounce("New match! Fight!", "Everyone starts at 0"); }
     lastPhase = s.phase;
   }
   if (s.phase === "results") $("#nextIn").textContent = Math.ceil(s.timeLeft / 1000);
@@ -527,7 +608,9 @@ class Avatar {
     const armR = new THREE.Mesh(armGeo, skin); armR.position.set(0, 60, 9); armR.rotation.y = -0.35;
     const gun = shadow(new THREE.Mesh(new THREE.BoxGeometry(18, 6, 4), cachedMat("#2a2a2a"))); gun.position.set(30, GUN_Y + 2, 0);
     const grip = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 4), cachedMat("#3a3a3a")); grip.position.set(24, GUN_Y - 3, 0);
-    this.body.add(mundu, border, feet, torso, towel, head, hair, stache, armL, armR, gun, grip);
+    this.band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 14), cachedMat("#d6362b")); this.band.position.y = 81; this.band.visible = false;
+    this.gunParts = [gun, grip];
+    this.body.add(mundu, border, feet, torso, towel, head, hair, stache, armL, armR, gun, grip, this.band);
     // spawn shield bubble
     this.shield = new THREE.Mesh(new THREE.SphereGeometry(48, 16, 12), new THREE.MeshBasicMaterial({ color: "#ffd75a", transparent: true, opacity: 0.18, depthWrite: false }));
     this.shield.position.y = 45; this.shield.visible = false;
@@ -545,7 +628,7 @@ class Avatar {
   }
   drawLabel(p, leader) {
     const hpb = Math.round(p.hp / 5);
-    const key = `${p.n}|${p.d}|${leader}|${hpb}`;
+    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}`;
     if (key === this.labelKey) return;
     this.labelKey = key;
     const g = this.labelCv.getContext("2d"), w = 256;
@@ -553,7 +636,8 @@ class Avatar {
     g.textAlign = "center"; g.lineJoin = "round";
     if (leader) { g.font = "30px serif"; g.fillText("👑", w / 2, 30); }
     g.font = "800 30px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)";
-    g.strokeText(p.n, w / 2, 62); g.fillStyle = "#fff"; g.fillText(p.n, w / 2, 62);
+    const nm = p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.n;
+    g.strokeText(nm, w / 2, 62); g.fillStyle = "#fff"; g.fillText(nm, w / 2, 62);
     g.font = "700 20px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 4;
     g.strokeText(p.d, w / 2, 84); g.fillStyle = "#f3d27a"; g.fillText(p.d, w / 2, 84);
     if (p.hp < C.MAX_HP) {
@@ -575,10 +659,56 @@ class Avatar {
     this.body.rotation.x = moved > 0.3 ? Math.sin(this.walk) * 0.05 : 0;
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
-    this.label.visible = !isMe;
-    if (!isMe) this.drawLabel(p, leader);
+    const seekerView = curMode === "hide" && myRole === "s" && p.r === "h";
+    this.label.visible = !isMe && !seekerView;
+    if (this.label.visible) this.drawLabel(p, leader);
+    this.band.visible = p.r === "s";
+    for (const g of this.gunParts) g.visible = curMode !== "hide";
   }
   dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
+}
+
+// ---------------- race cars ----------------
+const cars = new Map();
+class RaceCar {
+  constructor(p) {
+    this.id = p.id; this.veh = p.v;
+    this.root = buildVehicle(p.v, p.c);
+    this.labelCv = document.createElement("canvas"); this.labelCv.width = 256; this.labelCv.height = 96;
+    this.labelTex = canvasTex(this.labelCv);
+    this.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labelTex, depthWrite: false, transparent: true }));
+    this.label.scale.set(110, 41, 1); this.label.position.y = p.v === "bus" ? 115 : 95; this.label.renderOrder = 10;
+    this.root.add(this.label);
+    this.key = "";
+    scene.add(this.root);
+  }
+  update(p, dt, isMe) {
+    this.root.position.set(p.x, SK.inWater(MAP, p.x, p.y) ? -10 : 0, p.y);
+    this.root.rotation.y = -p.a;
+    for (const w of this.root.userData.wheels) w.rotation.z -= (p.s || 0) * dt / 10;
+    // lean bikes into corners
+    if (this.veh === "bike" || this.veh === "scooty") {
+      const turn = this.prevA == null ? 0 : (p.a - this.prevA) / Math.max(dt, 0.001);
+      this.root.rotation.x = Math.max(-0.35, Math.min(0.35, -turn * 0.12));
+    }
+    this.prevA = p.a;
+    this.label.visible = !isMe;
+    if (!isMe) {
+      const key = `${p.n}|${p.d}|${p.pl}`;
+      if (key !== this.key) {
+        this.key = key;
+        const g = this.labelCv.getContext("2d"), w = 256;
+        g.clearRect(0, 0, w, 96); g.textAlign = "center"; g.lineJoin = "round";
+        g.font = "800 30px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)";
+        const t = `${ordinal(p.pl)}  ${p.n}`;
+        g.strokeText(t, w / 2, 40); g.fillStyle = p.pl === 1 ? "#ffe08a" : "#fff"; g.fillText(t, w / 2, 40);
+        g.font = "700 20px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 4;
+        g.strokeText(p.d, w / 2, 64); g.fillStyle = "#f3d27a"; g.fillText(p.d, w / 2, 64);
+        this.labelTex.needsUpdate = true;
+      }
+    }
+  }
+  dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); }
 }
 
 // ---------------- bullets, pickups, effects ----------------
@@ -660,6 +790,7 @@ addEventListener("blur", () => { keys.clear(); mouseDown = false; });
 cv.addEventListener("mousedown", (e) => {
   if (!inGame || isTouch) return;
   audioInit();
+  if (curMode === "race") return;
   if (document.pointerLockElement !== cv) { cv.requestPointerLock?.(); return; }
   if (e.button === 0) mouseDown = true;
 });
@@ -667,7 +798,7 @@ addEventListener("mouseup", () => (mouseDown = false));
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("pointerlockchange", () => {
   const locked = document.pointerLockElement === cv;
-  $("#lockHint").classList.toggle("hidden", locked || !inGame || isTouch);
+  $("#lockHint").classList.toggle("hidden", locked || !inGame || isTouch || curMode === "race");
   if (!locked) mouseDown = false;
 });
 addEventListener("mousemove", (e) => {
@@ -728,6 +859,25 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
   b.addEventListener("touchend", up); b.addEventListener("touchcancel", up);
 }
 $("#reloadBtn").onclick = () => (wantReload = true);
+const raceBtn = { L: false, R: false, gas: false, brake: false, reset: false };
+for (const [id, k] of [["#steerL", "L"], ["#steerR", "R"], ["#gasBtn", "gas"], ["#brakeBtn", "brake"]]) {
+  const b = $(id);
+  const on = (e) => { e.preventDefault(); raceBtn[k] = true; b.classList.add("on"); };
+  const off = () => { raceBtn[k] = false; b.classList.remove("on"); };
+  b.addEventListener("touchstart", on, { passive: false }); b.addEventListener("touchend", off); b.addEventListener("touchcancel", off);
+  b.addEventListener("mousedown", on); b.addEventListener("mouseup", off); b.addEventListener("mouseleave", off);
+}
+$("#resetBtn").onclick = () => (raceBtn.reset = true);
+function readRaceInput() {
+  let th = 0, st = 0;
+  if (keys.has("KeyW") || keys.has("ArrowUp") || raceBtn.gas) th += 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown") || keys.has("Space") || raceBtn.brake) th -= 1;
+  if (keys.has("KeyA") || keys.has("ArrowLeft") || raceBtn.L) st -= 1;
+  if (keys.has("KeyD") || keys.has("ArrowRight") || raceBtn.R) st += 1;
+  const reset = wantReload || raceBtn.reset;
+  wantReload = false; raceBtn.reset = false;
+  return { th, st, reset };
+}
 $("#scoreBtn").onclick = () => openSb(!sbOpen);
 
 const raycaster = new THREE.Raycaster();
@@ -809,6 +959,85 @@ function sfx(kind, x, y) {
   }
 }
 
+// engine hum for race mode
+let engine = null;
+function engineStart() {
+  if (!actx || muted || engine) return;
+  try {
+    const o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+    o.type = "sawtooth"; o.frequency.value = 50; f.type = "lowpass"; f.frequency.value = 500; g.gain.value = 0.035;
+    o.connect(f).connect(g).connect(actx.destination); o.start();
+    engine = { o, g };
+  } catch { engine = null; }
+}
+function engineStop() { if (engine) { try { engine.o.stop(); } catch { /* already stopped */ } engine = null; } }
+function engineSet(speed) { if (engine) engine.o.frequency.setTargetAtTime(45 + Math.abs(speed) * 0.2, actx.currentTime, 0.05); }
+
+// ---------------- race frame ----------------
+const chasePos = new THREE.Vector3(), chaseLook = new THREE.Vector3();
+function raceFrame(nowP, dt) {
+  const mine = latest.players.find((p) => p.id === myId);
+  const inp = readRaceInput();
+  if (mine) {
+    meCar.veh = mine.v;
+    const racing = latest.phase === "racing" && !mine.fin;
+    if (!meCar.ready || !racing) {
+      Object.assign(meCar, { x: mine.x, y: mine.y, h: mine.a, s: mine.s, vx: Math.cos(mine.a) * mine.s, vy: Math.sin(mine.a) * mine.s, ready: racing });
+    } else {
+      SK.driveStep(MAP, meCar, inp.th, inp.st, dt);
+      const ex = mine.x - meCar.x, ey = mine.y - meCar.y, err = Math.hypot(ex, ey);
+      if (err > 140 || inp.reset) { meCar.ready = false; }
+      else if (err > 40) { meCar.x += ex * 0.04; meCar.y += ey * 0.04; }
+      let dh = mine.a - meCar.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+      if (Math.abs(dh) > 0.6) meCar.h = mine.a;
+    }
+    engineSet(meCar.s);
+  }
+  if (nowP - lastSend > 33) { socket.emit("input", { th: inp.th, st: inp.st, reset: inp.reset }); lastSend = nowP; }
+
+  const players = interpPlayers();
+  const seen = new Set();
+  for (const p0 of players) {
+    const isMe = p0.id === myId;
+    const p = isMe ? { ...p0, x: meCar.x, y: meCar.y, a: meCar.h, s: meCar.s } : p0;
+    seen.add(p.id);
+    let car = cars.get(p.id);
+    if (!car || car.veh !== p.v) { if (car) car.dispose(); car = new RaceCar(p); cars.set(p.id, car); }
+    car.update(p, dt, isMe);
+  }
+  for (const [id, c] of cars) if (!seen.has(id)) { c.dispose(); cars.delete(id); }
+
+  // chase camera
+  let dy = meCar.h - race.camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+  race.camYaw += dy * Math.min(1, dt * 4);
+  const big = meCar.veh === "bus" ? 1.35 : 1;
+  const cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
+  chasePos.set(meCar.x - cx * 240 * big, 115 * big, meCar.y - cz * 240 * big);
+  camera.position.lerp(chasePos, Math.min(1, dt * 8));
+  chaseLook.set(meCar.x + cx * 160, 30, meCar.y + cz * 160);
+  camera.lookAt(chaseLook);
+  sun.position.set(meCar.x - 500, 900, meCar.y - 300); sun.target.position.set(meCar.x, 0, meCar.y);
+  me.x = meCar.x; me.y = meCar.y;
+  view.yaw = meCar.h;
+
+  // HUD bits that change every frame
+  if (mine) {
+    $("#rSpeed").textContent = Math.round(Math.abs(meCar.s) * 0.2);
+    const t = latest.phase === "racing" ? (mine.fin || latest.raceT + (Date.now() - latest.recv)) : 0;
+    $("#rTime").textContent = fmtTime(t);
+  }
+  const cd = $("#countdown");
+  if (latest.phase === "countdown") {
+    const n = Math.ceil(latest.timeLeft / 1000 - (Date.now() - latest.recv) / 1000);
+    cd.textContent = n > 3 ? "Get ready" : Math.max(1, n); cd.classList.remove("hidden", "go");
+    cd.style.fontSize = n > 3 ? "3rem" : "";
+  } else if (performance.now() < race.goUntil) { cd.textContent = "GO!"; cd.classList.remove("hidden"); cd.classList.add("go"); cd.style.fontSize = ""; }
+  else cd.classList.add("hidden");
+  updateFx(nowP);
+  renderer.render(scene, camera);
+  drawMinimap();
+}
+
 // ---------------- main loop ----------------
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -849,19 +1078,24 @@ function frame(nowP) {
     return;
   }
 
+  if (curMode === "race") { raceFrame(nowP, dt); return; }
   const mine = latest.players.find((p) => p.id === myId);
   const inp = readInput();
   if (mine) {
-    if (!mine.al || latest.phase !== "playing") { me.x = mine.x; me.y = mine.y; }
+    const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s"));
+    const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
+    if (!live) { me.x = mine.x; me.y = mine.y; }
     else {
       if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; }
-      const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt);
+      const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : 1);
       me.x = pos.x; me.y = pos.y;
       const ex = mine.x - me.x, ey = mine.y - me.y, err = Math.hypot(ex, ey);
       if (err > 110) { me.x = mine.x; me.y = mine.y; }
       else if (!inp.mx && !inp.my && err > 2) { me.x += ex * 0.15; me.y += ey * 0.15; }
     }
-    updateDeath(mine);
+    myRole = mine.r || "";
+    if (curMode === "shoot") updateDeath(mine);
+    else updateHideHud(mine);
   }
   if (nowP - lastSend > 33) {
     socket.emit("input", { mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload });
@@ -912,8 +1146,9 @@ function updateHud(s) {
   const mine = s.players.find((p) => p.id === myId);
   if (!mine) return;
   const secs = Math.ceil(s.timeLeft / 1000);
-  const hurry = s.phase === "playing" && secs <= 30;
-  $("#timer").textContent = s.phase === "playing" ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
+  const live = s.phase === "playing" || s.phase === "seeking" || s.phase === "hiding";
+  const hurry = (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
+  $("#timer").textContent = live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
   $("#timer").classList.toggle("hurry", hurry);
   $("#board").classList.toggle("hurry", hurry);
   $("#hpFill").style.width = `${Math.max(0, mine.hp)}%`;
@@ -923,16 +1158,24 @@ function updateHud(s) {
   ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : `${mine.am} / ${WEAPONS.pistol.mag}`;
   ammo.classList.toggle("reload", !!mine.rl);
   $("#coinTxt").textContent = mine.co;
-  const ranked = [...s.players].sort(rankSort);
-  const crowned = !!s.leaderId;
+  const ranked = sortFor(s.players);
+  const crowned = curMode === "shoot" && !!s.leaderId;
+  $(".board-head").textContent = curMode === "race" ? "Race positions" : curMode === "hide" ? "Olichukali" : "Leaderboard";
+  if (curMode === "race") {
+    $("#rPos").textContent = mine.pl; $("#rPosSuf").textContent = ordinal(mine.pl).replace(/\d+/, ""); $("#rOf").textContent = "/ " + s.players.length;
+    $("#rLap").textContent = mine.lap; $("#rLaps").textContent = s.laps;
+    $("#wrongWay").classList.toggle("hidden", !mine.ww || s.phase !== "racing");
+    $("#endIn").classList.toggle("hidden", !s.endIn);
+    if (s.endIn) $("#endIn").textContent = `Race ends in ${Math.ceil(s.endIn / 1000)}s`;
+  }
   const myIdx = ranked.findIndex((p) => p.id === myId);
   const row = (p, i) => {
     const prev = prevPlaces.get(p.id);
     const moved = prev != null && i < prev;
     return `<li class="${i === 0 ? "first" : ""} ${p.id === myId ? "me" : ""} ${moved ? "moved" : ""}">
       <span class="place">${placeLabel(i, crowned)}</span>
-      <span class="who">${p.id === myId ? "▶ " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
-      <span class="k">${p.k}</span></li>`;
+      <span class="who">${p.id === myId ? "▶ " : ""}${curMode === "race" ? (VEHICLES[p.v] || {}).emoji + " " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
+      <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : p.k}</span></li>`;
   };
   const rows = ranked.slice(0, 5).map(row);
   if (myIdx >= 5) { rows.push('<li class="sep"></li>'); rows.push(row(ranked[myIdx], myIdx)); }
@@ -952,6 +1195,24 @@ function updateDeath(mine) {
   }
   if (!lastMyAlive && mine.al) killedByText = "";
   lastMyAlive = !!mine.al;
+}
+
+function updateHideHud(mine) {
+  const seeker = mine.r === "s";
+  document.body.classList.toggle("hider", !seeker);
+  document.body.classList.toggle("seeker", seeker);
+  const left = Math.max(0, Math.ceil((latest.timeLeft - (Date.now() - latest.recv)) / 1000));
+  const blind = seeker && latest.phase === "hiding";
+  $("#blind").classList.toggle("hidden", !blind);
+  if (blind) $("#blindCount").textContent = left;
+  const n = latest.hidersLeft;
+  if (latest.phase === "hiding") {
+    $("#roleTxt").textContent = seeker ? "👀 You are seeking" : "🙈 You are hiding";
+    $("#roleSub").textContent = seeker ? `Eyes open in ${left}s` : `Hide now! Seekers come in ${left}s`;
+  } else if (latest.phase === "seeking") {
+    $("#roleTxt").textContent = seeker ? "👀 You are seeking" : "🙈 You are hiding";
+    $("#roleSub").textContent = seeker ? `${isTouch ? "Get close and tap CATCH" : "Get close and click to catch"} · ${n} hider${n === 1 ? "" : "s"} left` : `Stay out of sight! ${n} hider${n === 1 ? "" : "s"} left`;
+  }
 }
 
 function pushFeed(html, cls) {
@@ -983,28 +1244,47 @@ document.querySelectorAll("[data-sb]").forEach((b) => (b.onclick = () => {
 $("#sbClose").onclick = () => openSb(false);
 
 function playersTable(list, opts = {}) {
-  return `<table><thead><tr><th>Place</th><th>Player</th><th class="num">Kills</th><th class="num">Deaths</th><th class="num">Points</th><th class="num">Coins</th></tr></thead><tbody>
+  const head = curMode === "race"
+    ? `<th>Place</th><th>Player</th><th>Vehicle</th><th class="num">Time</th><th class="num">Coins</th>`
+    : curMode === "hide"
+      ? `<th>Place</th><th>Player</th><th>Role</th><th class="num">Catches</th><th class="num">Points</th><th class="num">Coins</th>`
+      : `<th>Place</th><th>Player</th><th class="num">Kills</th><th class="num">Deaths</th><th class="num">Points</th><th class="num">Coins</th>`;
+  const cells = (p) => curMode === "race"
+    ? `<td>${(VEHICLES[p.vehicle] || {}).emoji || ""} ${(VEHICLES[p.vehicle] || {}).name || ""}</td><td class="num">${p.time ? fmtTime(p.time) : p.laps != null ? `DNF (lap ${p.laps + 1})` : "—"}</td><td class="num">${p.coins}</td>`
+    : curMode === "hide"
+      ? `<td>${p.survived ? "🙈 Survived" : p.role === "s" ? "👀 Seeker" : "🙈 Hiding"}</td><td class="num">${p.kills}</td><td class="num">${p.points}</td><td class="num">${p.coins}</td>`
+      : `<td class="num">${p.kills}</td><td class="num">${p.deaths}</td><td class="num">${p.points}</td><td class="num">${p.coins}</td>`;
+  return `<table><thead><tr>${head}</tr></thead><tbody>
     ${list.map((p, i) => `<tr class="${i === 0 && opts.crown ? "first" : ""} ${p.id === myId ? "me" : ""}">
       <td>${placeLabel(i, opts.crown)}</td>
       <td><span class="sw" style="background:${p.color}"></span>${esc(p.name)}${p.bot ? " 🤖" : ""} <small>${esc(p.district)}</small></td>
-      <td class="num">${p.kills}</td><td class="num">${p.deaths}</td><td class="num">${p.points}</td><td class="num">${p.coins}</td></tr>`).join("")}
+      ${cells(p)}</tr>`).join("")}
     </tbody></table>`;
 }
 function districtsTable(list) {
-  return `<table><thead><tr><th>Place</th><th>District</th><th class="num">Players</th><th class="num">Kills</th></tr></thead><tbody>
-    ${list.map((d, i) => `<tr class="${i === 0 && d.kills > 0 ? "first" : ""}"><td>${placeLabel(i, d.kills > 0)}</td><td>${esc(d.district)}</td><td class="num">${d.players}</td><td class="num">${d.kills}</td></tr>`).join("")}
+  const col = curMode === "race" ? "Best place" : curMode === "hide" ? "Points" : "Kills";
+  const val = (d) => (curMode === "race" ? ordinal(d.best) : curMode === "hide" ? d.points : d.kills);
+  const lit = (d) => (curMode === "race" ? true : curMode === "hide" ? d.points > 0 : d.kills > 0);
+  return `<table><thead><tr><th>Place</th><th>District</th><th class="num">Players</th><th class="num">${col}</th></tr></thead><tbody>
+    ${list.map((d, i) => `<tr class="${i === 0 && lit(d) ? "first" : ""}"><td>${placeLabel(i, lit(d))}</td><td>${esc(d.district)}</td><td class="num">${d.players}</td><td class="num">${val(d)}</td></tr>`).join("")}
     </tbody></table>`;
 }
 function liveDistricts(players) {
   const m = new Map();
-  for (const p of players) { const d = m.get(p.d) || { district: p.d, players: 0, kills: 0 }; d.players++; d.kills += p.k; m.set(p.d, d); }
-  return [...m.values()].sort((a, b) => b.kills - a.kills || b.players - a.players);
+  for (const p of players) {
+    const d = m.get(p.d) || { district: p.d, players: 0, kills: 0, points: 0, best: 99 };
+    d.players++; d.kills += p.k || 0; d.points += p.pt || 0; d.best = Math.min(d.best, p.pl || 99); m.set(p.d, d);
+  }
+  const list = [...m.values()];
+  if (curMode === "race") return list.sort((a, b) => a.best - b.best);
+  if (curMode === "hide") return list.sort((a, b) => b.points - a.points);
+  return list.sort((a, b) => b.kills - a.kills || b.players - a.players);
 }
 function renderSb() {
   if (!latest) return;
-  const ranked = [...latest.players].sort(rankSort);
+  const ranked = sortFor(latest.players);
   $("#sbBody").innerHTML = sbTab === "players"
-    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b })), { crown: !!latest.leaderId })
+    ? playersTable(ranked.map((p) => ({ id: p.id, name: p.n, district: p.d, kills: p.k, deaths: p.de, points: p.pt, coins: p.co, color: p.c, bot: p.b, role: p.r, vehicle: p.v, time: p.fin, laps: p.lap - 1 })), { crown: curMode === "shoot" && !!latest.leaderId })
     : districtsTable(liveDistricts(latest.players));
 }
 
@@ -1012,19 +1292,37 @@ function showResults(s) {
   const r = s.results;
   if (!r) return;
   $("#death").classList.add("hidden");
+  $("#blind").classList.add("hidden");
   openSb(false);
   const top = r.players[0];
-  $("#resTitle").textContent = top && top.kills > 0 ? (top.id === myId ? "You win! 👑" : `${top.name} wins! 👑`) : "Match over";
   const d0 = r.districts[0];
-  $("#resDistrict").textContent = d0 && d0.kills > 0 ? `${d0.district} wins this round! 🏆` : "";
+  let title, sub, crown;
+  if (curMode === "race") {
+    title = top && top.time ? (top.id === myId ? "You won the race! 🏁" : `${top.name} wins the race! 🏁`) : "Race over";
+    sub = d0 ? `${d0.district} takes the top spot! 🏆` : "";
+    crown = !!(top && top.time);
+  } else if (curMode === "hide") {
+    const me0 = r.players.find((p) => p.id === myId);
+    title = r.winner === "hiders" ? "Hiders win! 🙈" : "Seekers win! 👀";
+    sub = me0 ? (r.winner === "hiders" ? (me0.survived ? "You stayed hidden. +30 coins!" : "Some hiders stayed hidden all round.") : "Every hider was found.") : "";
+    crown = top && top.points > 0;
+  } else {
+    title = top && top.kills > 0 ? (top.id === myId ? "You win! 👑" : `${top.name} wins! 👑`) : "Match over";
+    sub = d0 && d0.kills > 0 ? `${d0.district} wins this round! 🏆` : "";
+    crown = !!(top && top.kills > 0);
+  }
+  $("#resTitle").textContent = title;
+  $("#resDistrict").textContent = sub;
   $("#podium").innerHTML = [1, 0, 2].map((i) => {
     const p = r.players[i];
     if (!p) return "";
-    return `<div class="pod p${i + 1}"><div class="avatar" style="background:${p.color}">${i === 0 ? "👑" : ""}</div>
-      <div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.district)}</div><div class="kk">${p.kills} ${p.kills === 1 ? "kill" : "kills"}</div>
+    const stat = curMode === "race" ? (p.time ? fmtTime(p.time) : "DNF") : curMode === "hide" ? `${p.points} pts` : `${p.kills} ${p.kills === 1 ? "kill" : "kills"}`;
+    const icon = curMode === "race" ? (VEHICLES[p.vehicle] || {}).emoji || "" : i === 0 ? "👑" : "";
+    return `<div class="pod p${i + 1}"><div class="avatar" style="background:${p.color}">${icon}</div>
+      <div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.district)}</div><div class="kk">${stat}</div>
       <div class="block">${i + 1}</div></div>`;
   }).join("");
-  $("#resPlayers").innerHTML = playersTable(r.players, { crown: !!(top && top.kills > 0) });
+  $("#resPlayers").innerHTML = playersTable(r.players, { crown });
   $("#resDistricts").innerHTML = districtsTable(r.districts);
   const mine = r.players.find((p) => p.id === myId);
   const key = roomCode + ":" + s.t;
@@ -1049,6 +1347,7 @@ function drawMinimap() {
   mmx.fillStyle = "#5b3420";
   for (const b of MAP.rects) mmx.fillRect(b.x * sx, b.y * sy, Math.max(1, b.w * sx), Math.max(1, b.h * sy));
   for (const [, x, y] of latest.pickups) { mmx.fillStyle = "#f2b632"; mmx.fillRect(x * sx - 1.5, y * sy - 1.5, 3, 3); }
+  if (curMode === "race") for (const p of latest.players) if (p.id !== myId) { mmx.fillStyle = p.c; mmx.beginPath(); mmx.arc(p.x * sx, p.y * sy, 3.5, 0, Math.PI * 2); mmx.fill(); }
   const leader = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId);
   if (leader) { mmx.font = "12px serif"; mmx.textAlign = "center"; mmx.fillText("👑", leader.x * sx, leader.y * sy + 4); }
   // me: arrow pointing where I look
@@ -1060,9 +1359,9 @@ function drawMinimap() {
 
 // ---------------- boot ----------------
 function boot() {
-  buildWorld(MAP);
+  buildWorld(gameMode === "race" ? SK.getMap("circuit") : MAP);
   MapUI.renderCards();
-  MapUI.onSelect((id) => { if (!inGame) buildWorld(SK.getMap(id)); });
+  MapUI.onSelect((id) => { if (!inGame && gameMode !== "race") buildWorld(SK.getMap(id)); });
   requestAnimationFrame(frame);
 }
 let booted = false;

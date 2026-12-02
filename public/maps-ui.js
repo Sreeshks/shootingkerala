@@ -102,6 +102,11 @@
     if (!st) return;
     const sx = c.width / fmMap.world.w, sy = c.height / fmMap.world.h;
     for (const [, x, y] of st.pickups || []) { g.font = "14px serif"; g.textAlign = "center"; g.fillText("🥭", x * sx, y * sy + 5); }
+    for (const o of st.others || []) {
+      g.fillStyle = o.c; g.strokeStyle = "#fff"; g.lineWidth = 2;
+      g.beginPath(); g.arc(o.x * sx, o.y * sy, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+      if (o.label) { g.font = "700 11px 'Baloo Chettan 2', sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.7)"; g.strokeText(o.label, o.x * sx, o.y * sy - 9); g.fillStyle = "#fff"; g.fillText(o.label, o.x * sx, o.y * sy - 9); }
+    }
     if (st.leader) {
       g.font = "20px serif"; g.textAlign = "center"; g.fillText("👑", st.leader.x * sx, st.leader.y * sy + 7);
       g.font = "700 12px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.7)";

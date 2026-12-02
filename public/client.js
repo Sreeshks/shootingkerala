@@ -46,7 +46,7 @@
     store.set("district", districtIn.value);
     setErr("");
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected() }, (res) => {
+    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected(), lite: true }, (res) => {
       document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
       if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
       startGame(res);

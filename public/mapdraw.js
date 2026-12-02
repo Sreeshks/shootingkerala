@@ -62,6 +62,7 @@
         }
       }
     }
+    if (map.track) drawTrack(map.track, g);
     for (const f of map.floors) {
       if (f.kind === "redoxide") {
         g.fillStyle = "#9c3a2b"; g.fillRect(f.x, f.y, f.w, f.h);
@@ -84,6 +85,27 @@
         g.fillStyle = gr; g.beginPath(); g.arc(t.x + 20, t.y + 20, r, 0, Math.PI * 2); g.fill();
       }
     }
+  }
+
+  function drawTrack(t, g) {
+    const d = t.dense;
+    const path = () => { g.beginPath(); g.moveTo(d[0][0], d[0][1]); for (let i = 1; i < d.length; i++) g.lineTo(d[i][0], d[i][1]); g.closePath(); };
+    g.lineJoin = "round"; g.lineCap = "round";
+    // red/white kerbs
+    path(); g.strokeStyle = "#f4f1e6"; g.lineWidth = t.width + 22; g.stroke();
+    g.setLineDash([26, 26]); path(); g.strokeStyle = "#c8372d"; g.lineWidth = t.width + 22; g.stroke(); g.setLineDash([]);
+    // tarmac
+    path(); g.strokeStyle = "#4f5052"; g.lineWidth = t.width; g.stroke();
+    seed = 77;
+    for (let i = 0; i < d.length * 6; i++) { const p = d[(srand() * d.length) | 0]; g.fillStyle = srand() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.08)"; g.fillRect(p[0] + (srand() - 0.5) * t.width, p[1] + (srand() - 0.5) * t.width, 4, 4); }
+    // centre dashes
+    g.setLineDash([30, 40]); path(); g.strokeStyle = "rgba(255,255,255,0.75)"; g.lineWidth = 5; g.stroke(); g.setLineDash([]);
+    // chequered start line
+    const a = d[0], b = d[1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    const nx = -dy / l, ny = dx / l, sq = 15;
+    g.save(); g.translate(a[0], a[1]); g.rotate(Math.atan2(ny, nx));
+    for (let i = -t.width / 2; i < t.width / 2; i += sq) for (let j = 0; j < 2; j++) { g.fillStyle = ((i / sq + j) | 0) % 2 ? "#111" : "#fff"; g.fillRect(i, -sq + j * sq, sq, sq); }
+    g.restore();
   }
 
   // walls, shops, boats, hedges… and tree trunks

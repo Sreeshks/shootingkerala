@@ -12,7 +12,8 @@ const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 class Room {
   constructor(code, { bots = false, isPublic = false, mapId = "gramam" } = {}) {
     this.code = code;
-    this.map = SK.getMap(mapId);
+    this.mode = "shoot";
+    this.map = SK.MAPS[mapId] || SK.getMap("gramam");
     this.bots = bots;
     this.isPublic = isPublic;
     this.players = new Map();
@@ -348,6 +349,7 @@ class Room {
     const snap = {
       t: now,
       code: this.code,
+      mode: this.mode,
       map: this.map.id,
       phase: this.phase,
       timeLeft: Math.max(0, this.phaseEndsAt - now),

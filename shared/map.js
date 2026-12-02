@@ -32,6 +32,13 @@
     "Thrissur", "Palakkad", "Malappuram", "Kozhikode", "Wayanad", "Kannur", "Kasaragod",
   ];
 
+  function segDistRaw(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1, vy = y2 - y1, l2 = vx * vx + vy * vy;
+    let t = l2 ? ((px - x1) * vx + (py - y1) * vy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
+  }
+
   // zone types: how the ground behaves
   const ZONE = {
     paddy: { speed: 0.68 },
@@ -227,10 +234,112 @@
     ],
   };
 
+
+  // =====================================================================
+  // RACE — vehicles and the Kerala Circuit track
+  // =====================================================================
+  const VEHICLES = {
+    auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, desc: "Balanced and easy to drive" },
+    bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, desc: "Fastest top speed, slides in corners" },
+    scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, desc: "Quickest start, low top speed" },
+    jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, desc: "Grips corners like it's on a Munnar ghat" },
+    bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, desc: "Slow, but pushes everyone out of the way" },
+  };
+  const RACE = { LAPS: 3, COUNTDOWN_MS: 5000, AFTER_FIRST_MS: 30000, MAX_MS: 6 * 60 * 1000, COINS: [50, 30, 20], FINISH_COINS: 10, OFFTRACK: 0.55, WATER: 0.3 };
+
+  // closed Catmull-Rom spline through the control points, sampled about every `stepLen` px
+  function buildTrack(points, width, startAt = null, stepLen = 30) {
+    const n = points.length, dense = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = points[(i - 1 + n) % n], p1 = points[i], p2 = points[(i + 1) % n], p3 = points[(i + 2) % n];
+      const segLen = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      const steps = Math.max(2, Math.round(segLen / stepLen));
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps, t2 = t * t, t3 = t2 * t;
+        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        dense.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+      }
+    }
+    // rotate so the start line (first dense point) is nearest to `startAt`
+    if (startAt) {
+      let bi = 0, bd = Infinity;
+      dense.forEach((p, i) => { const d = Math.hypot(p[0] - startAt[0], p[1] - startAt[1]); if (d < bd) { bd = d; bi = i; } });
+      dense.push(...dense.splice(0, bi));
+    }
+    const cps = [];
+    for (let i = 0; i < dense.length; i += 6) cps.push(i);
+    return { points, width, dense, cps };
+  }
+
+  let rseed = 4242;
+  const rrand = () => ((rseed = (rseed * 16807) % 2147483647) / 2147483647);
+
+  const circuitTrack = buildTrack([
+    [500, 300], [1500, 260], [2400, 300], [2720, 480], [2760, 820], [2540, 1020], [2700, 1300], [2520, 1640],
+    [1700, 1720], [900, 1720], [420, 1600], [280, 1250], [560, 1020], [1000, 1120], [1300, 900], [1000, 700], [450, 640], [300, 450],
+  ], 150, [1150, 270]);
+  const CIRCUIT = {
+    id: "circuit", name: "Kerala Circuit", ml: "കേരള സർക്യൂട്ട്", price: 0, race: true,
+    desc: "3 laps past paddy fields, a canal bridge, the chayakada hairpin and the backwaters.",
+    world: { w: 3000, h: 2000 },
+    theme: { grass: "#5c9a48", outer: "#4f8a3f", sky: "#cfe9f3", fog: [900, 3200], swatch: ["#5c9a48", "#555", "#4b9cbf"] },
+    track: circuitTrack,
+    zones: [
+      { type: "water", shape: "rect", x: -20, y: 1850, w: 3040, h: 170 },
+      { type: "water", shape: "rect", x: 1950, y: 1500, w: 150, h: 360 },
+      { type: "bridge", shape: "rect", x: 1950, y: 1600, w: 150, h: 200 },
+      { type: "paddy", shape: "rect", x: 1500, y: 450, w: 850, h: 420 },
+      { type: "paddy", shape: "rect", x: 1500, y: 1100, w: 780, h: 380 },
+    ],
+    roads: [], floors: [{ x: 1950, y: 1600, w: 150, h: 200, kind: "wood" }],
+    rects: [
+      { x: 1060, y: 1300, w: 230, h: 140, kind: "shop", sign: ["ചായക്കട", "CHAYAKADA"] },
+      { x: 1075, y: 1460, w: 200, h: 18, kind: "bench" },
+      ...house(620, 1300, 300, 220, "tr"),
+      { x: 2900, y: 900, w: 24, h: 300, kind: "laterite" }, { x: 1400, y: 1000, w: 24, h: 160, kind: "laterite" },
+      { x: 800, y: 860, w: 200, h: 24, kind: "laterite" }, { x: 60, y: 900, w: 24, h: 300, kind: "laterite" },
+      { x: 1700, y: 110, w: 74, h: 46, kind: "auto", color: "#f4c430" }, { x: 1800, y: 100, w: 74, h: 46, kind: "auto", color: "#2f9e5b" },
+    ],
+    trees: [mango(1250, 560), mango(1420, 1330)],
+    props: [],
+    spawns: [],
+    labels: [[1150, 170, "Start"], [1215, 1270, "Chayakada"], [700, 1100, "Hairpin"], [2025, 1560, "Canal palam"], [1500, 1930, "Kayal"],
+      [1900, 660, "Padam"], [1900, 1290, "Padam"], [2780, 1150, "Chicane"]],
+  };
+  // bridge rails where the track crosses the canal
+  {
+    const near = circuitTrack.dense.reduce((b, p) => (Math.abs(p[0] - 2025) < Math.abs(b[0] - 2025) && p[1] > 1400 ? p : b), [0, 0]);
+    const off = circuitTrack.width / 2 + 14;
+    CIRCUIT.rects.push({ x: 1950, y: near[1] - off - 6, w: 150, h: 12, kind: "rail" }, { x: 1950, y: near[1] + off - 6, w: 150, h: 12, kind: "rail" });
+  }
+
+  // coconut trees lining the circuit (deterministic, so server and browser agree)
+  {
+    const t = circuitTrack, dense = t.dense, placed = [];
+    const onTrackRaw = (x, y, extra) => { for (let i = 0; i < dense.length; i++) { const a = dense[i], b = dense[(i + 1) % dense.length]; if (segDistRaw(x, y, a[0], a[1], b[0], b[1]) < t.width / 2 + extra) return true; } return false; };
+    for (let i = 0; i < dense.length; i += 4) {
+      const a = dense[i], b = dense[(i + 1) % dense.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      for (const side of [1, -1]) {
+        if (rrand() < 0.35) continue;
+        const off = t.width / 2 + 70 + rrand() * 80;
+        const x = a[0] - (dy / l) * off * side, y = a[1] + (dx / l) * off * side;
+        if (x < 40 || y < 40 || x > CIRCUIT.world.w - 40 || y > CIRCUIT.world.h - 40) continue;
+        if (onTrackRaw(x, y, 45)) continue;
+        if (CIRCUIT.zones.some((z) => z.type === "water" && x > z.x - 30 && x < z.x + z.w + 30 && y > z.y - 30 && y < z.y + z.h + 30)) continue;
+        if (CIRCUIT.rects.some((r) => x > r.x - 40 && x < r.x + r.w + 40 && y > r.y - 40 && y < r.y + r.h + 40)) continue;
+        if (placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < 90)) continue;
+        placed.push([Math.round(x), Math.round(y)]);
+      }
+    }
+    CIRCUIT.trees.push(...coco(placed));
+  }
+
   const MAPS = { gramam: GRAMAM, kayal: KAYAL, munnar: MUNNAR };
+  const RACE_MAPS = { circuit: CIRCUIT };
   const MAP_LIST = [GRAMAM, KAYAL, MUNNAR];
-  for (const m of MAP_LIST) m.mangoTrees = m.trees.filter((t) => t.kind === "mango");
-  const getMap = (id) => MAPS[id] || GRAMAM;
+  for (const m of [...MAP_LIST, CIRCUIT]) m.mangoTrees = m.trees.filter((t) => t.kind === "mango");
+  const getMap = (id) => MAPS[id] || RACE_MAPS[id] || GRAMAM;
 
   // ---------------- helpers ----------------
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -296,8 +405,43 @@
     return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
   }
 
+  // distance from the track centre line (Infinity if the map has no track)
+  function trackDist(map, x, y) {
+    const t = map.track; if (!t) return Infinity;
+    let best = Infinity;
+    const d = t.dense;
+    for (let i = 0; i < d.length; i++) { const a = d[i], b = d[(i + 1) % d.length]; const v = segDistRaw(x, y, a[0], a[1], b[0], b[1]); if (v < best) best = v; }
+    return best;
+  }
+  const onTrack = (map, x, y) => trackDist(map, x, y) < map.track.width / 2 + 6;
+
+  // one physics step for a vehicle. st: {x, y, h, vx, vy, s, veh}; returns true if it hit something
+  function driveStep(map, st, th, steer, dt, skill = 1) {
+    const v = VEHICLES[st.veh] || VEHICLES.auto;
+    let max = v.max * skill;
+    if (inWater(map, st.x, st.y)) max *= RACE.WATER;
+    else if (!onTrack(map, st.x, st.y)) max *= RACE.OFFTRACK;
+    if (th > 0) st.s += v.accel * th * dt;
+    else if (th < 0) st.s += (st.s > 0 ? v.accel * 2.2 : v.accel * 0.6) * th * dt;
+    else st.s *= 1 - 0.9 * dt;
+    if (st.s > max) st.s -= Math.min(st.s - max, v.accel * 1.6 * dt);
+    st.s = Math.max(-v.max * 0.3, st.s);
+    const turnK = Math.max(0.25, Math.min(1, Math.abs(st.s) / 260));
+    st.h += steer * v.turn * dt * turnK * Math.sign(st.s || 1);
+    const fx = Math.cos(st.h), fy = Math.sin(st.h);
+    const g = Math.min(1, v.grip * 9 * dt);
+    st.vx += (fx * st.s - st.vx) * g;
+    st.vy += (fy * st.s - st.vy) * g;
+    const nx = st.x + st.vx * dt, ny = st.y + st.vy * dt;
+    const pos = resolveCircle(map, nx, ny, v.r);
+    const hit = Math.hypot(pos.x - nx, pos.y - ny) > 0.5;
+    if (hit) { st.s *= 0.55; st.vx *= 0.55; st.vy *= 0.55; }
+    st.x = pos.x; st.y = pos.y;
+    return hit;
+  }
+
   const SK = {
-    C, WEAPONS, DISTRICTS, ZONE, MAPS, MAP_LIST, getMap,
+    C, WEAPONS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

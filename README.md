@@ -5,6 +5,16 @@ A multiplayer **3D third-person** shooting game (PUBG-style camera) set in Keral
 > Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
 > Slow phone? Open **`/lite.html`** for the 2D top-down version. It uses the same server and rooms, so Lite and 3D players can play together.
 
+## 🕹 Game modes
+
+| Mode | What happens |
+|---|---|
+| 🔫 **Shooting** (വെടി) | Free-for-all on Gramam, Kayal or Munnar. Kills give points and coins, and you respawn in 5 seconds |
+| 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
+| 🙈 **Hide & Seek** (ഒളിച്ചുകളി) | Hiders get 30 s to hide while seekers can't see. Seekers catch by getting close and clicking or tapping CATCH. Caught hiders become seekers. Survive 3 minutes for +30 coins |
+
+Race and Hide & Seek are 3D only. Lite mode plays Shooting.
+
 ## 🎮 Features (Phase 1)
 
 - **3D third-person view:** an over-the-shoulder camera with a crosshair, like PUBG. The camera moves in closer when you're near walls
@@ -81,7 +91,10 @@ GitHub Pages can't run the multiplayer server, so use **Render**:
 
 ```
 server/server.js   Express + Socket.IO: rooms, room codes, game loop (30 ticks/s, 20 snapshots/s)
-server/room.js     Game rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
+server/room.js     Shooting rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
+server/hide.js     Hide & Seek rules (roles, catching, seekers only receive hiders they can see)
+server/race.js     Race rules (vehicles, laps, checkpoints, positions, racing bots)
+public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
 shared/map.js      All maps (zones, walls, trees, place names), constants, collision code. Shared by server and browser
 public/mapdraw.js  Draws any map from above (Lite view, 3D ground, minimap, full map)
 public/maps-ui.js  Map picker with coin unlocks + full map view

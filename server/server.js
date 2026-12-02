@@ -5,6 +5,9 @@ const express = require("express");
 const { Server } = require("socket.io");
 const SK = require("../shared/map.js");
 const { Room } = require("./room.js");
+const { HideRoom } = require("./hide.js");
+const { RaceRoom } = require("./race.js");
+const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -45,19 +48,22 @@ io.on("connection", (socket) => {
     const name = cleanName(msg.name);
     const district = SK.DISTRICTS.includes(msg.district) ? msg.district : "Ernakulam";
 
-    const mapId = SK.MAPS[msg.map] ? msg.map : "gramam";
+    const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
+    const Type = ROOM_TYPES[gameMode];
+    const mapId = gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
-      room = new Room(newCode(), { bots: !!msg.bots, mapId });
+      room = new Type(newCode(), { bots: !!msg.bots, mapId });
       rooms.set(room.code, room);
     } else if (msg.mode === "join") {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       room = rooms.get(code) || null;
       if (!room) return reply({ ok: false, error: `No room with code ${code || "(empty)"}. Check the code and try again.` });
+      if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race or Hide & Seek room. Open the 3D game to join it." }); }
     } else {
-      // quick play: a public room with space, or a new one with bots
-      room = [...rooms.values()].find((r) => r.isPublic && r.map.id === mapId && r.humans < SK.C.MAX_PLAYERS - 1) || null;
+      // quick play: a public room of this mode and map with space, or a new one with bots
+      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < SK.C.MAX_PLAYERS - 1) || null;
       if (!room) {
-        room = new Room(newCode(), { bots: true, isPublic: true, mapId });
+        room = new Type(newCode(), { bots: true, isPublic: true, mapId });
         rooms.set(room.code, room);
       }
     }
@@ -71,9 +77,9 @@ io.on("connection", (socket) => {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
-    room.addPlayer({ id: socket.id, name, district });
+    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle });
     socket.join(room.code);
-    reply({ ok: true, id: socket.id, code: room.code, map: room.map.id });
+    reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode });
   });
 
   socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });
@@ -100,7 +106,11 @@ setInterval(() => {
 }, 1000 / SK.C.TICK_HZ);
 
 setInterval(() => {
-  for (const r of rooms.values()) io.to(r.code).emit("snap", r.snapshot());
+  for (const r of rooms.values()) {
+    const snap = r.snapshot();
+    if (r.filterFor) { for (const p of r.players.values()) if (!p.bot) io.to(p.id).emit("snap", r.filterFor(snap, p.id)); }
+    else io.to(r.code).emit("snap", snap);
+  }
 }, 1000 / SK.C.SNAP_HZ);
 
 server.listen(PORT, () => console.log(`Shooting Kerala running on http://localhost:${PORT}`));
