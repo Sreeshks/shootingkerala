@@ -70,7 +70,7 @@
   let effects = [], feed = [], announceQ = [], announceUntil = 0;
   let prevPlaces = new Map(), lastPhase = null, matchKey = null, banked = 0;
   let lastMyAlive = true, killedByText = "";
-  let sbOpen = false, sbTab = "players";
+  let sbOpen = false, sbTab = "players", lastBoard = "";
 
   function startGame(res) {
     myId = res.id; roomCode = res.code; inGame = true;
@@ -129,7 +129,7 @@
     if (!inGame) return;
     const now = Date.now();
     const sample = s.t - now;
-    clockOffset = clockOffset == null ? sample : Math.min(clockOffset + 2, sample) * 0.1 + clockOffset * 0.9;
+    noteClock(s.t, now); void sample;
     s.recv = now;
     snaps.push(s);
     if (snaps.length > 30) snaps.shift();
@@ -154,7 +154,8 @@
           if (e.id === myId || e.by === myId) sfx("hit");
           break;
         case "pickup":
-          effects.push({ k: "dmg", x: e.x, y: e.y - 16, txt: "+25 🥭", heal: true, t: performance.now(), life: 900 });
+          if (e.coins != null && e.id !== myId) break;
+          effects.push({ k: "dmg", x: e.x, y: e.y - 16, txt: e.coins != null ? `+${e.coins} ${{ coin: "🪙", manga: "🥭", chakka: "🍈", thenga: "🥥" }[e.kind] || ""}` : "+25 🥭", heal: true, t: performance.now(), life: 900 });
           if (e.id === myId) sfx("coin");
           break;
         case "kill": onKill(e); break;
@@ -344,19 +345,53 @@
   resize();
 
   // interpolate other players ~100ms in the past
-  function interpPlayers() {
-    if (!snaps.length) return [];
-    const renderT = Date.now() + (clockOffset || 0) - 100;
-    let a = snaps[0], b = snaps[snaps.length - 1];
-    for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
-    const t = b.t === a.t ? 1 : Math.max(0, Math.min(1, (renderT - a.t) / (b.t - a.t)));
-    const prev = new Map(a.players.map((p) => [p.id, p]));
-    return latest.players.map((p) => {
-      const bp = b.players.find((q) => q.id === p.id) || p, ap = prev.get(p.id);
-      if (!ap || !ap.al || !bp.al) return { ...p, x: bp.x, y: bp.y, a: bp.a };
-      return { ...p, x: lerp(ap.x, bp.x, t), y: lerp(ap.y, bp.y, t), a: lerpAng(ap.a, bp.a, t) };
-    });
-  }
+
+// ---------- network smoothing (shared by modes) ----------
+// clock: offset = smallest (server time - arrival time) seen recently, i.e. the fastest delivery
+const clockSamples = [];
+function noteClock(serverT, localT) {
+  clockSamples.push(serverT - localT);
+  if (clockSamples.length > 40) clockSamples.shift();
+  clockOffset = Math.min(...clockSamples);
+}
+const INTERP_DELAY = 110;
+// other players: draw them slightly in the past between two snapshots; if a snapshot is late,
+// keep them moving along their last direction for a short while instead of freezing
+function interpPlayers() {
+  if (!snaps.length) return [];
+  const renderT = Date.now() + (clockOffset || 0) - INTERP_DELAY;
+  let a = snaps[0], b = snaps[snaps.length - 1];
+  for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
+  const span = b.t - a.t;
+  const raw = span > 0 ? (renderT - a.t) / span : 1;
+  const t = Math.max(0, Math.min(1 + Math.min(150, Math.max(0, renderT - b.t)) / Math.max(span, 1), raw));
+  const prev = new Map(a.players.map((p) => [p.id, p]));
+  const next = new Map(b.players.map((p) => [p.id, p]));
+  return latest.players.map((p) => {
+    const bp = next.get(p.id) || p, ap = prev.get(p.id);
+    if (!ap || !ap.al || !bp.al || Math.abs(bp.x - ap.x) + Math.abs(bp.y - ap.y) > 260) return { ...p, x: bp.x, y: bp.y, a: bp.a };
+    return { ...p, x: lerp(ap.x, bp.x, t), y: lerp(ap.y, bp.y, t), a: lerpAng(ap.a, bp.a, Math.min(1, t)) };
+  });
+}
+// me: numbered inputs. The server says which input it last used (sq); we compare with where we
+// predicted we'd be at that input and only correct the real difference, smoothly.
+let inputSeq = 0, inputHist = [], lastAckSnap = null;
+const visOff = { x: 0, y: 0 };
+function recordInput(q) { inputHist.push({ q, x: me.x, y: me.y }); if (inputHist.length > 120) inputHist.shift(); }
+function reconcile(mine) {
+  if (latest === lastAckSnap || !mine.sq) return;
+  lastAckSnap = latest;
+  while (inputHist.length && inputHist[0].q < mine.sq) inputHist.shift();
+  const h = inputHist[0];
+  if (!h || h.q !== mine.sq) return;
+  const ex = mine.x - h.x, ey = mine.y - h.y, err = Math.hypot(ex, ey);
+  if (err < 3) return;
+  if (err > 160) { me.x += ex; me.y += ey; inputHist = []; visOff.x = visOff.y = 0; return; }
+  // move the logical position now, but hide the jump by easing the drawn position
+  me.x += ex; me.y += ey; visOff.x -= ex; visOff.y -= ey;
+  for (const k of inputHist) { k.x += ex; k.y += ey; }
+}
+function easeVis(dt) { const k = Math.max(0, 1 - dt * 12); visOff.x *= k; visOff.y *= k; }
 
   let lastFrame = performance.now(), lastSend = 0;
   function frame(nowP) {
@@ -372,17 +407,18 @@
     if (mine) {
       if (!mine.al || latest.phase !== "playing") { me.x = mine.x; me.y = mine.y; }
       else {
-        if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; }
+        if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; }
+        reconcile(mine);
         const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt);
         me.x = pos.x; me.y = pos.y;
-        const ex = mine.x - me.x, ey = mine.y - me.y, err = Math.hypot(ex, ey);
-        if (err > 110) { me.x = mine.x; me.y = mine.y; }
-        else if (!inp.mx && !inp.my && err > 2) { me.x += ex * 0.15; me.y += ey * 0.15; }
+        easeVis(dt);
       }
       updateDeath(mine);
     }
     if (nowP - lastSend > 33) {
-      socket.emit("input", { mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload });
+      const q = ++inputSeq;
+      socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload });
+      recordInput(q);
       wantReload = false; lastSend = nowP;
     }
 
@@ -412,8 +448,15 @@
     ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 8; ctx.strokeRect(-4, -4, WORLD.w + 8, WORLD.h + 8);
 
     // pickups
-    for (const [, x, y] of latest.pickups) {
+    for (const [, x, y, kind] of latest.pickups) {
       const bob = Math.sin(nowP / 250 + x) * 3;
+      if (kind && kind !== "manga") {
+        ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(x + 2, y + 9, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = { coin: "#f2c230", thenga: "#6b4a1f", chakka: "#8fae3a" }[kind] || "#fff";
+        ctx.beginPath(); ctx.arc(x, y + bob, kind === "chakka" ? 12 : 9, 0, Math.PI * 2); ctx.fill();
+        if (kind === "coin") { ctx.strokeStyle = "#c9962b"; ctx.lineWidth = 2; ctx.stroke(); }
+        continue;
+      }
       ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(x + 2, y + 9, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#f2b632"; ctx.beginPath(); ctx.ellipse(x, y + bob, 9, 12, 0.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#e0662a"; ctx.beginPath(); ctx.ellipse(x + 3, y + bob + 3, 5, 7, 0.4, 0, Math.PI * 2); ctx.fill();
@@ -432,7 +475,7 @@
     }
 
     // players
-    const list = players.filter((p) => p.al).map((p) => (p.id === myId ? { ...p, x: me.x, y: me.y, a: me.a } : p));
+    const list = players.filter((p) => p.al).map((p) => (p.id === myId ? { ...p, x: me.x + visOff.x, y: me.y + visOff.y, a: me.a } : p));
     list.sort((a, b) => a.y - b.y);
     for (const p of list) drawPlayer(p, nowP);
 
@@ -569,7 +612,8 @@
     };
     ranked.slice(0, 5).forEach((p, i) => rows.push(row(p, i)));
     if (myIdx >= 5) { rows.push('<li class="sep"></li>'); rows.push(row(ranked[myIdx], myIdx)); }
-    $("#boardList").innerHTML = rows.join("");
+    const html = rows.join("");
+    if (html !== lastBoard) { $("#boardList").innerHTML = html; lastBoard = html; }
     prevPlaces = new Map(ranked.map((p, i) => [p.id, i]));
     if (sbOpen) renderSb();
   }

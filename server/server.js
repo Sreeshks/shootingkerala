@@ -84,7 +84,9 @@ io.on("connection", (socket) => {
     reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode, teams: !!room.teams, team: (room.players.get(socket.id) || {}).team || null });
   });
 
-  socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });
+  // NET_DELAY=ms simulates a far-away server when testing locally
+  const delay = Number(process.env.NET_DELAY) || 0;
+  socket.on("input", (inp) => { if (!room) return; if (delay) setTimeout(() => room && room.setInput(socket.id, inp), delay); else room.setInput(socket.id, inp); });
   socket.on("ping2", (t, cb) => { if (typeof cb === "function") cb(t); });
 
   socket.on("leave", () => leave());
@@ -111,8 +113,12 @@ setInterval(() => {
 setInterval(() => {
   for (const r of rooms.values()) {
     const snap = r.snapshot();
-    if (r.filterFor) { for (const p of r.players.values()) if (!p.bot) io.to(p.id).emit("snap", r.filterFor(snap, p.id)); }
-    else io.to(r.code).emit("snap", snap);
+    const send = () => {
+      if (r.filterFor) { for (const p of r.players.values()) if (!p.bot) io.to(p.id).emit("snap", r.filterFor(snap, p.id)); }
+      else io.to(r.code).emit("snap", snap);
+    };
+    const d = Number(process.env.NET_DELAY) || 0;
+    if (d) setTimeout(send, d + Math.random() * 40); else send();
   }
 }, 1000 / SK.C.SNAP_HZ);
 

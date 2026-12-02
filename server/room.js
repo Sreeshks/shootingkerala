@@ -5,6 +5,12 @@ const { C, WEAPONS } = SK;
 const BOT_NAMES = ["Kuttan", "Appu", "Unni", "Chandu", "Biju", "Shaji", "Pappan", "Dasan", "Vijayan", "Ammini", "Kunjumon", "Sasi"];
 const COLORS = ["#e63946", "#2a9d8f", "#e9c46a", "#f4a261", "#457b9d", "#8338ec", "#ff006e", "#06d6a0", "#118ab2", "#ef476f", "#ffd166", "#3a86ff"];
 const BOT_TARGET = 4;
+const PICKUPS = {
+  coin:   { cap: 12, coins: 5, heal: 0 },
+  thenga: { cap: 8,  coins: 3, heal: 15, tree: "coconut" },
+  manga:  { cap: 5,  coins: 2, heal: 25, tree: "mango" },
+  chakka: { cap: 3,  coins: 5, heal: 40, tree: "jack" },
+};
 // bot difficulty (easier than before: they see less, react slower, aim worse, hit softer)
 const BOT = { SEE: 650, REACT: 1.0, RANGE: 520, TURN: 2.4, WOBBLE: 0.22, BURST: 1.1, PAUSE: 1.1, DMG: 0.6 };
 const TEAM = { COLORS: { T: "#2f9e5b", M: "#f2a03a" }, WIN_COINS: 30 }; // keep at least this many players when bots are on
@@ -150,6 +156,7 @@ class Room {
     p.input.my = SK.clamp(num(inp.my), -1, 1);
     p.input.a = num(inp.a);
     p.input.fire = !!inp.fire;
+    if (typeof inp.q === "number") p.lastSeq = inp.q;
     if (inp.reload) p.input.reload = true;
     if (inp.sw) p.input.sw = true;
   }
@@ -310,21 +317,33 @@ class Room {
     this.leaderId = newLeader;
   }
 
+  // fruit under the trees and coins on the ground: coins + health
   updatePickups(now) {
-    this.map.mangoTrees.forEach((t, i) => {
-      if (now < this.mangoAt[i]) return;
-      this.mangoAt[i] = now + C.MANGO_EVERY_MS;
-      const near = this.pickups.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) < t.canopy + 40).length;
-      if (near >= 2) return;
-      const ang = rand(0, Math.PI * 2), d = rand(50, t.canopy - 10);
-      const pos = SK.resolveCircle(this.map, t.x + Math.cos(ang) * d, t.y + Math.sin(ang) * d, 12);
-      this.pickups.push({ id: this.nextId++, kind: "manga", x: Math.round(pos.x), y: Math.round(pos.y) });
-    });
+    if (now >= (this.nextPick || 0)) {
+      this.nextPick = now + 1500;
+      const counts = {};
+      for (const m of this.pickups) counts[m.kind] = (counts[m.kind] || 0) + 1;
+      const kinds = Object.keys(PICKUPS).filter((k) => (counts[k] || 0) < PICKUPS[k].cap);
+      if (kinds.length) {
+        const kind = pick(kinds), info = PICKUPS[kind];
+        const trees = info.tree ? this.map.trees.filter((t) => t.kind === info.tree) : null;
+        for (let tries = 0; tries < 10; tries++) {
+          let x, y;
+          if (trees && trees.length) { const t = pick(trees), a = rand(0, Math.PI * 2), d = rand(t.r + 22, t.canopy); x = t.x + Math.cos(a) * d; y = t.y + Math.sin(a) * d; }
+          else { const sp = pick(this.map.spawns); x = sp[0] + rand(-260, 260); y = sp[1] + rand(-260, 260); }
+          const r = SK.resolveCircle(this.map, x, y, 12);
+          if (Math.hypot(r.x - x, r.y - y) < 1 && !SK.inWater(this.map, x, y)) { this.pickups.push({ id: this.nextId++, kind, x: Math.round(x), y: Math.round(y) }); break; }
+        }
+      }
+    }
     this.pickups = this.pickups.filter((m) => {
       for (const p of this.players.values()) {
-        if (p.alive && p.hp < C.MAX_HP && Math.hypot(p.x - m.x, p.y - m.y) < C.PLAYER_R + 14) {
-          p.hp = Math.min(C.MAX_HP, p.hp + C.MANGO_HEAL);
-          this.emit({ type: "pickup", id: p.id, kind: m.kind, x: m.x, y: m.y });
+        if (!p.alive || Math.abs(p.x - m.x) > 40 || Math.abs(p.y - m.y) > 40) continue;
+        if (Math.hypot(p.x - m.x, p.y - m.y) < C.PLAYER_R + 16) {
+          const it = PICKUPS[m.kind];
+          p.hp = Math.min(C.MAX_HP, p.hp + it.heal);
+          p.coins += it.coins;
+          this.emit({ type: "pickup", id: p.id, kind: m.kind, x: m.x, y: m.y, coins: it.coins, heal: it.heal });
           return false;
         }
       }
@@ -438,6 +457,7 @@ class Room {
         id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined,
         x: Math.round(p.x), y: Math.round(p.y), a: +p.a.toFixed(2),
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
+        sq: p.lastSeq || 0,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
         w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses ? 1 : 0,
       })),

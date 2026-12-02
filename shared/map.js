@@ -85,6 +85,7 @@
   }
   const coco = (list) => list.map(([x, y]) => ({ x, y, r: 15, canopy: 72, kind: "coconut" }));
   const mango = (x, y) => ({ x, y, r: 26, canopy: 112, kind: "mango" });
+  const jack = (x, y) => ({ x, y, r: 24, canopy: 104, kind: "jack" });
   const euca = (list) => list.map(([x, y]) => ({ x, y, r: 11, canopy: 50, kind: "euca" }));
 
   // =====================================================================
@@ -126,7 +127,7 @@
     trees: [
       ...coco([[1960, 1180], [2100, 1150], [2250, 1200], [1900, 1340], [2050, 1310], [2200, 1360], [2320, 1460], [1980, 1480], [2130, 1500],
         [200, 960], [860, 1060], [880, 1290], [140, 1300], [900, 120], [880, 560], [1240, 180], [1600, 760], [1460, 940], [720, 1500], [1050, 1520], [1580, 120], [2330, 760]]),
-      mango(300, 790), mango(1250, 330),
+      mango(300, 790), mango(1250, 330), jack(1480, 990), jack(560, 1460),
     ],
     props: [
       { kind: "pillar", x: 2040, y: 230 }, { kind: "pillar", x: 2160, y: 230 }, { kind: "pillar", x: 2040, y: 350 }, { kind: "pillar", x: 2160, y: 350 },
@@ -188,7 +189,7 @@
       { x: 50, y: 1150, w: 24, h: 200, kind: "laterite" },
     ],
     trees: [...coco(kayalTrees), ...coco([[100, 100], [700, 80], [1000, 160], [2300, 100], [1550, 460], [2300, 1520], [140, 1540], [1250, 1500]]),
-      mango(560, 330), mango(1230, 1290), mango(2250, 300)],
+      mango(560, 330), mango(1230, 1290), mango(2250, 300), jack(2250, 570), jack(900, 1180)],
     props: [],
     spawns: [[120, 480], [450, 470], [950, 470], [1400, 470], [2000, 470], [2330, 480], [400, 280], [1880, 270], [1000, 1030], [300, 1040], [1500, 1040], [2250, 1040], [700, 1480], [1300, 1560], [2000, 1560], [2220, 1240]],
     labels: [
@@ -245,7 +246,7 @@
     trees: [
       ...euca([[60, 760], [300, 740], [520, 900], [880, 930], [1240, 900], [1500, 890], [1950, 900], [2250, 900],
         [1160, 60], [1100, 300], [1100, 560], [1800, 120], [2150, 120], [2350, 700], [1800, 700], [2300, 1560], [1250, 1560], [60, 1560], [960, 1560], [960, 1100]]),
-      mango(1900, 420), mango(1150, 1300),
+      mango(1900, 420), mango(1150, 1300), jack(700, 950), jack(2300, 1580),
     ],
     props: [],
     spawns: [[100, 835], [500, 835], [900, 835], [1350, 835], [1850, 835], [2300, 835], [1150, 220], [1600, 380], [1950, 200], [2300, 1000], [1030, 1300], [1030, 1000], [600, 720], [1150, 720], [1350, 1545], [2345, 460]],
@@ -551,6 +552,31 @@
     map.spawns = map.spawns.filter(([x, y]) => { const r = resolveCircle(map, x, y, 18); return Math.hypot(r.x - x, r.y - y) < 1 && !inWater(map, x, y); });
     return map;
   })();
+
+  // make the shooting maps 25% bigger: spread everything out; small objects keep their size
+  function scaleMap(m, k) {
+    const keep = new Set(["auto", "crate", "bench"]);
+    m.world = { w: Math.round(m.world.w * k), h: Math.round(m.world.h * k) };
+    for (const z of m.zones) {
+      if (z.shape === "ellipse") { z.cx *= k; z.cy *= k; z.rx *= k; z.ry *= k; }
+      else { z.x *= k; z.y *= k; z.w *= k; z.h *= k; }
+    }
+    for (const r of [...m.roads, ...m.floors]) { r.x *= k; r.y *= k; r.w *= k; r.h *= k; }
+    for (const r of m.rects) {
+      if (keep.has(r.kind)) { r.x = (r.x + r.w / 2) * k - r.w / 2; r.y = (r.y + r.h / 2) * k - r.h / 2; }
+      else if (r.kind === "house" || r.kind === "laterite" || r.kind === "rail" || r.kind === "hedge" || r.kind === "stone") {
+        // walls: stretch their length, keep their thickness
+        const thin = Math.min(r.w, r.h), horiz = r.w >= r.h;
+        r.x *= k; r.y *= k;
+        if (horiz) { r.w *= k; r.h = thin; } else { r.h *= k; r.w = thin; }
+      } else { r.x *= k; r.y *= k; r.w *= k; r.h *= k; }
+    }
+    for (const t of m.trees) { t.x *= k; t.y *= k; }
+    for (const p of m.props) { p.x *= k; p.y *= k; if (p.w) p.w *= k; }
+    m.spawns = m.spawns.map(([x, y]) => [x * k, y * k]);
+    m.labels = m.labels.map(([x, y, t]) => [x * k, y * k, t]);
+  }
+  for (const m of [GRAMAM, KAYAL, MUNNAR]) scaleMap(m, 1.25);
 
   const MAPS = { gramam: GRAMAM, kayal: KAYAL, munnar: MUNNAR };
   const RACE_MAPS = { circuit: CIRCUIT };

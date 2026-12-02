@@ -124,7 +124,7 @@ let announceQ = [], announceUntil = 0;
 let prevPlaces = new Map(), lastPhase = null, matchKey = null, banked = 0;
 let lastMyAlive = true, killedByText = "", firstSnap = true;
 let sbOpen = false, sbTab = "players";
-let curMode = "shoot", myRole = "";
+let curMode = "shoot", myRole = "", lastBoard = "";
 // round-trip time to the server, used to line up race prediction
 let rtt = 120;
 setInterval(() => { if (!inGame) return; const t0 = performance.now(); socket.emit("ping2", t0, () => { rtt = rtt * 0.7 + (performance.now() - t0) * 0.3; }); }, 2000);
@@ -214,7 +214,7 @@ socket.on("snap", (s) => {
   if (!inGame) return;
   const now = Date.now();
   const sample = s.t - now;
-  clockOffset = clockOffset == null ? sample : Math.min(clockOffset + 2, sample) * 0.1 + clockOffset * 0.9;
+  noteClock(s.t, now); void sample;
   s.recv = now;
   snaps.push(s);
   if (snaps.length > 30) snaps.shift();
@@ -948,7 +948,7 @@ function bulletMesh(i) { if (!bulletPool[i]) { bulletPool[i] = new THREE.Mesh(bu
 const mangoMeshes = new Map();
 const pickGeo = {};
 function pickupMesh(kind) {
-  if (curMode === "adventure") {
+  if (kind) {
     if (!pickGeo.coin) {
       pickGeo.coin = new THREE.CylinderGeometry(10, 10, 3, 16); pickGeo.coin.rotateX(Math.PI / 2);
       pickGeo.manga = new THREE.SphereGeometry(8, 10, 8); pickGeo.manga.scale(1, 1.35, 1);
@@ -1191,7 +1191,8 @@ function updateCamera(dt) {
   fwd.set(cyw, 0, syw); right.set(-syw, 0, cyw);
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   lookDir.set(cyw * cp, -sp, syw * cp);
-  camTarget.set(me.x, (swim ? 44 : 90) + SK.heightAt(MAP, me.x, me.y), me.y).addScaledVector(right, 34);
+  const vx = me.x + visOff.x, vy = me.y + visOff.y;
+  camTarget.set(vx, (swim ? 44 : 90) + SK.heightAt(MAP, vx, vy), vy).addScaledVector(right, 34);
   let dist = 190;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
@@ -1326,19 +1327,53 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
+
+// ---------- network smoothing (shared by modes) ----------
+// clock: offset = smallest (server time - arrival time) seen recently, i.e. the fastest delivery
+const clockSamples = [];
+function noteClock(serverT, localT) {
+  clockSamples.push(serverT - localT);
+  if (clockSamples.length > 40) clockSamples.shift();
+  clockOffset = Math.min(...clockSamples);
+}
+const INTERP_DELAY = 110;
+// other players: draw them slightly in the past between two snapshots; if a snapshot is late,
+// keep them moving along their last direction for a short while instead of freezing
 function interpPlayers() {
   if (!snaps.length) return [];
-  const renderT = Date.now() + (clockOffset || 0) - 100;
+  const renderT = Date.now() + (clockOffset || 0) - INTERP_DELAY;
   let a = snaps[0], b = snaps[snaps.length - 1];
   for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
-  const t = b.t === a.t ? 1 : Math.max(0, Math.min(1, (renderT - a.t) / (b.t - a.t)));
+  const span = b.t - a.t;
+  const raw = span > 0 ? (renderT - a.t) / span : 1;
+  const t = Math.max(0, Math.min(1 + Math.min(150, Math.max(0, renderT - b.t)) / Math.max(span, 1), raw));
   const prev = new Map(a.players.map((p) => [p.id, p]));
+  const next = new Map(b.players.map((p) => [p.id, p]));
   return latest.players.map((p) => {
-    const bp = b.players.find((q) => q.id === p.id) || p, ap = prev.get(p.id);
-    if (!ap || !ap.al || !bp.al) return { ...p, x: bp.x, y: bp.y, a: bp.a };
-    return { ...p, x: lerp(ap.x, bp.x, t), y: lerp(ap.y, bp.y, t), a: lerpAng(ap.a, bp.a, t) };
+    const bp = next.get(p.id) || p, ap = prev.get(p.id);
+    if (!ap || !ap.al || !bp.al || Math.abs(bp.x - ap.x) + Math.abs(bp.y - ap.y) > 260) return { ...p, x: bp.x, y: bp.y, a: bp.a };
+    return { ...p, x: lerp(ap.x, bp.x, t), y: lerp(ap.y, bp.y, t), a: lerpAng(ap.a, bp.a, Math.min(1, t)) };
   });
 }
+// me: numbered inputs. The server says which input it last used (sq); we compare with where we
+// predicted we'd be at that input and only correct the real difference, smoothly.
+let inputSeq = 0, inputHist = [], lastAckSnap = null;
+const visOff = { x: 0, y: 0 };
+function recordInput(q) { inputHist.push({ q, x: me.x, y: me.y }); if (inputHist.length > 120) inputHist.shift(); }
+function reconcile(mine) {
+  if (latest === lastAckSnap || !mine.sq) return;
+  lastAckSnap = latest;
+  while (inputHist.length && inputHist[0].q < mine.sq) inputHist.shift();
+  const h = inputHist[0];
+  if (!h || h.q !== mine.sq) return;
+  const ex = mine.x - h.x, ey = mine.y - h.y, err = Math.hypot(ex, ey);
+  if (err < 3) return;
+  if (err > 160) { me.x += ex; me.y += ey; inputHist = []; visOff.x = visOff.y = 0; return; }
+  // move the logical position now, but hide the jump by easing the drawn position
+  me.x += ex; me.y += ey; visOff.x -= ex; visOff.y -= ey;
+  for (const k of inputHist) { k.x += ex; k.y += ey; }
+}
+function easeVis(dt) { const k = Math.max(0, 1 - dt * 12); visOff.x *= k; visOff.y *= k; }
 
 let lastFrame = performance.now(), lastSend = 0, idleT = 0;
 function frame(nowP) {
@@ -1362,22 +1397,23 @@ function frame(nowP) {
   if (mine) {
     const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s"));
     const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
-    if (!live) { me.x = mine.x; me.y = mine.y; }
+    if (!live) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
     else {
-      if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; }
+      if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
+      reconcile(mine);
       const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : 1);
       me.x = pos.x; me.y = pos.y;
-      const ex = mine.x - me.x, ey = mine.y - me.y, err = Math.hypot(ex, ey);
-      if (err > 110) { me.x = mine.x; me.y = mine.y; }
-      else if (!inp.mx && !inp.my && err > 2) { me.x += ex * 0.15; me.y += ey * 0.15; }
     }
+    easeVis(dt);
     myRole = mine.r || "";
     if (curMode !== "hide") updateDeath(mine);
     if (curMode === "adventure") updateAdvHud(mine);
-    else updateHideHud(mine);
+    else if (curMode === "hide") updateHideHud(mine);
   }
   if (nowP - lastSend > 33) {
-    socket.emit("input", { mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap });
+    const q = ++inputSeq;
+    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap });
+    recordInput(q);
     wantReload = false; wantSwap = false; lastSend = nowP;
   }
 
@@ -1385,7 +1421,7 @@ function frame(nowP) {
   const players = interpPlayers();
   const seen = new Set();
   for (const p0 of players) {
-    const p = p0.id === myId ? { ...p0, x: me.x, y: me.y, a: inp.a } : p0;
+    const p = p0.id === myId ? { ...p0, x: me.x + visOff.x, y: me.y + visOff.y, a: inp.a } : p0;
     seen.add(p.id);
     let av = avatars.get(p.id);
     if (av && av.outfit !== (p.o || "mundu")) { av.dispose(); av = null; }
@@ -1479,7 +1515,8 @@ function updateHud(s) {
   };
   const rows = ranked.slice(0, 5).map(row);
   if (myIdx >= 5) { rows.push('<li class="sep"></li>'); rows.push(row(ranked[myIdx], myIdx)); }
-  $("#boardList").innerHTML = rows.join("");
+  const html = rows.join("");
+  if (html !== lastBoard) { $("#boardList").innerHTML = html; lastBoard = html; }
   prevPlaces = new Map(ranked.map((p, i) => [p.id, i]));
   if (sbOpen) renderSb();
 }
