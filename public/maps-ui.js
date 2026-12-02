@@ -106,6 +106,8 @@
       g.fillStyle = { coin: "#ffd34a", manga: "#f2a03a", chakka: "#9bb83a", thenga: "#8a5a2a" }[k] || "#fff";
       g.beginPath(); g.arc(x * sx, y * sy, 2.2, 0, Math.PI * 2); g.fill();
     }
+    g.font = "13px serif"; g.textAlign = "center";
+    for (const [x, y, t] of st.icons || []) g.fillText(t, x * sx, y * sy + 5);
     for (const l of st.landmarks || []) {
       g.font = "16px serif"; g.textAlign = "center"; g.fillText(l.found ? "✅" : "📍", l.x * sx, l.y * sy + 6);
     }

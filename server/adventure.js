@@ -1,13 +1,19 @@
 "use strict";
-/* Adventure mode: explore the whole of Kerala. No guns: walk the hills, collect coins
-   and fruit, and discover famous places. 10-minute sessions; most coins wins. */
+/* Adventure mode: explore the whole of Kerala. No guns: walk the hills, collect coins and fruit,
+   discover famous places, and take jobs in the towns (draw water, deliver tea, pluck coconuts,
+   fish, pluck tea) for money. Walking and working use energy; tea and food in the town shops
+   bring it back. 20-minute sessions; most points tops the LED boards. */
 const SK = require("../shared/map.js");
 const { Room } = require("./room.js");
 const { C } = SK;
 
 const ADV = {
-  MATCH_MS: 10 * 60 * 1000,
-  CAP: { coin: 180, manga: 45, chakka: 25, thenga: 60 },
+  MATCH_MS: 20 * 60 * 1000,
+  CAP: { coin: 380, manga: 90, chakka: 50, thenga: 120 },
+  EN_WALK: 0.22,    // energy per second walking
+  EN_WORK: 1.4,     // energy per second working
+  STATION_R: 85,    // how close to stand to take a job or use a shop
+  STORE_R: 150,
   ITEMS: {
     coin: { coins: 5, heal: 0 },
     manga: { coins: 2, heal: 25 },
@@ -34,7 +40,7 @@ class AdventureRoom extends Room {
     this.cars = [];
     const kinds = ["auto", "auto", "jeep", "bike", "scooty", "auto", "jeep", "bus"];
     const pts = this.map.paths ? this.map.paths[0].pts : this.map.spawns;
-    for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 18))) {
+    for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 30))) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
       const x = x0 - Math.sin(h) * 75 * side, y = y0 + Math.cos(h) * 75 * side;
@@ -65,9 +71,114 @@ class AdventureRoom extends Room {
     if (best) { best.driver = p.id; p.car = best.id; this.emit({ type: "car_in", id: p.id, veh: best.veh }); }
   }
 
+  // E: get out of a car, else take a job at a station, else get into a car
+  useE(p) {
+    if (p.car) return this.toggleCar(p);
+    const st = this.stationNear(p);
+    if (st) return this.takeJob(p, st);
+    this.toggleCar(p);
+  }
+
+  stationNear(p) {
+    let best = null, bd = ADV.STATION_R;
+    for (const j of this.map.jobs || []) { const d = Math.hypot(j.x - p.x, j.y - p.y); if (d < bd) { bd = d; best = j; } }
+    return best;
+  }
+
+  // ---------- jobs ----------
+  okSpot(x, y) {
+    const r = SK.resolveCircle(this.map, x, y, C.PLAYER_R);
+    return Math.hypot(r.x - x, r.y - y) < 2 && !SK.inWater(this.map, x, y) ? [Math.round(x), Math.round(y)] : null;
+  }
+
+  takeJob(p, st) {
+    if (p.job) { this.emit({ type: "job_busy", id: p.id }); return; }
+    if (p.en < 8) { this.emit({ type: "job_tired", id: p.id }); return; }
+    const J = SK.JOBS[st.kind], town = this.map.towns[st.town];
+    const steps = [];
+    const S = (x, y, work, label, r = 55) => steps.push({ x: Math.round(x), y: Math.round(y), work, label, r });
+    if (st.kind === "kinar") {
+      const h = pick(town.houses);
+      S(st.x, st.y, 3, "Draw water from the well");
+      S(h[0], h[1], 1, "Carry the water to the marked house");
+    } else if (st.kind === "chaya") {
+      const far = this.map.spawns.filter(([x, y]) => { const d = Math.hypot(x - st.x, y - st.y); return d > 450 && d < 1100; });
+      const [cx, cy] = far.length ? pick(far) : pick(town.houses);
+      S(st.x, st.y, 2, "Pour the chaya");
+      S(cx, cy, 0, "Take the chaya to the customer, quick!", 60);
+    } else if (st.kind === "thenga") {
+      const near = this.map.trees.filter((t) => t.kind === "coconut").map((t) => [Math.hypot(t.x - st.x, t.y - st.y), t]).filter(([d]) => d < 1600).sort((a, b) => a[0] - b[0]).slice(0, 9).map(([, t]) => t);
+      near.sort(() => Math.random() - 0.5);
+      let n = 0;
+      for (const t of near) {
+        if (n >= 3) break;
+        const a = Math.atan2(st.y - t.y, st.x - t.x);
+        const spot = this.okSpot(t.x + Math.cos(a) * (t.r + 30), t.y + Math.sin(a) * (t.r + 30));
+        if (spot) { n++; S(spot[0], spot[1], 2.5, `Pluck coconuts (${n}/3)`, 45); }
+      }
+      S(st.x, st.y, 1, "Bring the coconuts back to sell");
+    } else if (st.kind === "meen") {
+      S(town.shore[0], town.shore[1], 5, "Fish at the beach", 70);
+      S(st.x, st.y, 1, "Sell the fish in town");
+    } else if (st.kind === "tea") {
+      const z = st.zone;
+      for (let n = 1, tries = 0; n <= 3 && tries < 80; tries++) {
+        const spot = this.okSpot(z.x + 40 + Math.random() * (z.w - 80), z.y + 40 + Math.random() * (z.h - 80));
+        if (spot) { S(spot[0], spot[1], 2.5, `Pluck tea leaves (${n}/3)`, 45); n++; }
+      }
+      S(st.x, st.y, 1, "Take the leaves to the factory");
+    }
+    p.job = { kind: st.kind, station: st.id, steps, i: 0, prog: 0, ends: J.time ? Date.now() + J.time * 1000 : 0 };
+    this.emit({ type: "job_take", id: p.id, kind: st.kind });
+  }
+
+  quitJob(p) {
+    if (!p.job) return;
+    p.job = null;
+    this.emit({ type: "job_quit", id: p.id });
+  }
+
+  updateJob(p, dt, now) {
+    const job = p.job;
+    if (job.ends && now > job.ends) { p.job = null; this.emit({ type: "job_fail", id: p.id, kind: job.kind }); return; }
+    if (p.car) return;
+    const st = job.steps[job.i];
+    if (Math.hypot(st.x - p.x, st.y - p.y) > st.r) return;
+    if (st.work) {
+      if (p.moving || p.en <= 0) return;
+      job.prog += dt;
+      p.en = Math.max(0, p.en - ADV.EN_WORK * dt);
+      if (job.prog < st.work) return;
+    }
+    job.i++; job.prog = 0;
+    if (job.i < job.steps.length) { this.emit({ type: "job_step", id: p.id, i: job.i }); return; }
+    const J = SK.JOBS[job.kind];
+    let pay = J.pay;
+    if (job.ends && job.ends - now > 25000) pay += 10; // quick delivery tip
+    p.coins += pay; p.points += pay * 10; p.jobsDone = (p.jobsDone || 0) + 1;
+    p.job = null;
+    this.emit({ type: "job_done", id: p.id, kind: job.kind, pay, x: Math.round(p.x), y: Math.round(p.y) });
+  }
+
+  // food and drinks: the client pays from the wallet; the server checks you're at a shop
+  buy(id, itemId) {
+    const p = this.players.get(id);
+    const item = SK.FOODS.find((f) => f.id === itemId);
+    if (!p || !item || this.phase === "results") return { ok: false };
+    const at = (this.map.stores || []).some((s) => item.at.includes(s.kind) && Math.hypot(s.x - p.x, s.y - p.y) < ADV.STORE_R);
+    if (!at) return { ok: false, why: "far" };
+    p.en = Math.min(100, p.en + item.en);
+    this.emit({ type: "ate", id: p.id, item: item.id });
+    return { ok: true, en: Math.round(p.en) };
+  }
+
+  speedFor(p) { return SK.tiredSpeed(p.en); }
+
   tick(dt) {
+    const now = Date.now();
+    for (const p of this.players.values()) { p._px = p.x; p._py = p.y; }
     for (const p of this.players.values()) {
-      if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.toggleCar(p); }
+      if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c) {
         SK.driveStep(this.map, c, p.input.th || 0, p.input.st || 0, dt);
@@ -76,7 +187,15 @@ class AdventureRoom extends Room {
       }
     }
     super.tick(dt);
-    for (const p of this.players.values()) { const c = p.car && this.cars.find((q) => q.id === p.car); if (c) { p.x = c.x; p.y = c.y; } }
+    for (const p of this.players.values()) {
+      const c = p.car && this.cars.find((q) => q.id === p.car);
+      if (c) { p.x = c.x; p.y = c.y; }
+      const moved = Math.hypot(p.x - p._px, p.y - p._py);
+      p.moving = moved > 0.4;
+      if (this.phase === "results") continue;
+      if (!c && p.moving) p.en = Math.max(0, p.en - ADV.EN_WALK * dt);
+      if (p.job) this.updateJob(p, dt, now);
+    }
   }
 
   // no shooting in adventure
@@ -88,12 +207,39 @@ class AdventureRoom extends Room {
     const num = (v) => (typeof v === "number" && Number.isFinite(v) ? SK.clamp(v, -1, 1) : 0);
     p.input.th = num(inp.th); p.input.st = num(inp.st);
     if (inp.e) p.input.e = true;
+    if (inp.jq) this.quitJob(p);
   }
 
   // bots are fellow explorers: walk to nearby pickups or the next landmark
   think(p, dt) {
     const ai = p.ai;
     p.input.fire = false;
+    // tired: walk to the nearest shop and have a chaya
+    if (p.en < 22) {
+      let s = null, sd = Infinity;
+      for (const q of this.map.stores || []) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < sd) { sd = d; s = q; } }
+      if (s && sd < ADV.STORE_R - 40) { p.en = Math.min(100, p.en + 55); p.coins = Math.max(0, p.coins - 10); this.emit({ type: "ate", id: p.id, item: "sarbath" }); }
+      else if (s) return this.walkTo(p, s.x, s.y, dt);
+    }
+    // working a job: go to the next spot and stay still there
+    if (p.job) {
+      const st = p.job.steps[p.job.i];
+      if (Math.hypot(st.x - p.x, st.y - p.y) < st.r * 0.5) { p.input.mx = 0; p.input.my = 0; return; }
+      return this.walkTo(p, st.x, st.y, dt);
+    }
+    // sometimes head to a job station
+    if (ai.goJob) {
+      const j = (this.map.jobs || []).find((q) => q.id === ai.goJob);
+      if (j && Math.hypot(j.x - p.x, j.y - p.y) < 50) { this.takeJob(p, j); ai.goJob = null; p.input.mx = p.input.my = 0; return; }
+      if (j) return this.walkTo(p, j.x, j.y, dt);
+      ai.goJob = null;
+    }
+    if (!ai.nextJobAt) ai.nextJobAt = Date.now() + rand(8000, 30000);
+    if (Date.now() > ai.nextJobAt) {
+      ai.nextJobAt = Date.now() + rand(30000, 70000);
+      const near = (this.map.jobs || []).filter((j) => j.kind !== "chaya" && Math.hypot(j.x - p.x, j.y - p.y) < 2600);
+      if (near.length) { ai.goJob = pick(near).id; return; }
+    }
     let best = null, bd = 520;
     for (const m of this.pickups) {
       const d = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
@@ -115,14 +261,29 @@ class AdventureRoom extends Room {
     p.input.mx = mx; p.input.my = my; p.input.a = Math.atan2(my, mx);
   }
 
+  walkTo(p, x, y, dt) {
+    const ai = p.ai;
+    let mx = x - p.x, my = y - p.y;
+    const len = Math.hypot(mx, my) || 1;
+    mx /= len; my /= len;
+    if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5) {
+      ai.stuck += dt;
+      // stuck behind something: sidestep for a moment
+      if (ai.stuck > 0.5) { ai.side = ai.side || (Math.random() < 0.5 ? 1 : -1); const t = mx; mx = -my * ai.side; my = t * ai.side; }
+      if (ai.stuck > 2.5) { ai.stuck = 0; ai.side = 0; if (p.job) this.quitJob(p); ai.goJob = null; }
+    } else { ai.stuck = Math.max(0, ai.stuck - dt); }
+    ai.lastX = p.x; ai.lastY = p.y;
+    p.input.mx = mx; p.input.my = my; p.input.a = Math.atan2(my, mx);
+  }
+
   startMatch() {
     super.startMatch();
     this.mode = "adventure";
     this.phaseEndsAt = Date.now() + ADV.MATCH_MS;
     this.pickups = [];
     this.nextSpawn = 0;
-    for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); }
-    for (let i = 0; i < 150; i++) this.spawnPickup();
+    for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); p.en = 100; p.job = null; p.jobsDone = 0; }
+    for (let i = 0; i < 320; i++) this.spawnPickup();
     for (const p of this.players.values()) p.shieldUntil = 0;
   }
 
@@ -130,6 +291,7 @@ class AdventureRoom extends Room {
     const p = super.addPlayer(info);
     p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 };
     p.found = new Set();
+    p.en = 100; p.job = null; p.jobsDone = 0;
     return p;
   }
 
@@ -140,13 +302,13 @@ class AdventureRoom extends Room {
   }
 
   ranking() {
-    return [...this.players.values()].sort((a, b) => b.coins - a.coins || b.kills - a.kills || a.joinedAt - b.joinedAt);
+    return [...this.players.values()].sort((a, b) => b.points - a.points || b.coins - a.coins || a.joinedAt - b.joinedAt);
   }
 
-  // leader = most coins
+  // leader = most points
   updateLeader() {
     const top = this.ranking()[0];
-    const id = top && top.coins > 0 ? top.id : null;
+    const id = top && top.points > 0 ? top.id : null;
     if (id && id !== this.leaderId) this.emit({ type: "new_leader", id: top.id, name: top.name, district: top.district });
     this.leaderId = id;
   }
@@ -187,7 +349,7 @@ class AdventureRoom extends Room {
           const it = ADV.ITEMS[m.kind];
           p.coins += it.coins;
           p.points += it.coins * 10;
-          p.hp = Math.min(C.MAX_HP, p.hp + it.heal);
+          p.en = Math.min(100, p.en + it.heal * 0.6);
           p.items[m.kind]++;
           this.emit({ type: "pickup", id: p.id, kind: m.kind, x: m.x, y: m.y, coins: it.coins, heal: it.heal });
           return false;
@@ -220,8 +382,8 @@ class AdventureRoom extends Room {
     }
     this.results = {
       mode: "adventure",
-      players: ranking.map((p, i) => ({ id: p.id, place: i + 1, name: p.name, district: p.district, kills: p.kills, deaths: p.deaths, points: p.points, coins: p.coins, color: p.color, bot: p.bot, places: p.found.size, items: p.items })),
-      districts: [...dm.values()].sort((a, b) => b.coins - a.coins),
+      players: ranking.map((p, i) => ({ id: p.id, place: i + 1, name: p.name, district: p.district, kills: p.kills, deaths: p.deaths, points: p.points, coins: p.coins, color: p.color, bot: p.bot, places: p.found.size, items: p.items, jobs: p.jobsDone || 0 })),
+      districts: [...dm.values()].sort((a, b) => b.points - a.points),
     };
     this.emit({ type: "match_end", results: this.results });
   }
@@ -230,7 +392,7 @@ class AdventureRoom extends Room {
     const snap = super.snapshot();
     snap.mode = "adventure";
     const byId = this.players;
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; } }
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; } }
     snap.places = this.map.landmarks.length;
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; p.s = Math.round((this.cars.find((c) => c.id === q.car) || {}).s || 0); } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0]);
@@ -245,6 +407,7 @@ class AdventureRoom extends Room {
       ...snap,
       pickups: snap.pickups.filter(([, x, y]) => Math.abs(x - v.x) < ADV.VIEW && Math.abs(y - v.y) < ADV.VIEW),
       found: [...v.found],
+      job: v.job ? { k: v.job.kind, i: v.job.i, n: v.job.steps.length, x: v.job.steps[v.job.i].x, y: v.job.steps[v.job.i].y, r: v.job.steps[v.job.i].r, w: v.job.steps[v.job.i].work, pr: +v.job.prog.toFixed(2), lb: v.job.steps[v.job.i].label, end: v.job.ends ? v.job.ends - snap.t : 0 } : null,
     };
   }
 }

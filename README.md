@@ -27,7 +27,7 @@ You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapo
 
 | Mode | What happens |
 |---|---|
-| 🗺️ **Adventure** (സാഹസികം) | No guns, just exploring a big **Kerala-shaped map** (coast slanting down the west, NH along the coast, Western Ghats in the east) from Kasaragod to Thiruvananthapuram. **Press E to drive** the autos, jeeps, bikes, scooties and KSRTC buses parked along the NH. Climb the **hills and Western Ghats**, collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts, and discover 15 famous places for +20 coins each (Bekal Fort, **Palakkad Fort**, **Thrissur Round**, Athirappilly, Fort Kochi, Kovalam, the Padmanabhaswamy gopuram…). Most coins after 10 minutes wins |
+| 🗺️ **Adventure** (സാഹസികം) | No guns, just a **huge Kerala-shaped map** (about 7 km × 16 km in game units: coast slanting down the west, NH along the coast, Western Ghats in the east). **Towns** along the NH (Kasaragod to Kollam) each have a **Kada** (store), a **Chayakkada**, a **kinar** (well) and houses. **Jobs** pay coins and points: 🪣 draw water and carry it to a house, ☕ deliver chaya in 60 s, 🥥 pluck coconuts, 🐟 fish at the beach, 🍃 pluck tea in Munnar. Walking and working use **energy ⚡**; when tired you slow down, so buy vellam, chaya, pazhampori, kulukki sarbath or kappa & meen curry at the shops (paid from your coin wallet). Change dress and cooling glass right in the Kada. Four **giant LED boards** show the live top points across the map. Drive the autos, jeeps, bikes, scooties and KSRTC buses with **E**, climb the hills, collect 🪙 🥭 🍈 🥥 and discover 15 famous places. 20-minute sessions, most points wins |
 | 🔫 **Shooting** (വെടി) | Free-for-all on Gramam, Kayal or Munnar. Kills give points and coins, and you respawn in 5 seconds. Tick **Team match** for 🥥 **Team Thenga vs 🥭 Team Manga**: no friendly fire, a live team score, +30 coins for the winning team. Join a team with a **team code** like `KL7X-M` (or the Team picker next to the room code), and share your team with **Copy team link** |
 | 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
 | 🙈 **Hide & Seek** (ഒളിച്ചുകളി, prop hunt) | Hiders turn into a kudam 🏺, vaikol kuna 🌾, chakka 🍈, thenga kuna 🥥, bench 🪑, cycle 🚲 or paal paathram 🥛 (keys 1–7) and blend in with about 70 real ones on the map. Seekers face an object and click or tap CATCH. Grabbing a real object leaves them dizzy for 2 s. Hiders whistle 🎵 about every 25 s. Caught hiders become seekers. Survive 2:30 for +30 coins |
@@ -75,6 +75,7 @@ You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapo
 | Scoreboard | Hold Tab | 🏆 button |
 | Jump | Space | ⤒ button |
 | Get in / out of a vehicle (Adventure) | E | 🚗 button |
+| Take a job / open a shop (Adventure) | E at the job sign or shop | The button that shows up |
 | All controls | H (or the ⌨️ button) | ⌨️ button |
 | Full map | M (or click the minimap) | 🗺 button |
 | Mute | N | — |
@@ -114,7 +115,7 @@ GitHub Pages can't run the multiplayer server, so use **Render**:
 server/server.js   Express + Socket.IO: rooms, room codes, game loop (30 ticks/s, 20 snapshots/s)
 server/room.js     Shooting rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
 server/hide.js     Hide & Seek prop hunt (disguises, decoys, whistles, wrong-grab stun, bots; seekers only receive hiders they can see)
-server/adventure.js Adventure rules (pickups, discovering places, local pickup view)
+server/adventure.js Adventure rules (pickups, places, jobs, energy, shop purchases, bots that work jobs)
 server/race.js     Race rules (vehicles, laps, checkpoints, positions, racing bots)
 public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
 public/person3d.js  Characters with shop outfits + weapon models

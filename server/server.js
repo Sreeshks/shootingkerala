@@ -87,6 +87,8 @@ io.on("connection", (socket) => {
   // NET_DELAY=ms simulates a far-away server when testing locally
   const delay = Number(process.env.NET_DELAY) || 0;
   socket.on("input", (inp) => { if (!room) return; if (delay) setTimeout(() => room && room.setInput(socket.id, inp), delay); else room.setInput(socket.id, inp); });
+  socket.on("buy", (item, cb) => { if (typeof cb !== "function") return; cb(room && room.buy ? room.buy(socket.id, item) : { ok: false }); });
+  socket.on("loadout", (lo) => { if (room && room.setLoadout) room.setLoadout(socket.id, lo); });
   socket.on("ping2", (t, cb) => { if (typeof cb === "function") cb(t); });
 
   socket.on("leave", () => leave());

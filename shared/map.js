@@ -359,6 +359,71 @@
 
 
   // =====================================================================
+  // Towns along the highway for the adventure map: a kada (store), a chayakkada, a kinar (well),
+  // a few houses, job stations and, in four of them, a giant LED leaderboard.
+  function addTowns(map, { nhX, coastX, blocked2 }) {
+    map.towns = []; map.stores = []; map.jobs = []; map.leds = [];
+    const COAST = ["Kasaragod", "Kannur", "Kozhikode", "Malappuram", "Ernakulam", "Alappuzha", "Kollam", "Thiruvananthapuram", "Palakkad", "Thrissur"];
+    const FISH = ["Kasaragod", "Kozhikode", "Ernakulam", "Alappuzha", "Kollam", "Thiruvananthapuram"];
+    const free = (ox, oy) => {
+      for (let x = ox; x <= ox + 760; x += 60) for (let y = oy - 380; y <= oy + 380; y += 60) if (blocked2(x, y, 10)) return false;
+      return !map.landmarks.some((l) => Math.hypot(l.x - (ox + 380), l.y - oy) < l.r + 480);
+    };
+    let jid = 1;
+    for (const rg of map.regions) {
+      if (rg.u0 || !COAST.includes(rg.name)) continue;
+      let ox = 0, oy = 0, ok = false;
+      const mid = (rg.y0 + Math.min(rg.y1, map.world.h)) / 2;
+      for (const off of [0, 300, -300, 600, -600, 900, -900, 1200, -1200, 1500, -1500]) {
+        oy = Math.round(mid + off); if (oy < 500 || oy > map.world.h - 500) continue;
+        ox = 0; for (let dy = -420; dy <= 420; dy += 60) ox = Math.max(ox, nhX(oy + dy));
+        ox = Math.round(ox + 110);
+        if (free(ox, oy)) { ok = true; break; }
+      }
+      if (!ok) continue;
+      const town = { id: map.towns.length, name: rg.name, x: ox + 380, y: oy, houses: [] };
+      map.towns.push(town);
+      map.flat.push({ x: ox - 60, y: oy - 400, w: 880, h: 800 });
+      map.rects.push({ x: ox + 40, y: oy - 260, w: 170, h: 120, kind: "shop", sign: ["Kada", "കട · Dress · Food"] });
+      map.rects.push({ x: ox + 40, y: oy + 150, w: 150, h: 100, kind: "shop", sign: ["Chayakkada", "ചായക്കട"] });
+      map.rects.push({ x: ox + 210, y: oy + 100, w: 64, h: 18, kind: "bench" });
+      map.rects.push({ x: ox + 300, y: oy - 30, w: 60, h: 60, kind: "kinar" });
+      map.stores.push({ id: map.stores.length, kind: "kada", x: ox + 125, y: oy - 95, town: town.id });
+      map.stores.push({ id: map.stores.length, kind: "chaya", x: ox + 115, y: oy + 105, town: town.id });
+      map.props.push({ kind: "npc", x: ox + 90, y: oy - 122, a: Math.PI / 2, o: "jersey", c: "#2f7fd0" });
+      map.props.push({ kind: "npc", x: ox + 80, y: oy + 128, a: -Math.PI / 2, o: "mundu", c: "#d0a12f" });
+      for (const [hx, hy] of [[560, -300], [610, 0], [560, 260]]) {
+        map.rects.push({ x: ox + hx, y: oy + hy, w: 130, h: 110, kind: "house" });
+        town.houses.push([ox + hx - 45, oy + hy + 55]);
+      }
+      const job = (kind, x, y) => map.jobs.push({ id: jid++, kind, x: Math.round(x), y: Math.round(y), town: town.id });
+      job("kinar", ox + 330, oy + 70);
+      job("chaya", ox + 230, oy + 190);
+      if (COAST.indexOf(rg.name) >= 0) job("thenga", ox + 300, oy - 200);
+      if (FISH.includes(rg.name)) { job("meen", ox + 20, oy + 330); town.shore = [Math.round(coastX(oy + 330) + 45), oy + 330]; }
+      town.ox = ox; town.oy = oy;
+    }
+    // four giant LED boards, spread from north to south
+    const used = new Set();
+    for (const f of [0.13, 0.4, 0.67, 0.93]) {
+      let best = null;
+      for (const t of map.towns) if (!used.has(t) && (!best || Math.abs(t.y - f * map.world.h) < Math.abs(best.y - f * map.world.h))) best = t;
+      if (!best) continue;
+      used.add(best);
+      map.rects.push({ x: best.ox + 440, y: best.oy - 150, w: 36, h: 36, kind: "ledpole" });
+      map.leds.push({ x: best.ox + 458, y: best.oy - 132, town: best.name });
+    }
+    // Munnar tea plucking, sold at the tea factory by the estate
+    const tea = map.zones.find((z) => z.type === "tea");
+    if (tea) {
+      map.jobs.push({ id: jid++, kind: "tea", x: Math.round(tea.x - 70), y: Math.round(tea.y + tea.h / 2), town: -1, zone: { x: tea.x, y: tea.y, w: tea.w, h: tea.h } });
+      map.stores.push({ id: map.stores.length, kind: "chaya", x: Math.round(tea.x - 70), y: Math.round(tea.y + tea.h / 2 + 140), town: -1 });
+      map.props.push({ kind: "npc", x: Math.round(tea.x - 110), y: Math.round(tea.y + tea.h / 2 + 140), a: 0, o: "lungi", c: "#3a9a5a" });
+    }
+    // trees that landed inside a town go
+    map.trees = map.trees.filter((t) => !map.towns.some((tw) => Math.abs(t.x - tw.x) < 470 && Math.abs(t.y - tw.y) < 440));
+  }
+
   // KERALAM — the adventure map, north (Kasaragod) to south (Thiruvananthapuram)
   // =====================================================================
   const KERALAM = (() => {
@@ -549,10 +614,10 @@
     // spawn points: along the highway and near each landmark
     for (let y = 150; y < H - 100; y += 260) for (const x of [700, 1050]) if (!blocked(x, y, 30)) map.spawns.push([x, y]);
     map.trees = trees.filter((t) => t.kind !== "palm" || !blocked(t.x, t.y, 30));
-    // ---------- reshape into Kerala's form: 50% bigger, coast slanting from NNW to SSE ----------
+    // ---------- reshape into Kerala's form: much bigger, coast slanting from NNW to SSE ----------
     {
-      const S = 1.5, H2 = H * S;
-      const coastX = (y) => 320 + 1250 * (y / H2) + 110 * Math.sin(y / 1300) + 60 * Math.sin(y / 470);
+      const S = 2.25, H2 = H * S, K = (S / 1.5) ** 2;
+      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 110 * Math.sin(y / 1300) + 60 * Math.sin(y / 470);
       const T = (x, y) => { const ny = y * S; return [coastX(ny) + (x - 260) * S, ny]; };
       // clusters that move as one piece so forts, temples and nets keep their shape
       const anchors = [[560, 470, 330], [580, 1250, 340], [480, 1980, 300], [1910, 1800, 300], [1500, 2990, 430], [2010, 2620, 340],
@@ -613,17 +678,18 @@
         const x = eastX(y) - 120 - kr() * 260, r = 260 + kr() * 140, h = 220 + kr() * 220;
         if (!nearRect(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
       }
-      for (let i = 0; i < 260 && hills.length < 95; i++) {
+      for (let i = 0; i < 900 && hills.length < Math.round(95 * K); i++) {
         const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1300 + kr() * (eastX(y) - coastX(y) - 1500), r = 170 + kr() * 170, h = 70 + kr() * 160;
         if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
         hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
       }
       map.hills = hills;
+      addTowns(map, { S, coastX, nhX: (y) => coastX(y) + (870 - 260) * S, blocked2, kr });
       // more trees to fill the bigger land: coconut palms along the coast, mixed trees inland, karimpana in Palakkad
       const treeOk2 = (x, y) => !blocked2(x, y, 50) && !map.trees.some((t) => Math.abs(t.x - x) < 80 && Math.abs(t.y - y) < 80 && Math.hypot(t.x - x, t.y - y) < 80) && !map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
       const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50], palm: [10, 46] };
       const palakkad = map.regions.find((r) => r.name === "Palakkad");
-      for (let i = 0; i < 4000 && map.trees.length < 720; i++) {
+      for (let i = 0; i < 12000 && map.trees.length < Math.round(720 * K); i++) {
         const y = 60 + kr() * (H2 - 120);
         const coast = i % 3 === 0;
         const x = coast ? coastX(y) + 170 + kr() * 380 : coastX(y) + 200 + kr() * (eastX(y) - coastX(y) - 230);
@@ -633,6 +699,8 @@
         const kind = u > 0.82 ? "euca" : coast ? "coconut" : inPkd && roll < 0.35 ? "palm" : roll < 0.1 ? "mango" : roll < 0.18 ? "jack" : roll < 0.72 ? "coconut" : "euca";
         map.trees.push({ x: Math.round(x), y: Math.round(y), r: size[kind][0], canopy: size[kind][1], kind });
       }
+      // keep town squares clear of trees
+      map.trees = map.trees.filter((t) => !map.towns.some((tw) => t.x > tw.x - 520 && t.x < tw.x + 520 && t.y > tw.y - 480 && t.y < tw.y + 480));
       // spawn points along the highway
       map.spawns = [];
       for (const [x, y] of map.paths[0].pts) for (const off of [-150, 150]) if (!blocked2(x + off, y, 30) && map.spawns.length < 400 && Math.round(y) % 2 === 0) map.spawns.push([Math.round(x + off), Math.round(y)]);
@@ -755,7 +823,19 @@
   function heightAt(map, x, y) {
     if (!map.hills) return 0;
     let h = 0;
-    for (const q of map.hills) {
+    // hills sorted into an 800-unit grid so each lookup only checks nearby ones
+    if (!map._hg) {
+      const g = new Map();
+      for (const q of map.hills) {
+        const R = q.r * 2.97;
+        for (let cx = Math.floor((q.x - R) / 800); cx <= Math.floor((q.x + R) / 800); cx++)
+          for (let cy = Math.floor((q.y - R) / 800); cy <= Math.floor((q.y + R) / 800); cy++) {
+            const k = cx * 4096 + cy; if (!g.has(k)) g.set(k, []); g.get(k).push(q);
+          }
+      }
+      Object.defineProperty(map, "_hg", { value: g, enumerable: false });
+    }
+    for (const q of map._hg.get(Math.floor(x / 800) * 4096 + Math.floor(y / 800)) || []) {
       const dx = x - q.x, dy = y - q.y, d2 = dx * dx + dy * dy, r2 = q.r * q.r * 2.2;
       if (d2 < r2 * 4) h += q.h * Math.exp(-d2 / r2);
     }
@@ -839,7 +919,26 @@
     return hit;
   }
 
+  // ---- Adventure: jobs, food & drinks, energy ----
+  const JOBS = {
+    kinar: { name: "Draw water", ml: "വെള്ളം കോരൽ", emoji: "🪣", pay: 25, desc: "Draw water from the well and carry it to a house" },
+    chaya: { name: "Tea delivery", ml: "ചായ കൊടുക്കൽ", emoji: "☕", pay: 30, time: 60, desc: "Take a hot chaya to a customer within 60 seconds" },
+    thenga: { name: "Coconut plucking", ml: "തേങ്ങയിടൽ", emoji: "🥥", pay: 40, desc: "Pluck coconuts from 3 trees and bring them back" },
+    meen: { name: "Fishing", ml: "മീൻ പിടുത്തം", emoji: "🐟", pay: 45, desc: "Fish at the beach and sell the catch in town" },
+    tea: { name: "Tea plucking", ml: "തേയില നുള്ളൽ", emoji: "🍃", pay: 45, desc: "Pluck tea leaves in 3 rows of the estate" },
+  };
+  const FOODS = [
+    { id: "vellam", name: "Vellam", ml: "വെള്ളം", emoji: "💧", price: 2, en: 15, at: ["kada", "chaya"] },
+    { id: "chaya", name: "Chaya", ml: "ചായ", emoji: "☕", price: 5, en: 30, at: ["chaya", "kada"] },
+    { id: "pazhampori", name: "Pazhampori", ml: "പഴംപൊരി", emoji: "🍌", price: 6, en: 35, at: ["chaya"] },
+    { id: "sarbath", name: "Kulukki sarbath", ml: "കുലുക്കി സർബത്ത്", emoji: "🍹", price: 10, en: 55, at: ["chaya", "kada"] },
+    { id: "kappa", name: "Kappa & meen curry", ml: "കപ്പയും മീനും", emoji: "🍛", price: 18, en: 100, at: ["kada"] },
+  ];
+  // tired players walk slower
+  const tiredSpeed = (en) => (en == null ? 1 : en <= 0 ? 0.5 : en < 20 ? 0.72 : 1);
+
   const SK = {
+    JOBS, FOODS, tiredSpeed,
     C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };

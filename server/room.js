@@ -163,6 +163,14 @@ class Room {
   }
 
   // ---------------- simulation ----------------
+  // outfit / glasses bought or changed during a match
+  setLoadout(id, lo) {
+    const p = this.players.get(id);
+    if (!p || !lo) return;
+    if (typeof lo.outfit === "string" && SK.OUTFITS[lo.outfit]) p.outfit = lo.outfit;
+    if (typeof lo.glasses === "boolean") p.glasses = lo.glasses;
+  }
+
   tick(dt) {
     const now = Date.now();
     if (this.phase === "playing" && now >= this.phaseEndsAt) this.endMatch();
@@ -177,7 +185,7 @@ class Room {
         continue;
       }
       if (p.bot) this.think(p, dt, now);
-      const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt);
+      const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, this.speedFor ? this.speedFor(p) : 1);
       p.x = pos.x; p.y = pos.y; p.a = p.input.a;
 
       if (p.input.sw && p.loadout.length > 1) {

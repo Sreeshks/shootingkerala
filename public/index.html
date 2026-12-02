@@ -133,6 +133,13 @@
     <div class="adv-hud" id="advItems"></div>
     <div class="region-banner" id="regionBanner"></div>
     <div class="car-tip hidden" id="carTip"></div>
+    <div class="tired-tip hidden" id="tiredTip"></div>
+    <div class="job-hud hidden" id="jobHud">
+      <div class="jh-top"><b id="jhTitle"></b><button id="jhQuit" type="button">Quit</button></div>
+      <div id="jhStep"></div>
+      <div class="jh-bar"><i id="jhFill"></i></div>
+      <small id="jhMeta"></small>
+    </div>
 
     <!-- hide & seek HUD -->
     <div class="role-hud" id="roleHud"><b id="roleTxt">🙈 You are hiding</b><small id="roleSub">Find a good spot</small></div>
@@ -256,6 +263,24 @@
   </div>
 
   <!-- controls help -->
+  <div class="overlay hidden" id="storeUi">
+    <div class="store-card kasavu" role="dialog" aria-labelledby="stTitle">
+      <header>
+        <h2 id="stTitle">Kada</h2>
+        <span class="st-wallet">🪙 <b id="stWallet">0</b></span>
+        <button id="stClose" type="button" aria-label="Close">✕</button>
+      </header>
+      <div class="st-energy"><span>⚡ Energy</span><div class="en-bar"><i id="stEn"></i></div><b id="stEnTxt">100</b></div>
+      <h3>Eat &amp; drink</h3>
+      <div class="st-grid" id="stFoods"></div>
+      <div id="stDressRow">
+        <h3>Your things</h3>
+        <div class="st-mine" id="stMine"></div>
+        <button id="stDress" type="button" class="st-dress">👕 Buy or change dress &amp; cooling glass</button>
+      </div>
+      <p id="stMsg" aria-live="polite"></p>
+    </div>
+  </div>
   <div id="help" class="overlay hidden">
     <div class="panel kasavu help-panel">
       <div class="tabs"><h2 id="helpTitle">Controls</h2><button class="close" id="helpClose" aria-label="Close">✕</button></div>
