@@ -161,6 +161,7 @@ function startGame(res) {
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
   if (curMode === "race") engineStart();
+  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
 }
 
 function bankCoins() {
@@ -184,6 +185,9 @@ function exitGame() {
   avatars.clear();
   for (const c of cars.values()) c.dispose();
   cars.clear();
+  for (const o of advCars.values()) scene.remove(o.mesh);
+  advCars.clear();
+  $("#carTip").classList.add("hidden"); $("#carBtn").classList.add("hidden");
   engineStop();
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
@@ -420,14 +424,15 @@ function buildWorld(map) {
   scene.fog.near = map.theme.fog[0]; scene.fog.far = map.theme.fog[1];
 
   // ground
-  const gs = WORLD.h > 4000 ? 0.5 : 1;
+  const gs = WORLD.h > 9000 ? 0.25 : WORLD.h > 4000 ? 0.5 : 1;
   groundCv.width = WORLD.w * gs; groundCv.height = WORLD.h * gs;
   const gctx = groundCv.getContext("2d"); gctx.setTransform(gs, 0, 0, gs, 0, 0);
   MapDraw.drawGround(map, gctx, { treeShadows: true, light: gs < 1 });
   let ground;
   if (map.hills) {
     // hilly ground: a displaced grid, greener on slopes and rocky near the tops
-    const geo = new THREE.PlaneGeometry(WORLD.w, WORLD.h, Math.round(WORLD.w / 20), Math.round(WORLD.h / 20));
+    const cell = WORLD.h > 9000 ? 40 : 20;
+    const geo = new THREE.PlaneGeometry(WORLD.w, WORLD.h, Math.round(WORLD.w / cell), Math.round(WORLD.h / cell));
     geo.rotateX(-Math.PI / 2); geo.translate(WORLD.w / 2, 0, WORLD.h / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -446,7 +451,7 @@ function buildWorld(map) {
     ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
   }
   add(ground); solids.push(ground);
-  const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), lambert(map.theme.outer)));
+  const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w + 9000, WORLD.h + 9000), lambert(map.coastX ? "#4f8a3f" : map.theme.outer)));
   outer.rotation.x = -Math.PI / 2; outer.position.set(WORLD.w / 2, -1, WORLD.h / 2);
   miniCv.getContext("2d").drawImage(groundCv, 0, 0, 180, 120);
 
@@ -462,6 +467,12 @@ function buildWorld(map) {
   for (const z of map.zones) {
     if (z.type === "water") {
       let w;
+      if (z.shape === "poly") {
+        const sh = new THREE.Shape(z.pts.map(([x, y]) => new THREE.Vector2(x, -y)));
+        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshPhongMaterial({ color: "#2f86ad", shininess: 80, specular: "#ffffff" }));
+        w.position.y = 3; w.rotation.x = -Math.PI / 2; add(w); world.waters.push(w);
+        continue;
+      }
       if (z.shape === "ellipse") { w = new THREE.Mesh(new THREE.CircleGeometry(1, 48), waterMat); w.scale.set(z.rx, z.ry, 1); w.position.set(z.cx, 4, z.cy); }
       else { w = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.h), waterMat); w.position.set(z.x + z.w / 2, 4, z.y + z.h / 2); }
       w.rotation.x = -Math.PI / 2; add(w); world.waters.push(w);
@@ -876,7 +887,7 @@ class Avatar {
     this.root.visible = !!p.al;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
-    this.root.position.set(p.x, swim ? -46 : SK.heightAt(MAP, p.x, p.y), p.y);
+    this.root.position.set(p.x, swim ? -46 : SK.heightAt(MAP, p.x, p.y) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
     this.root.rotation.y = -p.a;
     const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
     this.lastX = p.x; this.lastY = p.y;
@@ -1042,7 +1053,15 @@ function hurtFlash() { const d = $("#hurt"); d.classList.remove("on"); void d.of
 
 // ---------------- input ----------------
 const keys = new Set();
-let mouseDown = false, wantReload = false, wantSwap = false;
+let mouseDown = false, wantReload = false, wantSwap = false, wantJump = false, myJumpAt = -9999, wantE = false;
+const myDrive = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", id: 0, ready: false };
+function doJump() {
+  const now = performance.now();
+  if (now - myJumpAt < 750 || !inGame) return;
+  myJumpAt = now; wantJump = true;
+}
+const JUMP_MS = 600, JUMP_H = 60;
+const jumpY = (ms) => (ms >= 0 && ms < JUMP_MS ? 4 * JUMP_H * (ms / JUMP_MS) * (1 - ms / JUMP_MS) : 0);
 const touchIn = { mx: 0, my: 0, fire: false, lookId: null, lx: 0, ly: 0 };
 const SENS = 0.0024, TOUCH_SENS = 0.0065;
 
@@ -1051,6 +1070,9 @@ addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyR") wantReload = true;
   if (e.code === "KeyQ") wantSwap = true;
+  if (e.code === "KeyE") wantE = true;
+  if (e.code === "Space" && curMode !== "race") { e.preventDefault(); doJump(); }
+  if (e.code === "KeyH" || e.code === "F1") { e.preventDefault(); toggleHelp(); }
   if (e.code === "Tab") { e.preventDefault(); openSb(true); }
   if (e.code === "KeyN") { muted = !muted; store.set("muted", muted); }
   if (e.code === "KeyM") toggleMap();
@@ -1131,6 +1153,9 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
 }
 $("#reloadBtn").onclick = () => (wantReload = true);
 $("#swapBtn").onclick = () => (wantSwap = true);
+$("#carBtn").onclick = () => (wantE = true);
+$("#jumpBtn").addEventListener("touchstart", (e) => { e.preventDefault(); doJump(); }, { passive: false });
+$("#jumpBtn").onclick = doJump;
 const raceBtn = { L: false, R: false, gas: false, brake: false, reset: false };
 for (const [id, k] of [["#steerL", "L"], ["#steerR", "R"], ["#gasBtn", "gas"], ["#brakeBtn", "brake"]]) {
   const b = $(id);
@@ -1192,7 +1217,7 @@ function updateCamera(dt) {
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   lookDir.set(cyw * cp, -sp, syw * cp);
   const vx = me.x + visOff.x, vy = me.y + visOff.y;
-  camTarget.set(vx, (swim ? 44 : 90) + SK.heightAt(MAP, vx, vy), vy).addScaledVector(right, 34);
+  camTarget.set(vx, (swim ? 44 : 90) + SK.heightAt(MAP, vx, vy) + jumpY(performance.now() - myJumpAt) * 0.5, vy).addScaledVector(right, 34);
   let dist = 190;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
@@ -1247,6 +1272,98 @@ function engineStart() {
 }
 function engineStop() { if (engine) { try { engine.o.stop(); } catch { /* already stopped */ } engine = null; } }
 function engineSet(speed) { if (engine) engine.o.frequency.setTargetAtTime(45 + Math.abs(speed) * 0.2, actx.currentTime, 0.05); }
+
+// ---------------- adventure vehicles ----------------
+const advCars = new Map();
+function interpCars() {
+  const renderT = Date.now() + (clockOffset || 0) - INTERP_DELAY;
+  let a = snaps[0], b = snaps[snaps.length - 1];
+  for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
+  const t = b.t > a.t ? Math.max(0, Math.min(1, (renderT - a.t) / (b.t - a.t))) : 1;
+  const prev = new Map((a.cars || []).map((c) => [c[0], c]));
+  return (b.cars || []).map((c) => { const p = prev.get(c[0]) || c; return { id: c[0], veh: c[1], x: lerp(p[2], c[2], t), y: lerp(p[3], c[3], t), h: lerpAng(p[4], c[4], t), s: c[5], used: c[6] }; });
+}
+function renderCars(dt, myCarId) {
+  const live = new Set();
+  for (const c of interpCars()) {
+    const mineCar = c.id === myCarId;
+    const x = mineCar ? myDrive.x : c.x, y = mineCar ? myDrive.y : c.y, h = mineCar ? myDrive.h : c.h, sp = mineCar ? myDrive.s : c.s;
+    live.add(c.id);
+    let o = advCars.get(c.id);
+    if (!o || o.used !== !!c.used) {
+      if (o) scene.remove(o.mesh);
+      o = { mesh: buildVehicle(c.veh, "#e63946", !c.used), used: !!c.used };
+      scene.add(o.mesh); advCars.set(c.id, o);
+    }
+    o.mesh.position.set(x, SK.heightAt(MAP, x, y), y);
+    o.mesh.rotation.y = -h;
+    for (const w of o.mesh.userData.wheels) w.rotation.z -= (sp || 0) * dt / 10;
+  }
+  for (const [id, o] of advCars) if (!live.has(id)) { scene.remove(o.mesh); advCars.delete(id); }
+}
+function carPrompt() {
+  let near = null, nd = 90;
+  for (const c of latest.cars) { if (c[6]) continue; const d = Math.hypot(c[2] - me.x, c[3] - me.y); if (d < nd) { nd = d; near = c; } }
+  const v = near && VEHICLES[near[1]];
+  $("#carTip").classList.toggle("hidden", !v);
+  if (v) $("#carTip").innerHTML = `Press ${k("E")} to drive ${v.emoji} ${v.name}`;
+  $("#carBtn").classList.toggle("hidden", !v);
+  if (v) $("#carBtn").textContent = `${v.emoji} Get in`;
+}
+function driveFrame(nowP, dt, mine) {
+  const inp = readRaceInput();
+  const car = latest.cars.find((c) => c[0] === mine.cr);
+  if (car) {
+    const lag = rtt / 2000 + (Date.now() - latest.recv) / 1000;
+    const sx = car[2] + Math.cos(car[4]) * car[5] * lag, sy = car[3] + Math.sin(car[4]) * car[5] * lag;
+    if (!myDrive.ready || myDrive.id !== car[0]) Object.assign(myDrive, { x: sx, y: sy, h: car[4], s: car[5], vx: Math.cos(car[4]) * car[5], vy: Math.sin(car[4]) * car[5], veh: car[1], id: car[0], ready: true });
+    else {
+      SK.driveStep(MAP, myDrive, inp.th, inp.st, dt);
+      const ex = sx - myDrive.x, ey = sy - myDrive.y, err = Math.hypot(ex, ey);
+      if (err > 220) myDrive.ready = false;
+      else if (err > 45) { const kk = Math.min(1, dt * 2.5); myDrive.x += ex * kk; myDrive.y += ey * kk; }
+    }
+    me.x = myDrive.x; me.y = myDrive.y;
+  }
+  if (nowP - lastSend > 33) {
+    socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: inp.th, st: inp.st, e: wantE, fire: false });
+    wantE = false; lastSend = nowP;
+  }
+  updateAdvHud(mine);
+  $("#rSpeed").textContent = Math.round(Math.abs(myDrive.s) * 0.2);
+  $("#carTip").classList.remove("hidden");
+  $("#carTip").innerHTML = `Driving ${VEHICLES[myDrive.veh].emoji} · ${k("E")} to get out`;
+  $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = "🚶 Get out";
+  // other people + all vehicles
+  for (const p0 of interpPlayers()) {
+    const p = { ...p0 };
+    if (p.cr || p.id === myId) p.al = 0;
+    let av = avatars.get(p.id);
+    if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
+    av.update(p, dt, false, latest.leaderId === p.id, nowP);
+  }
+  renderCars(dt, mine.cr);
+  // pickups near me
+  for (const [id, x, y, kind] of latest.pickups) { let m = mangoMeshes.get(id); if (!m) { m = pickupMesh(kind); mangoMeshes.set(id, m); } m.position.set(x, 18 + SK.heightAt(MAP, x, y), y); m.rotation.y = nowP / 600; }
+  const liveP = new Set(latest.pickups.map((q) => q[0]));
+  for (const [id, m] of mangoMeshes) if (!liveP.has(id)) { scene.remove(m); mangoMeshes.delete(id); }
+  // chase camera
+  let dy = myDrive.h - race.camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+  race.camYaw += dy * Math.min(1, dt * 4);
+  const big = myDrive.veh === "bus" ? 1.35 : 1, cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
+  const gy = SK.heightAt(MAP, myDrive.x, myDrive.y);
+  chasePos.set(myDrive.x - cx * 240 * big, gy + 115 * big, myDrive.y - cz * 240 * big);
+  const camGround = SK.heightAt(MAP, chasePos.x, chasePos.z);
+  if (chasePos.y < camGround + 30) chasePos.y = camGround + 30;
+  camera.position.lerp(chasePos, Math.min(1, dt * 8));
+  chaseLook.set(myDrive.x + cx * 160, gy + 30, myDrive.y + cz * 160);
+  camera.lookAt(chaseLook);
+  view.yaw = myDrive.h;
+  sun.position.set(myDrive.x - 500, 900, myDrive.y - 300); sun.target.position.set(myDrive.x, 0, myDrive.y);
+  updateFx(nowP);
+  renderer.render(scene, camera);
+  drawMinimap();
+}
 
 // ---------------- race frame ----------------
 const chasePos = new THREE.Vector3(), chaseLook = new THREE.Vector3();
@@ -1393,6 +1510,10 @@ function frame(nowP) {
 
   if (curMode === "race") { raceFrame(nowP, dt); return; }
   const mine = latest.players.find((p) => p.id === myId);
+  const driving = !!(mine && mine.cr);
+  document.body.classList.toggle("driving", driving);
+  if (driving) { $("#lockHint").classList.add("hidden"); driveFrame(nowP, dt, mine); return; }
+  myDrive.ready = false;
   const inp = readInput();
   if (mine) {
     const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s"));
@@ -1412,7 +1533,8 @@ function frame(nowP) {
   }
   if (nowP - lastSend > 33) {
     const q = ++inputSeq;
-    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap });
+    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE });
+    wantJump = false; wantE = false;
     recordInput(q);
     wantReload = false; wantSwap = false; lastSend = nowP;
   }
@@ -1424,11 +1546,14 @@ function frame(nowP) {
     const p = p0.id === myId ? { ...p0, x: me.x + visOff.x, y: me.y + visOff.y, a: inp.a } : p0;
     seen.add(p.id);
     let av = avatars.get(p.id);
+    if (p.cr) p.al = 0; // inside a vehicle
     if (av && av.outfit !== (p.o || "mundu")) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
   }
   for (const [id, av] of avatars) if (!seen.has(id)) { av.dispose(); avatars.delete(id); }
+
+  if (latest.cars) { renderCars(dt, 0); carPrompt(); }
 
   // bullets
   const since = (Date.now() - latest.recv) / 1000;
@@ -1538,13 +1663,43 @@ let lastRegion = "";
 function updateAdvHud(mine) {
   const it = mine.it || [0, 0, 0, 0];
   $("#advItems").innerHTML = `🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0} places`;
-  const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.x0 || me.x >= r.x0));
+  const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.u0 || me.x - MAP.coastX(me.y) >= r.u0));
   const name = reg ? reg.name : "";
   if (name && name !== lastRegion) {
     lastRegion = name;
     const b = $("#regionBanner"); b.textContent = name; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show");
   }
 }
+
+// ---------------- controls help ----------------
+const k = (x) => x.split("+").map((t) => `<kbd>${t}</kbd>`).join(" ");
+function helpRows(rows) { return `<ul>${rows.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join("")}</ul>`; }
+function helpFor(mode) {
+  const common = [["Full map", k("M")], ["Scoreboard (hold)", k("Tab")], ["Controls (this)", k("H")], ["Sound on/off", k("N")]];
+  const pc = {
+    shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
+    hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Catch (seeker)", "Left click near a hider"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
+    adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    race: [["Gas", k("W") + " or " + k("↑")], ["Brake / reverse", k("S") + " or " + k("Space")], ["Steer", k("A") + k("D") + " or " + k("←") + k("→")], ["Back on the track", k("R")], ["Full map", k("M")], ["Positions (hold)", k("Tab")], ["Controls (this)", k("H")]],
+  }[mode] || [];
+  const phone = {
+    shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
+    hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
+    adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
+  }[mode] || [];
+  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race" }[mode];
+  $("#helpTitle").textContent = `Controls · ${name}`;
+  $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
+}
+function toggleHelp(force) {
+  const open = force ?? $("#help").classList.contains("hidden");
+  if (open) { helpFor(inGame ? curMode : gameMode); if (document.pointerLockElement) document.exitPointerLock(); }
+  $("#help").classList.toggle("hidden", !open);
+}
+$("#helpBtn").onclick = () => toggleHelp();
+$("#helpClose").onclick = () => toggleHelp(false);
+$("#help").addEventListener("click", (e) => { if (e.target.id === "help") toggleHelp(false); });
 
 function updateHideHud(mine) {
   const seeker = mine.r === "s";

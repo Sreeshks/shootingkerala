@@ -7,7 +7,7 @@ const { C } = SK;
 
 const ADV = {
   MATCH_MS: 10 * 60 * 1000,
-  CAP: { coin: 90, manga: 24, chakka: 14, thenga: 30 },
+  CAP: { coin: 180, manga: 45, chakka: 25, thenga: 60 },
   ITEMS: {
     coin: { coins: 5, heal: 0 },
     manga: { coins: 2, heal: 25 },
@@ -26,13 +26,68 @@ class AdventureRoom extends Room {
     super(code, { ...opts, mapId: "keralam" });
     this.mode = "adventure";
     this.botTarget = 3;
+    this.parkCars();
+  }
+
+  // vehicles parked by the highway that anyone can drive
+  parkCars() {
+    this.cars = [];
+    const kinds = ["auto", "auto", "jeep", "bike", "scooty", "auto", "jeep", "bus"];
+    const pts = this.map.paths ? this.map.paths[0].pts : this.map.spawns;
+    for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 18))) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
+      const x = x0 - Math.sin(h) * 75 * side, y = y0 + Math.cos(h) * 75 * side;
+      if (SK.inWater(this.map, x, y)) continue;
+      this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, driver: null });
+    }
+  }
+
+  removePlayer(id) {
+    for (const c of this.cars || []) if (c.driver === id) { c.driver = null; c.s = 0; }
+    super.removePlayer(id);
+  }
+
+  toggleCar(p) {
+    if (p.car) {
+      const c = this.cars.find((q) => q.id === p.car);
+      p.car = null;
+      if (c) {
+        c.driver = null; c.s = c.vx = c.vy = 0;
+        const pos = SK.resolveCircle(this.map, c.x - Math.sin(c.h) * 55, c.y + Math.cos(c.h) * 55, C.PLAYER_R);
+        p.x = pos.x; p.y = pos.y;
+      }
+      this.emit({ type: "car_out", id: p.id });
+      return;
+    }
+    let best = null, bd = 90;
+    for (const c of this.cars) { if (c.driver) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
+    if (best) { best.driver = p.id; p.car = best.id; this.emit({ type: "car_in", id: p.id, veh: best.veh }); }
+  }
+
+  tick(dt) {
+    for (const p of this.players.values()) {
+      if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.toggleCar(p); }
+      const c = p.car && this.cars.find((q) => q.id === p.car);
+      if (c) {
+        SK.driveStep(this.map, c, p.input.th || 0, p.input.st || 0, dt);
+        p.x = c.x; p.y = c.y; p.a = c.h;
+        p.input.mx = 0; p.input.my = 0;
+      }
+    }
+    super.tick(dt);
+    for (const p of this.players.values()) { const c = p.car && this.cars.find((q) => q.id === p.car); if (c) { p.x = c.x; p.y = c.y; } }
   }
 
   // no shooting in adventure
   setInput(id, inp) {
     super.setInput(id, inp);
     const p = this.players.get(id);
-    if (p) { p.input.fire = false; p.input.reload = false; p.input.sw = false; }
+    if (!p) return;
+    p.input.fire = false; p.input.reload = false; p.input.sw = false;
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? SK.clamp(v, -1, 1) : 0);
+    p.input.th = num(inp.th); p.input.st = num(inp.st);
+    if (inp.e) p.input.e = true;
   }
 
   // bots are fellow explorers: walk to nearby pickups or the next landmark
@@ -104,7 +159,11 @@ class AdventureRoom extends Room {
     const kind = pick(kinds);
     let x, y;
     for (let tries = 0; tries < 12; tries++) {
-      if (kind === "coin") { x = rand(320, this.map.world.w - 60); y = rand(60, this.map.world.h - 60); }
+      if (kind === "coin") {
+        y = rand(60, this.map.world.h - 60);
+        const c = this.map.coastX ? this.map.coastX(y) : 300;
+        x = c + 180 + rand(0, (this.map.world.w - 300) - c);
+      }
       else {
         const trees = this.map.trees.filter((t) => t.kind === ADV.TREE_FOR[kind]);
         const t = pick(trees); const a = rand(0, Math.PI * 2), d = rand(t.r + 22, t.canopy);
@@ -173,6 +232,8 @@ class AdventureRoom extends Room {
     const byId = this.players;
     for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; } }
     snap.places = this.map.landmarks.length;
+    for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; p.s = Math.round((this.cars.find((c) => c.id === q.car) || {}).s || 0); } }
+    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0]);
     return snap;
   }
 

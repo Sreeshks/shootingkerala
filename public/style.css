@@ -406,3 +406,32 @@ body.mode-adventure .adv-hud { bottom: 18px; }
 .shop-wallet { margin-left: 0; }
 .sbtn s, .sneed s { opacity: 0.6; }
 @media (max-width: 760px) { .shop-head { flex-wrap: wrap; } .coupon { margin-left: 0; } }
+
+/* controls help */
+.top-left { grid-auto-flow: row; }
+.help-btn { font-size: 1rem; }
+#help { z-index: 16; background: rgba(10,20,14,0.6); }
+.help-panel { width: min(720px, 100%); }
+.help-panel h2 { font-size: 1.5rem; color: var(--green-dk); }
+.help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.help-grid h3 { font-size: 1rem; margin-bottom: 6px; color: var(--laterite); }
+.help-grid ul { list-style: none; display: grid; gap: 5px; }
+.help-grid li { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--cream-2); padding-bottom: 3px; font-size: 0.95rem; }
+kbd { display: inline-block; min-width: 26px; padding: 1px 7px; border-radius: 6px; background: #fff; border: 1px solid #cdbf9c; border-bottom-width: 3px; font: 700 0.85rem var(--font); text-align: center; color: var(--ink); }
+.key-tip { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: rgba(0,0,0,0.6); color: #fff; padding: 6px 14px; border-radius: 99px; font-weight: 700; pointer-events: none; animation: tipFade 7s ease both; }
+@keyframes tipFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+#jumpBtn { right: 150px; bottom: 230px; font-size: 1.3rem; }
+#carBtn { right: 30px; bottom: 150px; width: auto; height: 44px; padding: 0 14px; border-radius: 99px; font-size: 0.9rem; }
+body.mode-race #jumpBtn { display: none; }
+@media (max-width: 640px) { .help-grid { grid-template-columns: 1fr; } }
+
+.car-tip { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(0,0,0,0.65); color: #fff; padding: 6px 16px; border-radius: 99px; font-weight: 700; pointer-events: none; }
+body.touch .car-tip { display: none; }
+body.mode-adventure.driving .speedo { display: grid; position: absolute; right: 22px; bottom: 150px; justify-items: center; width: 110px; height: 110px; border-radius: 50%; background: rgba(0,0,0,0.45); border: 3px solid rgba(251,243,223,0.8); align-content: center; color: #fff; }
+body.mode-adventure.driving.touch .speedo { right: 50%; transform: translateX(50%); bottom: 12px; width: 92px; height: 92px; }
+body.mode-adventure.driving.touch .race-btn { display: block; }
+body.mode-adventure.driving #stickL, body.mode-adventure.driving #jumpBtn { display: none !important; }
+body.mode-adventure.driving.touch #carBtn { right: 30px; bottom: 140px; }
+body.mode-adventure.driving.touch #resetBtn { display: none; }
+.fm-card { width: fit-content; }
+.fm-card .small { max-width: 100%; }

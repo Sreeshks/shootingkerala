@@ -119,6 +119,7 @@
     <div class="top-left">
       <button class="hud-btn" id="leaveBtn" title="Leave match" aria-label="Leave match">✕</button>
       <button class="hud-btn hud-map-btn" id="mapBtn" title="Full map (M)" aria-label="Open full map">🗺</button>
+      <button class="hud-btn help-btn" id="helpBtn" title="Controls (H)" aria-label="Show controls">⌨️</button>
       <div class="feed" id="feed" aria-live="polite"></div>
     </div>
 
@@ -152,6 +153,7 @@
     <!-- adventure HUD -->
     <div class="adv-hud" id="advItems"></div>
     <div class="region-banner" id="regionBanner"></div>
+    <div class="car-tip hidden" id="carTip"></div>
 
     <!-- hide & seek HUD -->
     <div class="role-hud" id="roleHud"><b id="roleTxt">🙈 You are hiding</b><small id="roleSub">Find a good spot</small></div>
@@ -179,6 +181,8 @@
       <button class="tbtn fire" id="fireBtn">FIRE</button>
       <button class="tbtn fire small" id="fireBtnL">🔫</button>
       <button class="tbtn" id="reloadBtn">R</button>
+      <button class="tbtn" id="jumpBtn" aria-label="Jump">⤒</button>
+      <button class="tbtn hidden" id="carBtn">🚗 Get in</button>
       <button class="tbtn" id="swapBtn" aria-label="Switch weapon"></button>
       <button class="tbtn" id="scoreBtn">🏆</button>
       <button class="tbtn race-btn" id="steerL" aria-label="Steer left">◀</button>
@@ -268,6 +272,15 @@
         </div>
       </div>
       <div class="shop-flash" id="shopFlash"></div>
+    </div>
+  </div>
+
+  <!-- controls help -->
+  <div id="help" class="overlay hidden">
+    <div class="panel kasavu help-panel">
+      <div class="tabs"><h2 id="helpTitle">Controls</h2><button class="close" id="helpClose" aria-label="Close">✕</button></div>
+      <div class="help-grid" id="helpBody"></div>
+      <p class="muted small">Press <kbd>H</kbd> any time to open or close this.</p>
     </div>
   </div>
 

@@ -19,6 +19,7 @@ function wheel(r, w = 6) {
 // sitting rider in banian + mundu with a thorthu in the player's colour
 function rider(color) {
   const g = new THREE.Group();
+  g.userData.rider = true;
   const legs = box(18, 8, 14, "#f4f1e6"); legs.position.set(4, 0, 0);
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(9, 8, 22, 10), mat("#f4f1e6")); torso.position.set(-2, 14, 0);
   const towel = box(4, 22, 18.5, color); towel.position.set(-2, 15, 0); towel.rotation.x = 0.55;
@@ -127,8 +128,9 @@ function bus(color) {
 
 const BUILDERS = { auto, bike, scooty, jeep, bus };
 
-export function buildVehicle(id, color) {
+export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);
+  if (noRider) { const riders = []; g.traverse((o) => { if (o.userData && o.userData.rider) riders.push(o); }); riders.forEach((o) => o.parent.remove(o)); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   g.userData.wheels = [];
   g.traverse((o) => { if (o.userData && o.userData.wheel) g.userData.wheels.push(o); });

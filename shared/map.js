@@ -549,7 +549,97 @@
     // spawn points: along the highway and near each landmark
     for (let y = 150; y < H - 100; y += 260) for (const x of [700, 1050]) if (!blocked(x, y, 30)) map.spawns.push([x, y]);
     map.trees = trees.filter((t) => t.kind !== "palm" || !blocked(t.x, t.y, 30));
-    map.spawns = map.spawns.filter(([x, y]) => { const r = resolveCircle(map, x, y, 18); return Math.hypot(r.x - x, r.y - y) < 1 && !inWater(map, x, y); });
+    // ---------- reshape into Kerala's form: 50% bigger, coast slanting from NNW to SSE ----------
+    {
+      const S = 1.5, H2 = H * S;
+      const coastX = (y) => 320 + 1250 * (y / H2) + 110 * Math.sin(y / 1300) + 60 * Math.sin(y / 470);
+      const T = (x, y) => { const ny = y * S; return [coastX(ny) + (x - 260) * S, ny]; };
+      // clusters that move as one piece so forts, temples and nets keep their shape
+      const anchors = [[560, 470, 330], [580, 1250, 340], [480, 1980, 300], [1910, 1800, 300], [1500, 2990, 430], [2010, 2620, 340],
+        [1300, 4100, 640], [2230, 4400, 320], [450, 4990, 420], [1880, 5150, 560], [1100, 5960, 820], [380, 6900, 260], [1305, 6860, 340]];
+      const move = (x, y) => {
+        for (const [ax, ay, ar] of anchors) if (Math.hypot(x - ax, y - ay) < ar) { const [tx, ty] = T(ax, ay); return [x + tx - ax, y + ty - ay]; }
+        return T(x, y);
+      };
+      const moveRect = (r) => { const [cx, cy] = move(r.x + r.w / 2, r.y + r.h / 2); r.x = cx - r.w / 2; r.y = cy - r.h / 2; };
+      map.coastX = coastX;
+      // sea and beach follow the coast
+      const seaPts = [[-3200, -200]], sandPts = [];
+      for (let y = -200; y <= H2 + 200; y += 150) seaPts.push([coastX(y), y]);
+      seaPts.push([-3200, H2 + 200]);
+      for (let y = -200; y <= H2 + 200; y += 150) sandPts.push([coastX(y) - 4, y]);
+      for (let y = H2 + 200; y >= -200; y -= 150) sandPts.push([coastX(y) + 150 + 25 * Math.sin(y / 350), y]);
+      map.zones = map.zones.filter((z) => !(z.type === "water" && z.shape === "rect" && z.x < 0));
+      for (const z of map.zones) {
+        if (z.shape === "ellipse") { [z.cx, z.cy] = move(z.cx, z.cy); } else moveRect(z);
+      }
+      map.zones.unshift({ type: "water", shape: "poly", pts: seaPts, sea: true });
+      map.floors = map.floors.filter((f) => !(f.kind === "sand" && f.h === H));
+      for (const f of map.floors) { if (f.kind === "maidan") [f.cx, f.cy] = move(f.cx, f.cy); else moveRect(f); }
+      map.floors.unshift({ kind: "sandpoly", pts: sandPts });
+      // national highway as a path along the coast; side roads stretch to their places
+      map.paths = [{ w: 80, pts: [] }];
+      for (let y = -50; y <= H2 + 50; y += 120) map.paths[0].pts.push([coastX(y) + (870 - 260) * S, y]);
+      map.roads = map.roads.filter((r) => !(r.w === 80 && r.h === H)).map((r) => {
+        const horiz = r.w >= r.h;
+        const [ax] = T(r.x, r.y + r.h / 2), [bx] = T(r.x + r.w, r.y + r.h / 2);
+        if (horiz) { const [, cy] = move(r.x + r.w, r.y + r.h / 2); return { x: Math.min(ax, bx), y: cy - r.h / 2, w: Math.abs(bx - ax), h: r.h }; }
+        const [cx, cy] = move(r.x + r.w / 2, r.y + r.h / 2); return { x: cx - r.w / 2, y: cy - (r.h * S) / 2, w: r.w, h: r.h * S };
+      });
+      for (const g of map.rings) [g.cx, g.cy] = move(g.cx, g.cy);
+      for (const r of map.rects) moveRect(r);
+      for (const r of map.flat) moveRect(r);
+      for (const p of map.props) [p.x, p.y] = move(p.x, p.y);
+      for (const l of map.landmarks) [l.x, l.y] = move(l.x, l.y);
+      map.labels = map.labels.map(([x, y, t]) => [...move(x, y), t]);
+      map.trees = map.trees.filter((t) => t.kind !== "palm").map((t) => { const [x, y] = move(t.x, t.y); return { ...t, x: Math.round(x), y: Math.round(y) }; });
+      for (const rg of map.regions) { rg.y0 *= S; rg.y1 *= S; if (rg.x0) rg.u0 = (rg.x0 - 260) * S; delete rg.x0; }
+      let maxX = 0;
+      for (let y = 0; y <= H2; y += 300) maxX = Math.max(maxX, coastX(y) + (2400 - 260) * S);
+      map.world = { w: Math.round(maxX + 150), h: H2 };
+      const W2 = map.world.w;
+      const eastX = (y) => coastX(y) + (2400 - 260) * S;
+      const sea = map.zones[0];
+      const inSea = (x, y) => x < coastX(y) + 6;
+      const blocked2 = (x, y, pad) => inSea(x, y) || x > eastX(y) - 30 || y < 40 || y > H2 - 40 ||
+        map.zones.some((z) => z.type === "water" && z !== sea && inZone(z, x, y)) ||
+        map.rects.some((r) => x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad) ||
+        map.paths.some((pth) => pth.pts.some((p) => Math.abs(p[0] - x) < 70 && Math.abs(p[1] - y) < 70)) ||
+        map.rings.some((g) => Math.abs(Math.hypot(g.cx - x, g.cy - y) - g.r) < g.w / 2 + 20);
+      // hills: the Western Ghats along the east edge, kunnu in the midlands
+      const hills = [];
+      const nearRect = (x, y, r) => map.rects.some((q) => Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 140 + Math.max(q.w, q.h) / 2);
+      for (let y = 200; y < H2 - 150; y += 320) {
+        const x = eastX(y) - 120 - kr() * 260, r = 260 + kr() * 140, h = 220 + kr() * 220;
+        if (!nearRect(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
+      }
+      for (let i = 0; i < 260 && hills.length < 95; i++) {
+        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1300 + kr() * (eastX(y) - coastX(y) - 1500), r = 170 + kr() * 170, h = 70 + kr() * 160;
+        if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
+        hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
+      }
+      map.hills = hills;
+      // more trees to fill the bigger land: coconut palms along the coast, mixed trees inland, karimpana in Palakkad
+      const treeOk2 = (x, y) => !blocked2(x, y, 50) && !map.trees.some((t) => Math.abs(t.x - x) < 80 && Math.abs(t.y - y) < 80 && Math.hypot(t.x - x, t.y - y) < 80) && !map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
+      const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50], palm: [10, 46] };
+      const palakkad = map.regions.find((r) => r.name === "Palakkad");
+      for (let i = 0; i < 4000 && map.trees.length < 720; i++) {
+        const y = 60 + kr() * (H2 - 120);
+        const coast = i % 3 === 0;
+        const x = coast ? coastX(y) + 170 + kr() * 380 : coastX(y) + 200 + kr() * (eastX(y) - coastX(y) - 230);
+        if (!treeOk2(x, y)) continue;
+        const u = (x - coastX(y)) / ((eastX(y) - coastX(y)) || 1), roll = kr();
+        const inPkd = y > palakkad.y0 && y < palakkad.y1;
+        const kind = u > 0.82 ? "euca" : coast ? "coconut" : inPkd && roll < 0.35 ? "palm" : roll < 0.1 ? "mango" : roll < 0.18 ? "jack" : roll < 0.72 ? "coconut" : "euca";
+        map.trees.push({ x: Math.round(x), y: Math.round(y), r: size[kind][0], canopy: size[kind][1], kind });
+      }
+      // spawn points along the highway
+      map.spawns = [];
+      for (const [x, y] of map.paths[0].pts) for (const off of [-150, 150]) if (!blocked2(x + off, y, 30) && map.spawns.length < 400 && Math.round(y) % 2 === 0) map.spawns.push([Math.round(x + off), Math.round(y)]);
+      void W2;
+    }
+
+    map.spawns = map.spawns.filter(([x, y]) => { const r = resolveCircle(map, x, y, 18); return Math.hypot(r.x - x, r.y - y) < 1 && !inWater(map, x, y) && heightAt(map, x, y) < 60; });
     return map;
   })();
 
@@ -589,6 +679,16 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   function inZone(z, x, y) {
+    if (z.shape === "poly") {
+      if (!z.bb) { z.bb = z.pts.reduce((b, [px, py]) => [Math.min(b[0], px), Math.min(b[1], py), Math.max(b[2], px), Math.max(b[3], py)], [Infinity, Infinity, -Infinity, -Infinity]); }
+      if (x < z.bb[0] || y < z.bb[1] || x > z.bb[2] || y > z.bb[3]) return false;
+      let inside = false;
+      for (let i = 0, j = z.pts.length - 1; i < z.pts.length; j = i++) {
+        const [xi, yi] = z.pts[i], [xj, yj] = z.pts[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    }
     if (z.shape === "ellipse") { const dx = (x - z.cx) / z.rx, dy = (y - z.cy) / z.ry; return dx * dx + dy * dy < 1; }
     return x > z.x && x < z.x + z.w && y > z.y && y < z.y + z.h;
   }
@@ -686,7 +786,7 @@
     const v = VEHICLES[st.veh] || VEHICLES.auto;
     let max = v.max * skill;
     if (inWater(map, st.x, st.y)) max *= RACE.WATER;
-    else if (!onTrack(map, st.x, st.y)) max *= RACE.OFFTRACK;
+    else if (map.track && !onTrack(map, st.x, st.y)) max *= RACE.OFFTRACK;
     if (th > 0) st.s += v.accel * th * dt;
     else if (th < 0) st.s += (st.s > 0 ? v.accel * 2.2 : v.accel * 0.6) * th * dt;
     else st.s *= 1 - 0.9 * dt;

@@ -157,6 +157,7 @@ class Room {
     p.input.a = num(inp.a);
     p.input.fire = !!inp.fire;
     if (typeof inp.q === "number") p.lastSeq = inp.q;
+    if (inp.jump && Date.now() - (p.jumpAt || 0) > 750) p.jumpAt = Date.now();
     if (inp.reload) p.input.reload = true;
     if (inp.sw) p.input.sw = true;
   }
@@ -457,7 +458,7 @@ class Room {
         id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined,
         x: Math.round(p.x), y: Math.round(p.y), a: +p.a.toFixed(2),
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
-        sq: p.lastSeq || 0,
+        sq: p.lastSeq || 0, jp: p.jumpAt && now - p.jumpAt < 700 ? now - p.jumpAt : undefined,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
         w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses ? 1 : 0,
       })),

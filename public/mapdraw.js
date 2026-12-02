@@ -10,6 +10,7 @@
 
   function zonePath(g, z, grow = 0) {
     g.beginPath();
+    if (z.shape === "poly") { z.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); return; }
     if (z.shape === "ellipse") g.ellipse(z.cx, z.cy, z.rx + grow, z.ry + grow, 0, 0, Math.PI * 2);
     else g.rect(z.x - grow, z.y - grow, z.w + grow * 2, z.h + grow * 2);
   }
@@ -46,6 +47,9 @@
         g.fillStyle = "#3d7a36"; zonePath(g, z); g.fill();
         g.fillStyle = "rgba(120,80,40,0.35)";
         for (let y = z.y + 10; y < z.y + z.h; y += 24) g.fillRect(z.x, y, z.w, 6);
+      } else if (z.type === "water" && z.shape === "poly") {
+        g.fillStyle = "#3d8fb5"; zonePath(g, z); g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 10; zonePath(g, z); g.stroke();
       } else if (z.type === "water") {
         g.fillStyle = "#a0582f"; zonePath(g, z, 16); g.fill();
         const grad = z.shape === "ellipse" ? g.createRadialGradient(z.cx, z.cy, 20, z.cx, z.cy, z.rx) : g.createLinearGradient(0, z.y, 0, z.y + z.h);
@@ -62,7 +66,14 @@
         }
       }
     }
+    for (const pth of map.paths || []) {
+      const d = pth.pts;
+      g.lineJoin = "round"; g.lineCap = "round";
+      g.strokeStyle = "#4f5052"; g.lineWidth = pth.w; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+      g.setLineDash([30, 40]); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 4; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+    }
     for (const f of map.floors) {
+      if (f.kind === "sandpoly") { g.fillStyle = "#e3cf9a"; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
       if (f.kind === "sand") { g.fillStyle = "#e3cf9a"; g.fillRect(f.x, f.y, f.w, f.h); g.fillStyle = "rgba(180,150,90,0.25)"; for (let i = 0; i < (f.w * f.h) / 1500; i++) g.fillRect(f.x + srand() * f.w, f.y + srand() * f.h, 3, 3); }
       if (f.kind === "maidan") { g.fillStyle = "#6fae4e"; g.beginPath(); g.arc(f.cx, f.cy, f.r, 0, Math.PI * 2); g.fill(); }
     }

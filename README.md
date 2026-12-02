@@ -28,7 +28,7 @@ You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapo
 
 | Mode | What happens |
 |---|---|
-| 🗺️ **Adventure** (സാഹസികം) | No guns, just exploring **Keralam** from Kasaragod to Thiruvananthapuram. Climb the **hills and Western Ghats**, collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts, and discover 15 famous places for +20 coins each (Bekal Fort, **Palakkad Fort**, **Thrissur Round**, Athirappilly, Fort Kochi, Kovalam, the Padmanabhaswamy gopuram…). Most coins after 10 minutes wins |
+| 🗺️ **Adventure** (സാഹസികം) | No guns, just exploring a big **Kerala-shaped map** (coast slanting down the west, NH along the coast, Western Ghats in the east) from Kasaragod to Thiruvananthapuram. **Press E to drive** the autos, jeeps, bikes, scooties and KSRTC buses parked along the NH. Climb the **hills and Western Ghats**, collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts, and discover 15 famous places for +20 coins each (Bekal Fort, **Palakkad Fort**, **Thrissur Round**, Athirappilly, Fort Kochi, Kovalam, the Padmanabhaswamy gopuram…). Most coins after 10 minutes wins |
 | 🔫 **Shooting** (വെടി) | Free-for-all on Gramam, Kayal or Munnar. Kills give points and coins, and you respawn in 5 seconds. Tick **Team match** for 🥥 **Team Thenga vs 🥭 Team Manga**: no friendly fire, a live team score, +30 coins for the winning team. Join a team with a **team code** like `KL7X-M` (or the Team picker next to the room code), and share your team with **Copy team link** |
 | 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
 | 🙈 **Hide & Seek** (ഒളിച്ചുകളി) | Hiders get 30 s to hide while seekers can't see. Seekers catch by getting close and clicking or tapping CATCH. Caught hiders become seekers. Survive 3 minutes for +30 coins |
@@ -75,6 +75,9 @@ Race and Hide & Seek are 3D only. Lite mode plays Shooting.
 | Shoot | Left click | Hold FIRE (you can drag on FIRE to aim at the same time) |
 | Reload | R | R button |
 | Scoreboard | Hold Tab | 🏆 button |
+| Jump | Space | ⤒ button |
+| Get in / out of a vehicle (Adventure) | E | 🚗 button |
+| All controls | H (or the ⌨️ button) | ⌨️ button |
 | Full map | M (or click the minimap) | 🗺 button |
 | Mute | N | — |
 
