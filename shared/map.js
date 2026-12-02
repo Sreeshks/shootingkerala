@@ -937,8 +937,19 @@
   // tired players walk slower
   const tiredSpeed = (en) => (en == null ? 1 : en <= 0 ? 0.5 : en < 20 ? 0.72 : 1);
 
+  // ---- Paambum Koniyum (snakes & ladders) ----
+  const SNL = {
+    snakes: { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 },
+    ladders: { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 100 },
+    chakka: [7, 23, 34, 58, 69, 77, 89],   // bonus squares: +5 coins
+    DICE_MS: 1250, HOP_MS: 230, SLIDE_MS: 1700, PAUSE_MS: 450, TURN_MS: 15000,
+    MAX: 6,
+  };
+  // time the client needs to show one roll; the server waits this long before the next turn
+  SNL.animMs = (steps, via) => SNL.DICE_MS + steps * SNL.HOP_MS + (via ? SNL.SLIDE_MS : 0) + SNL.PAUSE_MS;
+
   const SK = {
-    JOBS, FOODS, tiredSpeed,
+    JOBS, FOODS, tiredSpeed, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };

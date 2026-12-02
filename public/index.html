@@ -41,6 +41,7 @@
       <button class="mode-tab" data-mode="race" role="tab"><span>🏁</span><b>Race</b><small lang="ml">ഓട്ടം</small></button>
       <button class="mode-tab" data-mode="hide" role="tab"><span>🙈</span><b>Hide &amp; Seek</b><small lang="ml">ഒളിച്ചുകളി</small></button>
       <button class="mode-tab" data-mode="adventure" role="tab"><span>🗺️</span><b>Adventure</b><small lang="ml">സാഹസികം</small></button>
+      <button class="mode-tab" data-mode="snakes" role="tab"><span>🐍</span><b>Paambum Koniyum</b><small lang="ml">പാമ്പും കോണിയും</small></button>
     </nav>
 
     <!-- centre: your character -->
@@ -117,6 +118,26 @@
     </div>
 
     <div class="announce" id="announce"></div>
+
+    <!-- paambum koniyum -->
+    <div class="sn-ui hidden" id="snUi">
+      <div class="sn-turn-wrap" id="snTurnWrap"><div class="sn-turn" id="snTurn"></div><div class="sn-turn-bar"><i id="snTurnBar"></i></div></div>
+      <div class="sn-side kasavu-thin">
+        <div class="sn-side-head">Players <small id="snTeams" class="hidden"></small></div>
+        <ol id="snPlayers"></ol>
+      </div>
+      <div class="sn-dice" id="snDice"></div>
+      <div class="sn-msg" id="snMsg"></div>
+      <button class="sn-roll" id="snRoll" type="button" disabled><span>🎲</span>Roll</button>
+      <div class="sn-results hidden" id="snResults">
+        <div class="sn-res-card kasavu">
+          <h2 id="snResTitle"></h2>
+          <ol id="snResList"></ol>
+          <p id="snResMe"></p>
+          <small id="snResNext"></small>
+        </div>
+      </div>
+    </div>
 
     <!-- race HUD -->
     <div class="race-hud" id="raceHud">

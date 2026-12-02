@@ -8,7 +8,8 @@ const { Room } = require("./room.js");
 const { HideRoom } = require("./hide.js");
 const { RaceRoom } = require("./race.js");
 const { AdventureRoom } = require("./adventure.js");
-const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom };
+const { SnakesRoom } = require("./snakes.js");
+const ROOM_TYPES = { shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -52,9 +53,9 @@ io.on("connection", (socket) => {
 
     const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
     const Type = ROOM_TYPES[gameMode];
-    const mapId = gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
+    const mapId = gameMode === "snakes" ? "board" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
-      room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: gameMode === "shoot" && !!msg.teams });
+      room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: (gameMode === "shoot" || gameMode === "snakes") && !!msg.teams });
       rooms.set(room.code, room);
     } else if (msg.mode === "join") {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -63,19 +64,20 @@ io.on("connection", (socket) => {
       if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race, Hide & Seek or Adventure room. Open the 3D game to join it." }); }
     } else {
       // quick play: a public room of this mode and map with space, or a new one with bots
-      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < SK.C.MAX_PLAYERS - 1) || null;
+      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < (r.cap || SK.C.MAX_PLAYERS) - 1) || null;
       if (!room) {
         room = new Type(newCode(), { bots: true, isPublic: true, mapId });
         rooms.set(room.code, room);
       }
     }
 
-    if (room.humans >= SK.C.MAX_PLAYERS) {
+    const cap = room.cap || SK.C.MAX_PLAYERS;
+    if (room.humans >= cap) {
       room = null;
-      return reply({ ok: false, error: "That room is full (10 players). Try another code." });
+      return reply({ ok: false, error: `That room is full (${cap} players). Try another code.` });
     }
     // make space by removing a bot if needed
-    if (room.players.size >= SK.C.MAX_PLAYERS) {
+    if (room.players.size >= cap) {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
