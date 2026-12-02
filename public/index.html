@@ -30,6 +30,7 @@
       <div class="lb-logo"><span lang="ml">വെടി കേരള</span><b>VEDI KERALA</b></div>
       <div class="lb-right">
         <div class="lb-coins" title="Your coins">🪙 <b id="walletAmt">0</b></div>
+        <button class="lb-play" id="quickBtn"><span>PLAY</span><small id="playSub">Quick match</small></button>
         <button class="lb-icon" id="shopBtn" title="Shop">🛒<span>Shop</span></button>
         <button class="lb-icon" id="howBtn" title="Controls">⌨️<span>Controls</span></button>
       </div>
@@ -42,6 +43,7 @@
       <button class="mode-tab" data-mode="hide" role="tab"><span>🙈</span><b>Hide &amp; Seek</b><small lang="ml">ഒളിച്ചുകളി</small></button>
       <button class="mode-tab" data-mode="adventure" role="tab"><span>🗺️</span><b>Adventure</b><small lang="ml">സാഹസികം</small></button>
       <button class="mode-tab" data-mode="snakes" role="tab"><span>🐍</span><b>Paambum Koniyum</b><small lang="ml">പാമ്പും കോണിയും</small></button>
+      <button class="mode-tab" data-mode="ludo" role="tab"><span>🎲</span><b>Ludo</b><small lang="ml">ലുഡോ</small></button>
     </nav>
 
     <!-- centre: your character -->
@@ -70,23 +72,21 @@
         <label class="check"><input type="checkbox" id="botsIn" checked /> Practice bots</label>
         <label class="check team-only"><input type="checkbox" id="teamsIn" /> Team match 🥥 vs 🥭</label>
       </div>
-    </aside>
-
-    <!-- bottom: play -->
-    <footer class="lb-bottom">
-      <div class="lb-join">
-        <input id="codeIn" maxlength="6" placeholder="Code" autocomplete="off" aria-label="Room code" />
-        <select id="teamIn" class="team-only" aria-label="Team">
-          <option value="">Team: Auto</option>
-          <option value="T">🥥 Thenga</option>
-          <option value="M">🥭 Manga</option>
-        </select>
-        <button class="lb-btn" id="joinBtn">Join</button>
+      <!-- play with friends -->
+      <div class="lb-room">
+        <button class="lb-btn lb-create" id="createBtn">Create room</button>
+        <div class="lb-join">
+          <input id="codeIn" maxlength="6" placeholder="Code" autocomplete="off" aria-label="Room code" />
+          <select id="teamIn" class="team-only" aria-label="Team">
+            <option value="">Auto</option>
+            <option value="T">🥥 Thenga</option>
+            <option value="M">🥭 Manga</option>
+          </select>
+          <button class="lb-btn" id="joinBtn">Join</button>
+        </div>
       </div>
-      <button class="lb-play" id="quickBtn"><span>PLAY</span><small id="playSub">Quick match</small></button>
-      <button class="lb-btn lb-create" id="createBtn">Create room</button>
       <p class="err" id="homeErr" role="alert"></p>
-    </footer>
+    </aside>
     <div class="lb-rotate">Turn your phone sideways to play ↻</div>
   </section>
 

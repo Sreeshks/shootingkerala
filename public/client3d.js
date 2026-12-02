@@ -6,6 +6,7 @@ import { buildVehicle } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp } from "./person3d.js";
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
+import { createLudo } from "./ludo3d.js";
 
 const SK = window.SK;
 const { C, WEAPONS, DISTRICTS, VEHICLES } = SK;
@@ -54,13 +55,14 @@ const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
 let gameMode = store.get("mode", "shoot");
-if (!["shoot", "race", "hide", "adventure", "snakes"].includes(gameMode)) gameMode = "shoot";
+if (!["shoot", "race", "hide", "adventure", "snakes", "ludo"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore a big Kerala, from Bekal Fort to Kovalam. Take jobs in the towns: draw water, deliver chaya, pluck coconuts, fish. Walking makes you tired, so stop for chaya and pazhampori at the shops. Top points shine on the giant LED boards. 20-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
+  ludo: "Ludo on a wooden 3D board. Roll a 6 to bring a pawn out, cut other pawns to send them back to their yard, and get all four home first. Play solo with up to 4, or in teams (partners sit opposite). Winner gets 60 coins.",
   snakes: "Paambum Koniyum on a big 3D board in a Kerala courtyard. Roll the dice, climb the wooden ladders, and try not to get swallowed by the snakes. A 6 rolls again, land exactly on 100 to win. Play solo, or in teams: once you're home you keep rolling for your teammate. Winner gets 50 coins.",
   hide: "Prop hunt! Hiders turn into a kudam, vaikol, chakka, cycle… and blend in with the real ones. Seekers must grab the right one: grab a real object and you're dizzy for 2 s. Hiders whistle every 25 s. Survive for 30 coins.",
 };
@@ -68,16 +70,16 @@ function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMod
 const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
 let myTeam = null, teamMode = false;
 function renderModes() {
-  document.body.classList.toggle("home-shoot", gameMode === "shoot" || gameMode === "snakes");
+  document.body.classList.toggle("home-shoot", gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo");
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
-  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum" };
+  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo" };
   $("#modeTitle").textContent = MODE_NAME[gameMode];
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
-  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes");
+  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
-  $("#createBtn").textContent = gameMode === "snakes" ? "Create board room" : gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
+  $("#createBtn").textContent = gameMode === "snakes" || gameMode === "ludo" ? "Create board room" : gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
   const max = { max: 640, accel: 640, turn: 3.1 };
   $("#vehCards").innerHTML = Object.values(VEHICLES).map((v) => `<button class="veh-card ${v.id === vehicle ? "sel" : ""}" data-veh="${v.id}" aria-pressed="${v.id === vehicle}">
       <span class="em">${v.emoji}</span><b>${v.name}</b>
@@ -188,12 +190,12 @@ function startGame(res) {
   $("#lockHint").classList.add("hidden");
   $("#teamScore").classList.toggle("hidden", !teamMode);
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "board-game", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
   myDg = null; if (curMode === "hide") renderDgBar();
   race.goUntil = 0; race.lastPhase = null;
-  if (curMode === "snakes") SN.start(res);
+  if (BOARD[curMode]) { BOARD[curMode].start(res); document.body.classList.add("board-game"); }
   else if (res.map + (res.mode === "hide" ? ":d" : "") !== builtKey) buildWorld(SK.getMap(res.map), res.mode === "hide");
   snaps = []; latest = null; announceQ = []; prevPlaces = new Map();
   lastPhase = null; banked = 0; matchKey = null; lastMyAlive = true;
@@ -201,7 +203,7 @@ function startGame(res) {
   $("#hud").classList.remove("hidden");
   $("#roomCode").textContent = roomCode;
   $("#feed").innerHTML = "";
-  if (curMode === "snakes") { /* board game: no sticks or mouse look */ }
+  if (BOARD[curMode]) { /* board game: no sticks or mouse look */ }
   else if (isTouch) {
     $("#touch").classList.remove("hidden");
     if (innerHeight > innerWidth) { $("#rotate").classList.remove("hidden"); setTimeout(() => $("#rotate").classList.add("hidden"), 4000); }
@@ -214,7 +216,7 @@ function startGame(res) {
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
   if (curMode === "race") engineStart();
-  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = curMode === "snakes" ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
+  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = BOARD[curMode] ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
 }
 
 function bankCoins() {
@@ -242,9 +244,9 @@ function exitGame() {
   advCars.clear();
   $("#carTip").classList.add("hidden"); $("#carBtn").classList.add("hidden");
   engineStop();
-  SN.stop();
-  if (curMode === "snakes") buildWorld(homeMap(), gameMode === "hide");
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "hider", "seeker");
+  const bg = boardGame();
+  if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "board-game", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
@@ -276,7 +278,7 @@ socket.on("snap", (s) => {
   const sample = s.t - now;
   noteClock(s.t, now); void sample;
   s.recv = now;
-  if (curMode === "snakes") { latest = s; SN.snap(s); bankCoins(); return; }
+  if (BOARD[curMode]) { latest = s; BOARD[curMode].snap(s); bankCoins(); return; }
   snaps.push(s);
   if (snaps.length > 30) snaps.shift();
   latest = s;
@@ -1280,8 +1282,10 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 
 addEventListener("keydown", (e) => {
   if (!inGame) return;
-  if (curMode === "snakes") {
-    if (e.code === "Space" || e.code === "Enter" || e.code === "KeyR") { e.preventDefault(); audioInit(); SN.roll(); }
+  if (BOARD[curMode]) {
+    const bg = BOARD[curMode];
+    if (e.code === "Space" || e.code === "Enter" || e.code === "KeyR") { e.preventDefault(); audioInit(); bg.roll(); }
+    if (bg.key) bg.key(e.code);
     if (e.code === "KeyH" || e.code === "F1") { e.preventDefault(); toggleHelp(); }
     if (e.code === "KeyN") { muted = !muted; store.set("muted", muted); }
     return;
@@ -1771,7 +1775,9 @@ function reconcile(mine) {
 function easeVis(dt) { const k = Math.max(0, 1 - dt * 12); visOff.x *= k; visOff.y *= k; }
 
 let lastFrame = performance.now(), lastSend = 0, idleT = 0;
-const SN = createSnakes({ renderer, sfx, pushFeed: (h, c) => pushFeed(h, c), announce: (a, b) => queueAnnounce(a, b), socket, isTouch });
+const BG_DEPS = { renderer, sfx, pushFeed: (h, c) => pushFeed(h, c), announce: (a, b) => queueAnnounce(a, b), socket, isTouch };
+const BOARD = { snakes: createSnakes(BG_DEPS), ludo: createLudo(BG_DEPS) };
+const boardGame = () => BOARD[curMode] || null;
 function frame(nowP) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (nowP - lastFrame) / 1000);
@@ -1788,7 +1794,7 @@ function frame(nowP) {
     return;
   }
 
-  if (curMode === "snakes") { SN.frame(dt); return; }
+  if (BOARD[curMode]) { BOARD[curMode].frame(dt); return; }
   if (curMode === "race") { raceFrame(nowP, dt); return; }
   const mine = latest.players.find((p) => p.id === myId);
   const driving = !!(mine && mine.cr);
@@ -2042,6 +2048,7 @@ function helpFor(mode) {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
     adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    ludo: [["Roll the dice", k("Space") + " or the 🎲 button"], ["Move a pawn", "Click a glowing pawn, or " + k("1") + "…" + k("4")], ["6", "Bring a pawn out, and roll again"], ["Cut a pawn", "Land on it: it goes back to its yard, you roll again"], ["★ squares", "Safe: no cutting there"], ["Win", "All 4 pawns home (exact roll)"], ["Team mode", "Partners sit opposite and can't cut each other"], ["Sound on/off", k("N")]],
     snakes: [["Roll the dice", k("Space") + " or the 🎲 button"], ["6", "Roll again (three 6s in a row: turn lost)"], ["🪜 Ladder", "Climb up"], ["🐍 Snake head", "Slide down to its tail"], ["🍈 Chakka square", "+5 coins"], ["Win", "Land exactly on 100"], ["Team mode", "Once home, you roll for your teammate"], ["Sound on/off", k("N")]],
     race: [["Gas", k("W") + " or " + k("↑")], ["Brake / reverse", k("S") + " or " + k("Space")], ["Steer", k("A") + k("D") + " or " + k("←") + k("→")], ["Back on the track", k("R")], ["Full map", k("M")], ["Positions (hold)", k("Tab")], ["Controls (this)", k("H")]],
   }[mode] || [];
@@ -2049,10 +2056,11 @@ function helpFor(mode) {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
     adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    ludo: [["Roll the dice", "Tap 🎲 Roll"], ["Move a pawn", "Tap a glowing pawn"], ["6", "Bring a pawn out, roll again"], ["Win", "All 4 pawns home first"]],
     snakes: [["Roll the dice", "Tap 🎲 Roll"], ["Ladder / snake", "Up the ladder, down the snake"], ["Win", "Land exactly on 100"], ["Team mode", "Once home, you roll for your teammate"]],
     race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
   }[mode] || [];
-  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum" }[mode];
+  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo" }[mode];
   $("#helpTitle").textContent = `Controls · ${name}`;
   $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
 }

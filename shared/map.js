@@ -948,7 +948,45 @@
   // time the client needs to show one roll; the server waits this long before the next turn
   SNL.animMs = (steps, via) => SNL.DICE_MS + steps * SNL.HOP_MS + (via ? SNL.SLIDE_MS : 0) + SNL.PAUSE_MS;
 
+  // ---- Ludo ----
+  // 15 x 15 grid; the 52-square track runs clockwise from red's start square
+  const LUDO = (() => {
+    const track = [];
+    const seg = (pts) => track.push(...pts);
+    for (let x = 1; x <= 5; x++) seg([[x, 6]]);
+    for (let y = 5; y >= 0; y--) seg([[6, y]]);
+    seg([[7, 0]]);
+    for (let y = 0; y <= 5; y++) seg([[8, y]]);
+    for (let x = 9; x <= 14; x++) seg([[x, 6]]);
+    seg([[14, 7]]);
+    for (let x = 14; x >= 9; x--) seg([[x, 8]]);
+    for (let y = 9; y <= 14; y++) seg([[8, y]]);
+    seg([[7, 14]]);
+    for (let y = 14; y >= 9; y--) seg([[6, y]]);
+    for (let x = 5; x >= 0; x--) seg([[x, 8]]);
+    seg([[0, 7]]);
+    seg([[0, 6]]);
+    const SEATS = [
+      { name: "Red", ml: "ചുവപ്പ്", color: "#d62839", start: 0, home: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]], yard: [2, 2] },
+      { name: "Green", ml: "പച്ച", color: "#2f9e5b", start: 13, home: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]], yard: [12, 2] },
+      { name: "Yellow", ml: "മഞ്ഞ", color: "#f2c12e", start: 26, home: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]], yard: [12, 12] },
+      { name: "Blue", ml: "നീല", color: "#2f7fd0", start: 39, home: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]], yard: [2, 12] },
+    ];
+    const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
+    // progress: -1 in the yard, 0..50 on the track, 51..55 home column, 56 finished
+    const cell = (seat, prog) => {
+      if (prog < 0) return null;
+      if (prog <= 50) return track[(SEATS[seat].start + prog) % 52];
+      if (prog <= 55) return SEATS[seat].home[prog - 51];
+      return [7, 7];
+    };
+    const trackIdx = (seat, prog) => (prog >= 0 && prog <= 50 ? (SEATS[seat].start + prog) % 52 : -1);
+    return { track, SEATS, SAFE, cell, trackIdx, END: 56, DICE_MS: 1250, HOP_MS: 200, OUT_MS: 450, CAP_MS: 900, PAUSE_MS: 350, TURN_MS: 15000 };
+  })();
+  LUDO.moveMs = (steps, caps) => (steps ? steps * LUDO.HOP_MS : 0) + (caps ? LUDO.CAP_MS : 0) + LUDO.PAUSE_MS;
+
   const SK = {
+    LUDO,
     JOBS, FOODS, tiredSpeed, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
