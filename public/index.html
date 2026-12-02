@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body class="three-d">
   <canvas id="game"></canvas>
@@ -101,6 +101,7 @@
           <li><b>Weapons:</b> buy them in the 🛒 Shop. You carry your gun plus the pistol. Press Q (or tap the weapon button) to switch.</li>
           <li><b>Race:</b> W/↑ gas, S/↓ brake, A/D or ←/→ steer, R puts you back on the track. Phone: ◀ ▶ to steer, GAS and BRAKE.</li>
           <li><b>Hide &amp; Seek:</b> hiders get 30 seconds to hide. Seekers catch a hider by getting close and clicking (or tapping CATCH). Caught hiders become seekers.</li>
+          <li><b>Adventure:</b> no guns. Walk across Kerala, climb the hills, collect coins, mangoes, jackfruit and coconuts, and discover famous places.</li>
           <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
           <li>You respawn <b>5 seconds</b> after dying. Mangoes 🥭 under the mango trees heal 25 HP.</li>
           <li>The padam (paddy field) slows you down. In the kulam (pond) you can swim but not shoot.</li>
@@ -243,6 +244,11 @@
     <div class="shop-card kasavu">
       <div class="shop-head">
         <div><h2>Kada <span lang="ml">കട</span></h2><p class="muted small">Buy guns and traditional dress with your coins</p></div>
+        <div class="coupon">
+          <input id="couponIn" placeholder="Coupon code" maxlength="20" autocomplete="off" aria-label="Coupon code" />
+          <button class="sbtn" id="couponBtn">Apply</button>
+          <small id="couponMsg" role="status"></small>
+        </div>
         <div class="shop-wallet">🪙 <b id="shopWallet">0</b></div>
         <button class="close" id="shopClose" aria-label="Close shop">✕</button>
       </div>

@@ -492,11 +492,6 @@
     }
     // district names down the state
     for (const [y, n] of [[200, "Kasaragod"], [1000, "Kannur"], [1700, "Kozhikode"], [1500, "Wayanad"], [2300, "Malappuram"], [5600, "Kottayam"], [6500, "Kollam"], [4700, "Idukki"]]) labels.push([n === "Wayanad" || n === "Idukki" ? 1950 : 1250, y, n]);
-    // laterite cover walls scattered along the state
-    for (let i = 0; i < 26; i++) {
-      const x = 450 + kr() * 1600, y = 200 + kr() * 6800, horiz = kr() < 0.5;
-      lat(Math.round(x), Math.round(y), horiz ? 180 : 24, horiz ? 24 : 180);
-    }
 
     const map = {
       id: "keralam", name: "Keralam", ml: "കേരളം", price: 0, adventure: true,
@@ -504,6 +499,7 @@
       world: { w: W, h: H },
       theme: { grass: "#5a9846", outer: "#2f6f8f", sky: "#cfe9f3", fog: [800, 2800], swatch: ["#5a9846", "#4b9cbf", "#c9a86a"] },
       zones, roads, floors, rings, rects, trees, props, labels, landmarks, spawns: [],
+      hills: null,
       regions: [
         { name: "Wayanad", x0: 1550, y0: 1350, y1: 2250 }, { name: "Idukki", x0: 1450, y0: 4700, y1: 5650 },
         { name: "Kasaragod", y0: 0, y1: 800 }, { name: "Kannur", y0: 800, y1: 1500 }, { name: "Kozhikode", y0: 1500, y1: 2250 },
@@ -517,8 +513,24 @@
     const clash = (r) => zones.some((z) => z.type === "water" && inZone(z, r.x + r.w / 2, r.y + r.h / 2)) ||
       landmarks.some((l) => Math.hypot(l.x - (r.x + r.w / 2), l.y - (r.y + r.h / 2)) < l.r + 60) ||
       (r.x < 930 && r.x + r.w > 810) || rings.some((g) => Math.abs(Math.hypot(g.cx - r.x, g.cy - r.y) - g.r) < 140);
-    map.rects = rects.filter((r, i) => i < rects.length - 26 || !clash(r));
+    map.rects = rects;
+    map.flat = [{ x: 1480, y: 4780, w: 800, h: 740 }]; // Munnar tea rows stay level
+    void clash;
 
+    // hills (kunnu) and the Western Ghats (mala) along the east; kept away from landmarks and buildings
+    const hills = [];
+    const nearStuff = (x, y, r) => rects.some((q) => Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 120 + Math.max(q.w, q.h) / 2);
+    for (let y = 250; y < H - 200; y += 300) {
+      const x = 2180 + kr() * 160, r = 230 + kr() * 110, h = 170 + kr() * 170;
+      if (!nearStuff(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
+    }
+    for (let i = 0; i < 80 && hills.length < 46; i++) {
+      const x = 1150 + kr() * 950, y = 200 + kr() * (H - 400), r = 160 + kr() * 140, h = 70 + kr() * 130;
+      if (nearStuff(x, y, r * 0.7) || zones.some((z) => z.type === "water" && inZone(z, x, y))) continue;
+      if (hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r)) continue;
+      hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
+    }
+    map.hills = hills;
     const blocked = (x, y, pad) => x < 300 || x > W - 40 || y < 40 || y > H - 40 ||
       zoneAt(map, x, y)?.type === "water" || map.rects.some((r) => x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad) ||
       (x > 800 && x < 940) || map.rings.some((g) => Math.abs(Math.hypot(g.cx - x, g.cy - y) - g.r) < g.w / 2 + 20);
@@ -584,10 +596,32 @@
     return { x: clamp(x, r, map.world.w - r), y: clamp(y, r, map.world.h - r) };
   }
 
+  // ground height (0 on flat maps). Smooth bumps, flattened near landmarks, water and level areas.
+  function heightAt(map, x, y) {
+    if (!map.hills) return 0;
+    let h = 0;
+    for (const q of map.hills) {
+      const dx = x - q.x, dy = y - q.y, d2 = dx * dx + dy * dy, r2 = q.r * q.r * 2.2;
+      if (d2 < r2 * 4) h += q.h * Math.exp(-d2 / r2);
+    }
+    if (h < 0.5) return 0;
+    h = 460 * Math.tanh(h / 460); // overlapping hills don't stack into spikes
+    let f = 1;
+    for (const l of map.landmarks || []) { const d = Math.hypot(x - l.x, y - l.y); if (d < l.r + 220) f = Math.min(f, Math.max(0, (d - l.r) / 220)); }
+    for (const r of map.flat || []) { const dx = Math.max(r.x - x, 0, x - r.x - r.w), dy = Math.max(r.y - y, 0, y - r.y - r.h); f = Math.min(f, Math.min(1, Math.hypot(dx, dy) / 180)); }
+    for (const z of map.zones) if (z.type === "water" && inZone(z, x, y)) return 0;
+    return h * f * f * (3 - 2 * f);
+  }
+
   function step(map, x, y, mx, my, dt, speedMul = 1) {
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
-    const sp = C.SPEED * speedFactor(map, x, y) * speedMul;
+    let sp = C.SPEED * speedFactor(map, x, y) * speedMul;
+    if (map.hills && (mx || my)) {
+      // slower climbing uphill, a little quicker going down
+      const h0 = heightAt(map, x, y), h1 = heightAt(map, x + mx * 12, y + my * 12);
+      sp *= clamp(1 - ((h1 - h0) / 12) * 0.7, 0.45, 1.2);
+    }
     return resolveCircle(map, x + mx * sp * dt, y + my * sp * dt, C.PLAYER_R);
   }
 
@@ -632,10 +666,14 @@
     else st.s *= 1 - 0.9 * dt;
     if (st.s > max) st.s -= Math.min(st.s - max, v.accel * 1.6 * dt);
     st.s = Math.max(-v.max * 0.3, st.s);
-    const turnK = Math.max(0.25, Math.min(1, Math.abs(st.s) / 260));
-    st.h += steer * v.turn * dt * turnK * Math.sign(st.s || 1);
+    // steering eases in/out (keyboard is on/off), turns well at low speed, a little less at top speed
+    st.sw = (st.sw || 0) + (steer - (st.sw || 0)) * Math.min(1, dt * 10);
+    const sp = Math.abs(st.s);
+    const turnK = Math.min(1, 0.5 + sp / 300) * (1 - 0.28 * Math.min(1, sp / v.max));
+    if (sp > 4) st.h += st.sw * v.turn * 1.15 * dt * turnK * (st.s < 0 ? -1 : 1);
     const fx = Math.cos(st.h), fy = Math.sin(st.h);
-    const g = Math.min(1, v.grip * 9 * dt);
+    // grip: how fast the motion follows the nose (bikes slide a little, jeeps stick)
+    const g = Math.min(1, (3 + v.grip * 10) * dt);
     st.vx += (fx * st.s - st.vx) * g;
     st.vy += (fy * st.s - st.vy) * g;
     const nx = st.x + st.vx * dt, ny = st.y + st.vy * dt;
@@ -648,7 +686,7 @@
 
   const SK = {
     C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
-    clamp, inZone, zoneAt, inWater, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
+    clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = SK;

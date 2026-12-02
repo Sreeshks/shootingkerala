@@ -5,6 +5,8 @@ const { C, WEAPONS } = SK;
 const BOT_NAMES = ["Kuttan", "Appu", "Unni", "Chandu", "Biju", "Shaji", "Pappan", "Dasan", "Vijayan", "Ammini", "Kunjumon", "Sasi"];
 const COLORS = ["#e63946", "#2a9d8f", "#e9c46a", "#f4a261", "#457b9d", "#8338ec", "#ff006e", "#06d6a0", "#118ab2", "#ef476f", "#ffd166", "#3a86ff"];
 const BOT_TARGET = 4;
+// bot difficulty (easier than before: they see less, react slower, aim worse, hit softer)
+const BOT = { SEE: 650, REACT: 1.0, RANGE: 520, TURN: 2.4, WOBBLE: 0.22, BURST: 1.1, PAUSE: 1.1, DMG: 0.6 };
 const TEAM = { COLORS: { T: "#2f9e5b", M: "#f2a03a" }, WIN_COINS: 30 }; // keep at least this many players when bots are on
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -91,7 +93,7 @@ class Room {
       tm = (team === "T" || team === "M") && n[team] < C.MAX_PLAYERS / 2 ? team : n.T <= n.M ? "T" : "M";
     }
     if (bot) {
-      weapon = pick(["pistol", "pistol", "smg", "rifle", "shotgun"]);
+      weapon = pick(["pistol", "pistol", "pistol", "chappal"]);
       outfit = pick(Object.keys(SK.OUTFITS));
       glasses = Math.random() < 0.3;
     }
@@ -261,6 +263,7 @@ class Room {
 
   damage(victim, b, now) {
     const shooter = this.players.get(b.owner);
+    if (shooter && shooter.bot && !victim.bot) b = { ...b, dmg: Math.max(1, Math.round(b.dmg * BOT.DMG)) };
     if (this.teams && shooter && shooter.team && shooter.team === victim.team) return;
     if (now < victim.shieldUntil) { this.emit({ type: "blocked", x: Math.round(victim.x), y: Math.round(victim.y) }); return; }
     victim.hp -= b.dmg;
@@ -364,8 +367,11 @@ class Room {
     for (const o of this.players.values()) {
       if (o === p || !o.alive || (p.team && o.team === p.team)) continue;
       const d = Math.hypot(o.x - p.x, o.y - p.y);
-      if (d < 950 && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; target = o; }
+      // bots only notice you within BOT.SEE range, and less from behind
+      const behind = Math.abs(((Math.atan2(o.y - p.y, o.x - p.x) - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > 2.2;
+      if (d < (behind ? BOT.SEE * 0.45 : BOT.SEE) && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; target = o; }
     }
+    if (target !== ai.target) { ai.target = target; ai.react = -rand(0, 0.5); }
 
     let mx = 0, my = 0;
     if (target) {
@@ -374,11 +380,18 @@ class Room {
       if (ai.strafeT <= 0) { ai.strafe *= -1; ai.strafeT = rand(0.6, 1.6); }
       if (td > 380) { mx = Math.cos(ang); my = Math.sin(ang); }
       else if (td < 180) { mx = -Math.cos(ang); my = -Math.sin(ang); }
-      mx += Math.cos(ang + Math.PI / 2) * ai.strafe * 0.8;
-      my += Math.sin(ang + Math.PI / 2) * ai.strafe * 0.8;
+      mx += Math.cos(ang + Math.PI / 2) * ai.strafe * 0.5;
+      my += Math.sin(ang + Math.PI / 2) * ai.strafe * 0.5;
       ai.react += dt;
-      p.input.a = ang + rand(-0.13, 0.13);
-      p.input.fire = ai.react > 0.45 && td < 720;
+      // aim turns slowly towards the target and wobbles, so moving players are hard to hit
+      if (ai.aim == null) ai.aim = p.a;
+      let da = ang - ai.aim; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      ai.aim += SK.clamp(da, -BOT.TURN * dt, BOT.TURN * dt);
+      p.input.a = ai.aim + rand(-BOT.WOBBLE, BOT.WOBBLE);
+      // shoot in short bursts with pauses
+      ai.burst = (ai.burst || 0) + dt;
+      if (ai.burst > BOT.BURST + BOT.PAUSE) ai.burst = 0;
+      p.input.fire = ai.react > BOT.REACT && td < BOT.RANGE && ai.burst < BOT.BURST && Math.abs(da) < 0.5;
     } else {
       ai.react = 0;
       p.input.fire = false;

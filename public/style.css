@@ -393,3 +393,16 @@ body:not(.home-shoot) .team-only { display: none; }
 .team-score .t { color: #8de0a0; } .team-score .m { color: #ffc46b; }
 .team-score .mine { text-decoration: underline; text-underline-offset: 3px; }
 .team-score b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+
+/* adventure: exploring only, no weapons */
+body.mode-adventure .crosshair, body.mode-adventure .hp-wrap, body.mode-adventure .ammo-row, body.mode-adventure .swap-hint,
+body.mode-adventure #fireBtn, body.mode-adventure #fireBtnL, body.mode-adventure #reloadBtn, body.mode-adventure #swapBtn { display: none !important; }
+body.mode-adventure .adv-hud { bottom: 18px; }
+
+.coupon { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; align-items: center; margin-left: auto; }
+.coupon input { width: 150px; padding: 5px 10px; border-radius: 99px; border: 2px solid var(--cream-2); background: #fff; font-weight: 700; text-transform: uppercase; }
+.coupon .sbtn { margin: 0; }
+.coupon small { grid-column: 1 / -1; font-size: 0.78rem; font-weight: 700; color: var(--green); min-height: 1em; }
+.shop-wallet { margin-left: 0; }
+.sbtn s, .sneed s { opacity: 0.6; }
+@media (max-width: 760px) { .shop-head { flex-wrap: wrap; } .coupon { margin-left: 0; } }

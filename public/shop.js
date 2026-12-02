@@ -23,6 +23,17 @@ const eq = {
 };
 let tab = "guns", confirming = null, previewW = null;
 
+// coupon codes: percent off every item in the shop
+const COUPONS = { SREESH: 100 };
+let coupon = COUPONS[store.get("coupon", "")] ? store.get("coupon", "") : "";
+const off = () => COUPONS[coupon] || 0;
+const cost = (item) => Math.round(item.price * (1 - off() / 100));
+function priceTag(item) {
+  const c = cost(item);
+  if (!item.price) return "Free";
+  return off() ? `<s>🪙 ${item.price}</s> ${c ? "🪙 " + c : "FREE"}` : `🪙 ${item.price}`;
+}
+
 export function loadout() { return { weapon: eq.w, outfit: eq.o, glasses: eq.g }; }
 const wallet = () => store.get("wallet", 0);
 function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w) w.textContent = v; $("#shopWallet").textContent = v; }
@@ -42,9 +53,9 @@ function card(kind, item) {
   if (has) btn = kind === "g"
     ? `<button class="sbtn ${on ? "on" : ""}" data-act="toggle-g">${on ? "Wearing ✓ · Take off" : "Wear"}</button>`
     : `<button class="sbtn ${on ? "on" : ""}" data-act="equip" data-kind="${kind}" data-id="${id}" ${on ? "disabled" : ""}>${on ? "Equipped ✓" : "Equip"}</button>`;
-  else if (confirming === kind + id) btn = `<button class="sbtn buy confirm" data-act="buy" data-kind="${kind}" data-id="${id}">Spend ${item.price} coins?</button>`;
-  else if (wallet() >= item.price) btn = `<button class="sbtn buy" data-act="buy" data-kind="${kind}" data-id="${id}">Buy · 🪙 ${item.price}</button>`;
-  else btn = `<span class="sneed">🔒 🪙 ${item.price} · need ${item.price - wallet()} more</span>`;
+  else if (confirming === kind + id) btn = `<button class="sbtn buy confirm" data-act="buy" data-kind="${kind}" data-id="${id}">${cost(item) ? `Spend ${cost(item)} coins?` : "Get it free?"}</button>`;
+  else if (wallet() >= cost(item)) btn = `<button class="sbtn buy" data-act="buy" data-kind="${kind}" data-id="${id}">Buy · ${priceTag(item)}</button>`;
+  else btn = `<span class="sneed">🔒 ${priceTag(item)} · need ${cost(item) - wallet()} more</span>`;
   let stats = "";
   if (kind === "w") {
     const dps = (item.dmg * (item.pellets || 1)) / (item.interval / 1000);
@@ -58,6 +69,8 @@ function card(kind, item) {
 
 function render() {
   $("#shopWallet").textContent = wallet();
+  $("#couponMsg").textContent = off() ? `✅ ${coupon} applied: ${off() === 100 ? "everything is FREE!" : off() + "% off everything"}` : "";
+  $("#couponIn").value = coupon;
   document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
   const list = tab === "guns" ? Object.values(SK.WEAPONS).map((w) => card("w", w))
     : tab === "dress" ? Object.values(SK.OUTFITS).map((o) => card("o", o))
@@ -75,9 +88,9 @@ document.addEventListener("click", (e) => {
   const { act, kind, id } = b.dataset;
   if (act === "buy") {
     const item = kind === "w" ? SK.WEAPONS[id] : kind === "o" ? SK.OUTFITS[id] : SK.EXTRAS.glasses;
-    if (wallet() < item.price) return;
+    if (wallet() < cost(item)) return;
     if (confirming !== kind + id) { confirming = kind + id; render(); return; }
-    setWallet(wallet() - item.price);
+    setWallet(wallet() - cost(item));
     if (kind === "w") { owned.w.add(id); eq.w = id; }
     else if (kind === "o") { owned.o.add(id); eq.o = id; }
     else { owned.g = true; eq.g = true; }
@@ -149,4 +162,13 @@ export function openShop() {
 }
 export function closeShop() { $("#shop").classList.add("hidden"); cancelAnimationFrame(raf); }
 $("#shopClose").addEventListener("click", closeShop);
+function applyCoupon() {
+  const code = $("#couponIn").value.trim().toUpperCase().replace(/\s+/g, "");
+  if (!code) { coupon = ""; store.set("coupon", ""); confirming = null; render(); return; }
+  if (!COUPONS[code]) { $("#couponMsg").textContent = `❌ "${code}" isn't a valid coupon. Check the spelling and try again.`; return; }
+  coupon = code; store.set("coupon", code); confirming = null; render();
+  flash(off() === 100 ? "🎉 Coupon applied: everything is free!" : `🎉 Coupon applied: ${off()}% off`);
+}
+$("#couponBtn").addEventListener("click", applyCoupon);
+$("#couponIn").addEventListener("keydown", (e) => { if (e.key === "Enter") applyCoupon(); });
 $("#shop").addEventListener("click", (e) => { if (e.target.id === "shop") closeShop(); });

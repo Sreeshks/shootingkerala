@@ -20,13 +20,15 @@ Spend the coins you earn on the home screen's **🛒 Shop**. A 3D preview of you
 | 🔭 Sniper | 700 | | 🎭 Kathakali | 1500 |
 | 🍈 Chakka Bomb (big blast) | 1000 | | 😎 Cooling glass | 80 |
 
+Have a **coupon code**? Type it in the shop for a discount.
+
 You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapon button on a phone. Everyone in the match sees your outfit.
 
 ## 🕹 Game modes
 
 | Mode | What happens |
 |---|---|
-| 🗺️ **Adventure** (സാഹസികം) | All of **Keralam** in one map, from Kasaragod to Thiruvananthapuram. Collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts. Discover 15 famous places for +20 coins each: Bekal Fort, St. Angelo Fort, Kozhikode Beach, Edakkal, **Palakkad Fort** (with its moat), Malampuzha Dam, **Thrissur Round** with Vadakkunnathan, Thekkinkadu and Pooram umbrellas and elephants, Athirappilly Falls, Fort Kochi's Chinese nets, Munnar, Alappuzha, Kovalam, and the Padmanabhaswamy gopuram. Fight anyone. 10-minute sessions, most coins wins |
+| 🗺️ **Adventure** (സാഹസികം) | No guns, just exploring **Keralam** from Kasaragod to Thiruvananthapuram. Climb the **hills and Western Ghats**, collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts, and discover 15 famous places for +20 coins each (Bekal Fort, **Palakkad Fort**, **Thrissur Round**, Athirappilly, Fort Kochi, Kovalam, the Padmanabhaswamy gopuram…). Most coins after 10 minutes wins |
 | 🔫 **Shooting** (വെടി) | Free-for-all on Gramam, Kayal or Munnar. Kills give points and coins, and you respawn in 5 seconds. Tick **Team match** for 🥥 **Team Thenga vs 🥭 Team Manga**: no friendly fire, a live team score, +30 coins for the winning team. Join a team with a **team code** like `KL7X-M` (or the Team picker next to the room code), and share your team with **Copy team link** |
 | 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
 | 🙈 **Hide & Seek** (ഒളിച്ചുകളി) | Hiders get 30 s to hide while seekers can't see. Seekers catch by getting close and clicking or tapping CATCH. Caught hiders become seekers. Survive 3 minutes for +30 coins |

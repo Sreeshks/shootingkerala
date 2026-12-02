@@ -1,6 +1,7 @@
 /* Shooting Kerala — 3D third-person client (Three.js)
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh } from "./person3d.js";
 import { loadout, openShop } from "./shop.js";
@@ -58,7 +59,7 @@ let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
-  adventure: "Explore all of Kerala, from Bekal Fort to Kovalam. Collect coins, mangoes, jackfruit and coconuts, discover famous places, and fight anyone you meet. 10-minute sessions.",
+  adventure: "Explore all of Kerala, from Bekal Fort to Kovalam. No guns: climb the hills, collect coins, mangoes, jackfruit and coconuts, and discover 15 famous places. 10-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
   hide: "Hiders get 30 seconds to hide, then seekers hunt them. Caught hiders become seekers. Survive the round for 30 coins.",
 };
@@ -124,6 +125,9 @@ let prevPlaces = new Map(), lastPhase = null, matchKey = null, banked = 0;
 let lastMyAlive = true, killedByText = "", firstSnap = true;
 let sbOpen = false, sbTab = "players";
 let curMode = "shoot", myRole = "";
+// round-trip time to the server, used to line up race prediction
+let rtt = 120;
+setInterval(() => { if (!inGame) return; const t0 = performance.now(); socket.emit("ping2", t0, () => { rtt = rtt * 0.7 + (performance.now() - t0) * 0.3; }); }, 2000);
 const race = { goUntil: 0, lastPhase: null, camYaw: 0 };
 const meCar = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", ready: false };
 
@@ -131,9 +135,10 @@ function startGame(res) {
   myId = res.id; roomCode = res.code; inGame = true; firstSnap = true;
   curMode = res.mode || "shoot";
   teamMode = !!res.teams; myTeam = res.team || null;
+  $("#lockHint").classList.add("hidden");
   $("#teamScore").classList.toggle("hidden", !teamMode);
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
   race.goUntil = 0; race.lastPhase = null;
@@ -148,7 +153,7 @@ function startGame(res) {
     $("#touch").classList.remove("hidden");
     if (innerHeight > innerWidth) { $("#rotate").classList.remove("hidden"); setTimeout(() => $("#rotate").classList.add("hidden"), 4000); }
   } else if (curMode !== "race") {
-    $("#lockHint").innerHTML = curMode === "hide" ? "Click to look around <small>Seekers: click near a hider to catch · Esc frees the mouse</small>" : "Click to aim and shoot <small>Esc frees the mouse</small>";
+    $("#lockHint").innerHTML = curMode === "adventure" ? "Click to look around <small>Walk with WASD · M for the map · Esc frees the mouse</small>" : curMode === "hide" ? "Click to look around <small>Seekers: click near a hider to catch · Esc frees the mouse</small>" : "Click to aim and shoot <small>Esc frees the mouse</small>";
     $("#lockHint").classList.remove("hidden");
   }
   history.replaceState(null, "", "?room=" + roomCode + (teamMode && myTeam ? "&team=" + (myTeam === "T" ? "thenga" : "manga") : ""));
@@ -180,7 +185,7 @@ function exitGame() {
   for (const c of cars.values()) c.dispose();
   cars.clear();
   engineStop();
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
@@ -315,7 +320,7 @@ function handlePhase(s) {
 // ---------------- three.js scene ----------------
 const cv = $("#game");
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !isTouch, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
 renderer.shadowMap.enabled = !isTouch;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -336,7 +341,13 @@ Object.assign(sun.shadow.camera, { left: -650, right: 650, top: 650, bottom: -65
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
-const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+const lamCache = new Map();
+const lambert = (color, extra = {}) => {
+  const key = color + JSON.stringify(extra);
+  let m = lamCache.get(key);
+  if (!m) { m = new THREE.MeshLambertMaterial({ color, ...extra }); m.userData.shared = true; lamCache.set(key, m); }
+  return m;
+};
 const solids = []; // meshes the camera and aim ray collide with
 
 function shadow(m, cast = true, recv = true) { m.castShadow = cast; m.receiveShadow = recv; return m; }
@@ -377,11 +388,25 @@ const groundCv = document.createElement("canvas");
 function disposeTree(o) {
   o.traverse((n) => {
     if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose();
-    if (n.material) { const ms = Array.isArray(n.material) ? n.material : [n.material]; ms.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); }
+    if (n.material) { const ms = Array.isArray(n.material) ? n.material : [n.material]; ms.forEach((m) => { if (m.userData.shared) return; if (m.map) m.map.dispose(); m.dispose(); }); }
   });
 }
 
+// one material per texture; the box UVs carry the tiling instead (so walls can be merged)
+const sharedMat = {};
+function tiledBox(w, h, d, ru, rv) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv);
+  return g;
+}
+
 function buildWorld(map) {
+  if (!sharedMat.laterite) {
+    sharedMat.laterite = new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [1, 1]) });
+    const pt = canvasTex(plasterCv, [1, 1]); pt.wrapT = THREE.ClampToEdgeWrapping;
+    sharedMat.plaster = new THREE.MeshLambertMaterial({ map: pt });
+    sharedMat.laterite.userData.shared = sharedMat.plaster.userData.shared = true;
+  }
   MAP = map; WORLD = map.world; builtMap = map.id;
   if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new THREE.Group();
@@ -399,8 +424,27 @@ function buildWorld(map) {
   groundCv.width = WORLD.w * gs; groundCv.height = WORLD.h * gs;
   const gctx = groundCv.getContext("2d"); gctx.setTransform(gs, 0, 0, gs, 0, 0);
   MapDraw.drawGround(map, gctx, { treeShadows: true, light: gs < 1 });
-  const ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) })), false, true);
-  ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
+  let ground;
+  if (map.hills) {
+    // hilly ground: a displaced grid, greener on slopes and rocky near the tops
+    const geo = new THREE.PlaneGeometry(WORLD.w, WORLD.h, Math.round(WORLD.w / 20), Math.round(WORLD.h / 20));
+    geo.rotateX(-Math.PI / 2); geo.translate(WORLD.w / 2, 0, WORLD.h / 2);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const h = SK.heightAt(map, pos.getX(i), pos.getZ(i));
+      pos.setY(i, h);
+      const t = Math.min(1, h / 420);
+      const rock = Math.max(0, (h - 300) / 160);
+      col[i * 3] = 1 - t * 0.25 + rock * 0.2; col[i * 3 + 1] = 1 - t * 0.1; col[i * 3 + 2] = 1 - t * 0.3 + rock * 0.15;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    ground = shadow(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: canvasTex(groundCv), vertexColors: true })), false, true);
+    ground.userData.noRay = true;
+  } else {
+    ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) })), false, true);
+    ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
+  }
   add(ground); solids.push(ground);
   const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), lambert(map.theme.outer)));
   outer.rotation.x = -Math.PI / 2; outer.position.set(WORLD.w / 2, -1, WORLD.h / 2);
@@ -409,7 +453,7 @@ function buildWorld(map) {
   // boundary wall
   const latMat = new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [1, 1]) });
   const edge = [[WORLD.w / 2, -10, WORLD.w + 40, 20], [WORLD.w / 2, WORLD.h + 10, WORLD.w + 40, 20], [-10, WORLD.h / 2, 20, WORLD.h], [WORLD.w + 10, WORLD.h / 2, 20, WORLD.h]];
-  for (const [x, z, w, d] of edge) { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(w, 45, d), latMat))); m.position.set(x, 22, z); solids.push(m); }
+  for (const [x, z, w, d] of edge) { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(w, 45, d), latMat))); m.position.set(x, 22, z); m.userData.big = true; solids.push(m); }
 
   // zones: water and rice
   const waterMat = new THREE.MeshPhongMaterial({ color: "#3f8fb0", transparent: true, opacity: 0.82, shininess: 90, specular: "#ffffff" });
@@ -458,10 +502,9 @@ function buildWorld(map) {
     const h = H[b.kind] || 60;
     let mesh;
     if (b.kind === "house") {
-      const mat = new THREE.MeshLambertMaterial({ map: canvasTex(plasterCv, [Math.max(1, Math.round(Math.max(b.w, b.h) / 60)), 1]) });
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), mat);
+      mesh = new THREE.Mesh(tiledBox(b.w, h, b.h, Math.max(1, Math.round(Math.max(b.w, b.h) / 60)), 1), sharedMat.plaster);
     } else if (b.kind === "laterite") {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [Math.max(b.w, b.h) / 64, h / 64]) }));
+      mesh = new THREE.Mesh(tiledBox(b.w, h, b.h, Math.max(b.w, b.h) / 64, h / 64), sharedMat.laterite);
     } else if (b.kind === "shop") {
       mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), plaster);
       const roof = add(shadow(new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(b.w, b.h) / 2 + 30, 70, 4, 1), tileMat)));
@@ -530,6 +573,69 @@ function buildWorld(map) {
     const z = side >= 2 ? t * WORLD.h : side === 0 ? -80 - srand() * 400 : WORLD.h + 80 + srand() * 400;
     add(outside({ x, y: z, r: 15 }, i + 100, false));
   }
+  ground.userData.keep = true; outer.userData.keep = true; ground.userData.big = true;
+  // sit everything on the hills
+  if (map.hills) for (const c of worldGroup.children) {
+    if (c === ground || c === outer || c.isInstancedMesh || world.waters.includes(c)) continue;
+    c.position.y += SK.heightAt(map, c.position.x, c.position.z);
+  }
+  bakeStatic(worldGroup);
+  // big map on a phone: render at native-ish resolution to keep the frame rate up
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? (map.adventure ? 1 : 1.25) : map.adventure ? 1.5 : 2));
+  renderer.shadowMap.enabled = !isTouch;
+  // nothing beyond the fog needs drawing
+  camera.far = map.theme.fog[1] + 300; camera.updateProjectionMatrix();
+}
+
+// Merge all static scenery into a few big meshes per area (chunk) and material.
+// Thousands of small draw calls become a few dozen, and far chunks get culled.
+const CHUNK = 1000;
+function bakeStatic(group) {
+  group.updateMatrixWorld(true);
+  const buckets = new Map(), remove = [];
+  const pos = new THREE.Vector3();
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.keep) return;
+    const m = o.material;
+    if (Array.isArray(m) || m.transparent || m.wireframe) return;
+    o.getWorldPosition(pos);
+    const key = `${Math.floor(pos.x / CHUNK)},${Math.floor(pos.z / CHUNK)}|${m.uuid}|${o.castShadow ? 1 : 0}`;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(o.matrixWorld);
+    if (!buckets.has(key)) buckets.set(key, { mat: m, cast: o.castShadow, geos: [] });
+    buckets.get(key).geos.push(g);
+    remove.push(o);
+  });
+  for (const o of remove) o.parent.remove(o);
+  for (const b of buckets.values()) {
+    const merged = mergeGeometries(b.geos, false);
+    b.geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, b.mat);
+    mesh.castShadow = b.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+}
+
+// solids near the player, for the camera and aim rays (refreshed a few times a second)
+let nearSolids = [], nearAt = 0;
+function solidsNear(x, y) {
+  const now = performance.now();
+  if (now - nearAt > 300) {
+    nearAt = now;
+    const p = new THREE.Vector3();
+    nearSolids = solids.filter((m) => {
+      if (m.userData.noRay) return false;
+      if (m.userData.big) return true;
+      p.setFromMatrixPosition(m.matrixWorld); // removed from the scene after merging, so read the saved matrix
+      return Math.abs(p.x - x) < 1300 && Math.abs(p.z - y) < 1300;
+    });
+  }
+  return nearSolids;
 }
 
 function buildLighthouse(b) {
@@ -770,7 +876,7 @@ class Avatar {
     this.root.visible = !!p.al;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
-    this.root.position.set(p.x, swim ? -46 : 0, p.y);
+    this.root.position.set(p.x, swim ? -46 : SK.heightAt(MAP, p.x, p.y), p.y);
     this.root.rotation.y = -p.a;
     const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
     this.lastX = p.x; this.lastY = p.y;
@@ -784,7 +890,7 @@ class Avatar {
     if (this.label.visible) this.drawLabel(p, leader);
     this.band.visible = p.r === "s";
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
-    this.gun.visible = curMode !== "hide";
+    this.gun.visible = curMode !== "hide" && curMode !== "adventure";
   }
   dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
 }
@@ -840,7 +946,22 @@ const specialPool = { chappal: [], thenga: [], chakka: [] };
 function bulletMesh(i) { if (!bulletPool[i]) { bulletPool[i] = new THREE.Mesh(bulletGeo, bulletMat); scene.add(bulletPool[i]); } return bulletPool[i]; }
 
 const mangoMeshes = new Map();
+const pickGeo = {};
 function pickupMesh(kind) {
+  if (curMode === "adventure") {
+    if (!pickGeo.coin) {
+      pickGeo.coin = new THREE.CylinderGeometry(10, 10, 3, 16); pickGeo.coin.rotateX(Math.PI / 2);
+      pickGeo.manga = new THREE.SphereGeometry(8, 10, 8); pickGeo.manga.scale(1, 1.35, 1);
+      pickGeo.chakka = new THREE.IcosahedronGeometry(11, 1); pickGeo.chakka.scale(1, 1.4, 1);
+      pickGeo.thenga = new THREE.SphereGeometry(9, 10, 8);
+      pickGeo.mats = { coin: new THREE.MeshLambertMaterial({ color: "#f2c230", emissive: "#6b4a00" }), manga: lambert("#f2b632"), chakka: lambert("#8fae3a", { flatShading: true }), thenga: lambert("#6b4a1f") };
+    }
+    const k = pickGeo[kind] ? kind : "manga";
+    const m = new THREE.Mesh(pickGeo[k], pickGeo.mats[k]);
+    m.userData.sharedGeo = true;
+    scene.add(m);
+    return m;
+  }
   if (!kind || kind === "manga") return mangoMesh();
   const g = new THREE.Group();
   if (kind === "coin") {
@@ -1056,7 +1177,7 @@ function readInput() {
   return { mx, my, a, fire };
 }
 function aimTargets() {
-  const list = solids.slice();
+  const list = solidsNear(me.x, me.y).slice();
   for (const av of avatars.values()) if (av.id !== myId && av.root.visible) list.push(...av.body.children);
   return list;
 }
@@ -1070,14 +1191,15 @@ function updateCamera(dt) {
   fwd.set(cyw, 0, syw); right.set(-syw, 0, cyw);
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   lookDir.set(cyw * cp, -sp, syw * cp);
-  camTarget.set(me.x, swim ? 44 : 90, me.y).addScaledVector(right, 34);
+  camTarget.set(me.x, (swim ? 44 : 90) + SK.heightAt(MAP, me.x, me.y), me.y).addScaledVector(right, 34);
   let dist = 190;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
-  const hit = camRay.intersectObjects(solids, false)[0];
+  const hit = camRay.intersectObjects(solidsNear(me.x, me.y), false)[0];
   if (hit) dist = Math.max(30, hit.distance - 10);
   camPos.copy(camTarget).addScaledVector(lookDir, -dist);
-  if (camPos.y < 12) camPos.y = 12;
+  const groundY = SK.heightAt(MAP, camPos.x, camPos.z);
+  if (camPos.y < groundY + 14) camPos.y = groundY + 14;
   camera.position.lerp(camPos, Math.min(1, dt * 18));
   if (shake > 0.2) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= 0.85; }
   camera.lookAt(camTarget.clone().addScaledVector(lookDir, 300));
@@ -1133,15 +1255,19 @@ function raceFrame(nowP, dt) {
   if (mine) {
     meCar.veh = mine.v;
     const racing = latest.phase === "racing" && !mine.fin;
+    // where the server's car is *now*: its last position moved forward by the network delay
+    const lag = rtt / 2000 + (Date.now() - latest.recv) / 1000;
+    const sx = mine.x + Math.cos(mine.a) * mine.s * lag, sy = mine.y + Math.sin(mine.a) * mine.s * lag;
     if (!meCar.ready || !racing) {
-      Object.assign(meCar, { x: mine.x, y: mine.y, h: mine.a, s: mine.s, vx: Math.cos(mine.a) * mine.s, vy: Math.sin(mine.a) * mine.s, ready: racing });
+      Object.assign(meCar, { x: sx, y: sy, h: mine.a, s: mine.s, vx: Math.cos(mine.a) * mine.s, vy: Math.sin(mine.a) * mine.s, ready: racing });
     } else {
       SK.driveStep(MAP, meCar, inp.th, inp.st, dt);
-      const ex = mine.x - meCar.x, ey = mine.y - meCar.y, err = Math.hypot(ex, ey);
-      if (err > 140 || inp.reset) { meCar.ready = false; }
-      else if (err > 40) { meCar.x += ex * 0.04; meCar.y += ey * 0.04; }
+      // only correct real disagreements (crashes, bumps from other cars); never fight normal driving
+      const ex = sx - meCar.x, ey = sy - meCar.y, err = Math.hypot(ex, ey);
+      if (err > 220 || inp.reset) meCar.ready = false;
+      else if (err > 45) { const k = Math.min(1, dt * 2.5); meCar.x += ex * k; meCar.y += ey * k; }
       let dh = mine.a - meCar.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-      if (Math.abs(dh) > 0.6) meCar.h = mine.a;
+      if (Math.abs(dh) > 1.4) meCar.h = mine.a;
     }
     engineSet(meCar.s);
   }
@@ -1294,7 +1420,7 @@ function frame(nowP) {
     live.add(id);
     let m = mangoMeshes.get(id);
     if (!m) { m = pickupMesh(kind); mangoMeshes.set(id, m); }
-    m.position.set(x, 18 + Math.sin(nowP / 300 + id) * 4, y);
+    m.position.set(x, 18 + Math.sin(nowP / 300 + id) * 4 + SK.heightAt(MAP, x, y), y);
     m.rotation.y = nowP / 600;
   }
   for (const [id, m] of mangoMeshes) if (!live.has(id)) { scene.remove(m); mangoMeshes.delete(id); }

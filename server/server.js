@@ -20,6 +20,7 @@ const io = new Server(server, { cors: { origin: "*" } });
 app.use(express.static(path.join(__dirname, "..", "public")));
 app.use("/shared", express.static(path.join(__dirname, "..", "shared")));
 app.use("/vendor/three", express.static(path.join(__dirname, "..", "node_modules", "three", "build"), { maxAge: "7d" }));
+app.use("/vendor/three-addons", express.static(path.join(__dirname, "..", "node_modules", "three", "examples", "jsm"), { maxAge: "7d" }));
 app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 
 /** @type {Map<string, Room>} */
@@ -84,6 +85,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });
+  socket.on("ping2", (t, cb) => { if (typeof cb === "function") cb(t); });
 
   socket.on("leave", () => leave());
   socket.on("disconnect", () => leave());

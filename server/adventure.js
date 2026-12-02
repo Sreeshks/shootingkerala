@@ -1,6 +1,6 @@
 "use strict";
-/* Adventure mode: the whole of Kerala. Collect coins and fruit, discover famous places,
-   and fight anyone you meet. 10-minute sessions; most coins wins. */
+/* Adventure mode: explore the whole of Kerala. No guns: walk the hills, collect coins
+   and fruit, and discover famous places. 10-minute sessions; most coins wins. */
 const SK = require("../shared/map.js");
 const { Room } = require("./room.js");
 const { C } = SK;
@@ -25,7 +25,39 @@ class AdventureRoom extends Room {
   constructor(code, opts) {
     super(code, { ...opts, mapId: "keralam" });
     this.mode = "adventure";
-    this.botTarget = 6;
+    this.botTarget = 3;
+  }
+
+  // no shooting in adventure
+  setInput(id, inp) {
+    super.setInput(id, inp);
+    const p = this.players.get(id);
+    if (p) { p.input.fire = false; p.input.reload = false; p.input.sw = false; }
+  }
+
+  // bots are fellow explorers: walk to nearby pickups or the next landmark
+  think(p, dt) {
+    const ai = p.ai;
+    p.input.fire = false;
+    let best = null, bd = 520;
+    for (const m of this.pickups) {
+      const d = Math.abs(m.x - p.x) + Math.abs(m.y - p.y);
+      if (d < bd) { bd = d; best = m; }
+    }
+    if (best) ai.wp = [best.x, best.y];
+    else if (!ai.wp || Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y) < 50) {
+      const l = pick(this.map.landmarks);
+      ai.wp = [l.x + rand(-80, 80), l.y + rand(-80, 80)];
+    }
+    let mx = ai.wp[0] - p.x, my = ai.wp[1] - p.y;
+    const len = Math.hypot(mx, my) || 1;
+    mx /= len; my /= len;
+    if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5) {
+      ai.stuck += dt;
+      if (ai.stuck > 0.6) { const s = pick(this.map.spawns); ai.wp = [s[0], s[1]]; ai.stuck = 0; }
+    } else ai.stuck = 0;
+    ai.lastX = p.x; ai.lastY = p.y;
+    p.input.mx = mx; p.input.my = my; p.input.a = Math.atan2(my, mx);
   }
 
   startMatch() {
@@ -36,6 +68,7 @@ class AdventureRoom extends Room {
     this.nextSpawn = 0;
     for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); }
     for (let i = 0; i < 150; i++) this.spawnPickup();
+    for (const p of this.players.values()) p.shieldUntil = 0;
   }
 
   addPlayer(info) {
