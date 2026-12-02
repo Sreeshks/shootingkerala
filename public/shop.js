@@ -40,6 +40,7 @@ function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w
 function save() {
   store.set("owned-w", [...owned.w]); store.set("owned-o", [...owned.o]); store.set("owned-g", owned.g);
   store.set("eq-w", eq.w); store.set("eq-o", eq.o); store.set("eq-g", eq.g);
+  window.dispatchEvent(new Event("loadout-change"));
 }
 
 // ---------------- cards ----------------

@@ -3,7 +3,6 @@
 A multiplayer **3D third-person** shooting game (PUBG-style camera) set in Kerala. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
 
 > Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
-> Slow phone? Open **`/lite.html`** for the 2D top-down version. It uses the same server and rooms, so Lite and 3D players can play together.
 
 ## 🛒 Shop (Kada)
 
@@ -33,7 +32,6 @@ You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapo
 | 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
 | 🙈 **Hide & Seek** (ഒളിച്ചുകളി) | Hiders get 30 s to hide while seekers can't see. Seekers catch by getting close and clicking or tapping CATCH. Caught hiders become seekers. Survive 3 minutes for +30 coins |
 
-Race and Hide & Seek are 3D only. Lite mode plays Shooting.
 
 ## 🎮 Features (Phase 1)
 
@@ -122,11 +120,10 @@ public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
 public/person3d.js  Characters with shop outfits + weapon models
 public/shop.js     The shop (buy, equip, 3D preview)
 shared/map.js      All maps (zones, walls, trees, place names), constants, collision code. Shared by server and browser
-public/mapdraw.js  Draws any map from above (Lite view, 3D ground, minimap, full map)
+public/mapdraw.js  Draws any map from above (3D ground texture, minimap, full map)
 public/maps-ui.js  Map picker with coin unlocks + full map view
 public/client3d.js 3D client (Three.js): village scene, characters, third-person camera, controls
-public/client.js   2D Lite client (canvas)
-public/index.html  3D game page · public/lite.html: Lite page
+public/index.html  The game: lobby, HUD and overlays
 ```
 
 - The **server decides** every hit and kill, so players can't cheat by editing the browser.

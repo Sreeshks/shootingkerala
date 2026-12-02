@@ -47,7 +47,6 @@ const urlRoom = new URLSearchParams(location.search).get("room");
 if (urlRoom) codeIn.value = urlRoom.toUpperCase().slice(0, 6);
 const urlTeam = (new URLSearchParams(location.search).get("team") || "").toLowerCase();
 if (urlTeam) setTimeout(() => ($("#teamIn").value = urlTeam.startsWith("t") ? "T" : urlTeam.startsWith("m") ? "M" : ""), 0);
-if (urlRoom) $("#liteLink").href = "lite.html?room=" + encodeURIComponent(urlRoom);
 let wallet = store.get("wallet", 0);
 $("#walletAmt").textContent = wallet;
 const setErr = (m) => ($("#homeErr").textContent = m || "");
@@ -70,6 +69,9 @@ function renderModes() {
   document.body.classList.toggle("home-shoot", gameMode === "shoot");
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
+  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure" };
+  $("#modeTitle").textContent = MODE_NAME[gameMode];
+  $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
   $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
@@ -110,6 +112,52 @@ function join(mode) {
 }
 $("#quickBtn").onclick = () => join("quick");
 $("#shopBtn").onclick = () => openShop();
+$("#howBtn").onclick = () => toggleHelp();
+
+// ---------------- lobby: your character in 3D ----------------
+const lobby = { r: null, scene: null, cam: null, fig: null, drag: null, spin: 0.5 };
+function lobbyBuild() {
+  const cv = $("#lobbyChar");
+  if (!lobby.r) {
+    lobby.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    lobby.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    lobby.r.outputColorSpace = THREE.SRGBColorSpace;
+    lobby.scene = new THREE.Scene();
+    lobby.cam = new THREE.PerspectiveCamera(30, 1, 1, 2000);
+    lobby.cam.position.set(0, 80, 360); lobby.cam.lookAt(0, 52, 0);
+    lobby.scene.add(new THREE.HemisphereLight("#fff4dc", "#2f5a35", 1.5));
+    const key = new THREE.DirectionalLight("#ffffff", 1.8); key.position.set(120, 200, 160); lobby.scene.add(key);
+    const rim = new THREE.DirectionalLight("#ffc46b", 1.4); rim.position.set(-160, 120, -120); lobby.scene.add(rim);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(55, 62, 10, 48), new THREE.MeshLambertMaterial({ color: "#c9962b" }));
+    ped.position.y = -5; lobby.scene.add(ped);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(64, 70, 48), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5; lobby.scene.add(ring); lobby.ring = ring;
+    cv.addEventListener("pointerdown", (e) => { lobby.drag = e.clientX; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", (e) => { if (lobby.drag != null) { lobby.spin += (e.clientX - lobby.drag) * 0.015; lobby.drag = e.clientX; } });
+    cv.addEventListener("pointerup", () => (lobby.drag = null));
+  }
+  if (lobby.fig) lobby.scene.remove(lobby.fig);
+  const lo = loadout();
+  lobby.fig = new THREE.Group();
+  lobby.fig.add(buildPerson(lo.outfit, "#e63946", lo.glasses));
+  lobby.fig.add(buildGun(lo.weapon));
+  lobby.scene.add(lobby.fig);
+  const o = SK.OUTFITS[lo.outfit], w = WEAPONS[lo.weapon];
+  $("#lbLoadout").textContent = `${o.emoji} ${o.name} · ${w.emoji} ${w.name}${lo.glasses ? " · 😎" : ""}`;
+  $("#lbAvatar").textContent = o.emoji;
+}
+function lobbyRender(dt) {
+  if (!lobby.r || $("#home").classList.contains("hidden")) return;
+  const cv = $("#lobbyChar"), w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * lobby.r.getPixelRatio())) { lobby.r.setSize(w, h, false); lobby.cam.aspect = w / h; lobby.cam.updateProjectionMatrix(); }
+  if (lobby.drag == null) lobby.spin += dt * 0.5;
+  lobby.fig.rotation.y = lobby.spin;
+  lobby.fig.position.y = Math.sin(performance.now() / 700) * 1.5;
+  lobby.ring.material.opacity = 0.45 + Math.sin(performance.now() / 500) * 0.2;
+  lobby.r.render(lobby.scene, lobby.cam);
+}
+window.addEventListener("loadout-change", () => lobby.r && lobbyBuild());
 $("#createBtn").onclick = () => join("create");
 $("#joinBtn").onclick = () => join("join");
 codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join("join"); });
@@ -1500,6 +1548,7 @@ function frame(nowP) {
   if (world.waters && world.waters[0]) world.waters[0].material.opacity = 0.8 + Math.sin(nowP / 900) * 0.04;
 
   if (!inGame || !latest) {
+    lobbyRender(dt);
     // slow fly-over behind the home screen
     idleT += dt * 0.05;
     camera.position.set(WORLD.w / 2 + Math.cos(idleT) * 900, 420, WORLD.h / 2 + Math.sin(idleT) * 700);
@@ -1898,6 +1947,7 @@ function drawLocalMinimap() {
 
 // ---------------- boot ----------------
 function boot() {
+  lobbyBuild();
   buildWorld(homeMap());
   MapUI.renderCards();
   MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide")) buildWorld(SK.getMap(id)); });
