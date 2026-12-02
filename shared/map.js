@@ -1067,7 +1067,42 @@
     return { HALF, R, SR, POCKET, PC, BASE, SLIDE, MAX_V, DT, POCKETS, setup, step, run, baseline, TURN_MS: 25000 };
   })();
 
+  // ---- Kachavadam: a Kerala property-trading board game ----
+  const MONO = (() => {
+    const P = (name, ml, group, price) => ({ t: "prop", name, ml, group, price });
+    const S = [
+      { t: "start", name: "Start", ml: "തുടക്കം" },
+      P("Kasaragod", "കാസർഗോഡ്", 0, 60), { t: "panchayat", name: "Panchayat", ml: "പഞ്ചായത്ത്" }, P("Kannur", "കണ്ണൂർ", 0, 60),
+      { t: "tax", name: "Income tax", ml: "ആദായ നികുതി", amount: 200 }, { t: "bus", name: "KSRTC Kozhikode", ml: "കെഎസ്ആർടിസി", price: 200 },
+      P("Kozhikode Beach", "കോഴിക്കോട് ബീച്ച്", 1, 100), { t: "lottery", name: "Kerala Lottery", ml: "ലോട്ടറി" }, P("Malappuram", "മലപ്പുറം", 1, 100), P("Wayanad", "വയനാട്", 1, 120),
+      { t: "jail", name: "Police station", ml: "പോലീസ് സ്റ്റേഷൻ" },
+      P("Palakkad Fort", "പാലക്കാട് കോട്ട", 2, 140), { t: "util", name: "KSEB", ml: "കെഎസ്ഇബി", price: 150 }, P("Thrissur Round", "തൃശ്ശൂർ റൗണ്ട്", 2, 140), P("Guruvayur", "ഗുരുവായൂർ", 2, 160),
+      { t: "bus", name: "KSRTC Thrissur", ml: "കെഎസ്ആർടിസി", price: 200 },
+      P("Kottayam", "കോട്ടയം", 3, 180), { t: "panchayat", name: "Panchayat", ml: "പഞ്ചായത്ത്" }, P("Alappuzha", "ആലപ്പുഴ", 3, 180), P("Kumarakom", "കുമരകം", 3, 200),
+      { t: "rest", name: "Chayakkada", ml: "ചായക്കട" },
+      P("Idukki Dam", "ഇടുക്കി ഡാം", 4, 220), { t: "lottery", name: "Kerala Lottery", ml: "ലോട്ടറി" }, P("Thekkady", "തേക്കടി", 4, 220), P("Munnar", "മൂന്നാർ", 4, 240),
+      { t: "bus", name: "KSRTC Ernakulam", ml: "കെഎസ്ആർടിസി", price: 200 },
+      P("Kollam", "കൊല്ലം", 5, 260), P("Varkala", "വർക്കല", 5, 260), { t: "util", name: "Water Authority", ml: "ജല അതോറിറ്റി", price: 150 }, P("Kovalam", "കോവളം", 5, 280),
+      { t: "gojail", name: "Go to the police station", ml: "പോലീസ് പിടിച്ചു" },
+      P("Technopark", "ടെക്നോപാർക്ക്", 6, 300), P("Lulu Mall", "ലുലു മാൾ", 6, 300), { t: "panchayat", name: "Panchayat", ml: "പഞ്ചായത്ത്" }, P("Kochi Metro", "കൊച്ചി മെട്രോ", 6, 320),
+      { t: "bus", name: "KSRTC Thampanoor", ml: "കെഎസ്ആർടിസി", price: 200 },
+      { t: "lottery", name: "Kerala Lottery", ml: "ലോട്ടറി" }, P("Fort Kochi", "ഫോർട്ട് കൊച്ചി", 7, 350), { t: "tax", name: "Luxury tax", ml: "ആഡംബര നികുതി", amount: 100 }, P("MG Road Kochi", "എംജി റോഡ്", 7, 400),
+    ];
+    const GROUPS = [
+      { color: "#8b5a2b", house: 50 }, { color: "#7fd3f0", house: 50 }, { color: "#d9488f", house: 100 }, { color: "#f08a24", house: 100 },
+      { color: "#d62839", house: 150 }, { color: "#f2c12e", house: 150 }, { color: "#2f9e5b", house: 200 }, { color: "#2a4fa8", house: 200 },
+    ];
+    // rent with 0-4 houses, and a hotel (5)
+    for (const q of S) if (q.t === "prop") {
+      const base = Math.max(2, Math.round(q.price / 10 - 4));
+      q.rent = [base, ...[5, 15, 40, 55, 70].map((m) => Math.round((base * m) / 10) * 10)];
+    }
+    const cell = (i) => (i <= 10 ? [10 - i, 10] : i <= 20 ? [0, 10 - (i - 10)] : i <= 30 ? [i - 20, 0] : [10, i - 30]);
+    return { S, GROUPS, cell, START_CASH: 1500, SALARY: 200, JAIL_FEE: 50, DICE_MS: 1250, HOP_MS: 170, PAUSE_MS: 500, TURN_MS: 15000, GAME_MS: 18 * 60 * 1000 };
+  })();
+
   const SK = {
+    MONO,
     CARROM,
     LUDO,
     JOBS, FOODS, tiredSpeed, SNL,
