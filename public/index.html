@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Shooting Kerala — village shootout</title>
+  <meta name="description" content="Multiplayer top-down shooting game set in a Kerala village. Play with friends, climb the leaderboard, put your district on top." />
+  <meta name="theme-color" content="#1f3d2b" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============ HOME ============ -->
+  <section id="home" class="screen">
+    <div class="home-card kasavu">
+      <div class="logo">
+        <span class="logo-ml" lang="ml">ഷൂട്ടിങ്</span>
+        <h1>Shooting Kerala</h1>
+        <p class="tag">Village shootout. Play with friends, top the leaderboard, put your district first.</p>
+      </div>
+
+      <div class="field">
+        <label for="nameIn">Your name</label>
+        <input id="nameIn" maxlength="14" placeholder="e.g. Sreesh" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="districtIn">Your district</label>
+        <select id="districtIn"></select>
+      </div>
+
+      <div class="wallet">Wallet: <b id="walletAmt">0</b> coins</div>
+
+      <button class="btn btn-main" id="quickBtn">Quick play</button>
+
+      <div class="split">
+        <div class="box">
+          <h3>Play with friends</h3>
+          <button class="btn" id="createBtn">Create room</button>
+          <label class="check"><input type="checkbox" id="botsIn" checked /> Add practice bots</label>
+        </div>
+        <div class="box">
+          <h3>Have a code?</h3>
+          <div class="join-row">
+            <input id="codeIn" maxlength="4" placeholder="KL7X" autocomplete="off" />
+            <button class="btn" id="joinBtn">Join</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="err" id="homeErr" role="alert"></p>
+
+      <div class="soon">
+        <span>🛒 Gun shop and outfits arrive in the next update. Your coins are saved until then.</span>
+      </div>
+
+      <details class="how">
+        <summary>How to play</summary>
+        <ul>
+          <li><b>PC:</b> move with WASD, aim with the mouse, click to shoot, R to reload, hold Tab for the scoreboard.</li>
+          <li><b>Phone:</b> left stick to move, right stick to aim and shoot.</li>
+          <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
+          <li>You respawn <b>5 seconds</b> after dying. Mangoes 🥭 under the mango trees heal 25 HP.</li>
+          <li>The padam (paddy field) slows you down. In the kulam (pond) you can swim but not shoot.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="top-left">
+      <button class="hud-btn" id="leaveBtn" title="Leave match" aria-label="Leave match">✕</button>
+      <div class="feed" id="feed" aria-live="polite"></div>
+    </div>
+
+    <div class="top-center">
+      <div class="room-pill">
+        Room <b id="roomCode">----</b>
+        <button id="copyBtn" class="mini">Copy</button>
+      </div>
+      <div class="timer" id="timer">5:00</div>
+    </div>
+
+    <div class="board kasavu-thin" id="board">
+      <div class="board-head">Leaderboard</div>
+      <ol id="boardList"></ol>
+    </div>
+
+    <div class="announce" id="announce"></div>
+
+    <div class="bottom-left">
+      <div class="hp-wrap">
+        <div class="hp-bar"><div id="hpFill"></div></div>
+        <span id="hpTxt">100</span>
+      </div>
+      <div class="ammo-row">
+        <span class="gun">🔫 Pistol</span>
+        <span id="ammoTxt">12 / 12</span>
+        <span class="coins">🪙 <b id="coinTxt">0</b></span>
+      </div>
+    </div>
+
+    <canvas id="minimap" width="180" height="120"></canvas>
+
+    <!-- mobile -->
+    <div id="touch" class="hidden">
+      <div class="stick" id="stickL"><div class="knob"></div></div>
+      <div class="stick" id="stickR"><div class="knob"></div></div>
+      <button class="tbtn" id="reloadBtn">R</button>
+      <button class="tbtn" id="scoreBtn">🏆</button>
+    </div>
+  </div>
+
+  <!-- death -->
+  <div id="death" class="overlay hidden">
+    <div class="death-card">
+      <p id="killedBy">You were taken down</p>
+      <div class="count" id="respawnCount">5</div>
+      <p class="muted">Respawning…</p>
+    </div>
+  </div>
+
+  <!-- full scoreboard -->
+  <div id="scoreboard" class="overlay hidden">
+    <div class="panel kasavu">
+      <div class="tabs">
+        <button class="tab active" data-sb="players">Players</button>
+        <button class="tab" data-sb="districts">Districts</button>
+        <button class="close" id="sbClose" aria-label="Close">✕</button>
+      </div>
+      <div id="sbBody"></div>
+    </div>
+  </div>
+
+  <!-- results -->
+  <div id="results" class="overlay hidden">
+    <div class="panel kasavu results-panel">
+      <h2 id="resTitle">Match over</h2>
+      <p class="muted" id="resDistrict"></p>
+      <div class="podium" id="podium"></div>
+      <div class="res-grid">
+        <div>
+          <h3>All players</h3>
+          <div id="resPlayers"></div>
+        </div>
+        <div>
+          <h3>District ranking</h3>
+          <div id="resDistricts"></div>
+        </div>
+      </div>
+      <p class="earned" id="resEarned"></p>
+      <p class="muted">Next match in <b id="nextIn">15</b>s</p>
+    </div>
+  </div>
+
+  <div id="rotate" class="hidden">Turn your phone sideways for a better view ↻</div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/map.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>

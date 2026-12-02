@@ -1,0 +1,104 @@
+"use strict";
+const path = require("path");
+const http = require("http");
+const express = require("express");
+const { Server } = require("socket.io");
+const SK = require("../shared/map.js");
+const { Room } = require("./room.js");
+
+const PORT = process.env.PORT || 3000;
+// optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
+if (Number(process.env.MATCH_SECONDS) > 0) SK.C.MATCH_MS = Number(process.env.MATCH_SECONDS) * 1000;
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
+
+app.use(express.static(path.join(__dirname, "..", "public")));
+app.use("/shared", express.static(path.join(__dirname, "..", "shared")));
+app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+
+/** @type {Map<string, Room>} */
+const rooms = new Map();
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function newCode() {
+  for (let i = 0; i < 1000; i++) {
+    const code = "KL" + CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0] + CODE_CHARS[(Math.random() * CODE_CHARS.length) | 0];
+    if (!rooms.has(code)) return code;
+  }
+  return "KL" + Date.now().toString(36).slice(-4).toUpperCase();
+}
+
+function cleanName(raw) {
+  const s = String(raw || "").replace(/[\u0000-\u001f<>&"'`]/g, "").trim().slice(0, 14);
+  return s || "Player";
+}
+
+io.on("connection", (socket) => {
+  let room = null;
+
+  socket.on("join", (msg, reply) => {
+    if (typeof reply !== "function") return;
+    if (room) return reply({ ok: false, error: "Already in a room." });
+    msg = msg || {};
+    const name = cleanName(msg.name);
+    const district = SK.DISTRICTS.includes(msg.district) ? msg.district : "Ernakulam";
+
+    if (msg.mode === "create") {
+      room = new Room(newCode(), { bots: !!msg.bots });
+      rooms.set(room.code, room);
+    } else if (msg.mode === "join") {
+      const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      room = rooms.get(code) || null;
+      if (!room) return reply({ ok: false, error: `No room with code ${code || "(empty)"}. Check the code and try again.` });
+    } else {
+      // quick play: a public room with space, or a new one with bots
+      room = [...rooms.values()].find((r) => r.isPublic && r.humans < SK.C.MAX_PLAYERS - 1) || null;
+      if (!room) {
+        room = new Room(newCode(), { bots: true, isPublic: true });
+        rooms.set(room.code, room);
+      }
+    }
+
+    if (room.humans >= SK.C.MAX_PLAYERS) {
+      room = null;
+      return reply({ ok: false, error: "That room is full (10 players). Try another code." });
+    }
+    // make space by removing a bot if needed
+    if (room.players.size >= SK.C.MAX_PLAYERS) {
+      const bot = [...room.players.values()].find((p) => p.bot);
+      if (bot) room.removePlayer(bot.id);
+    }
+    room.addPlayer({ id: socket.id, name, district });
+    socket.join(room.code);
+    reply({ ok: true, id: socket.id, code: room.code });
+  });
+
+  socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });
+
+  socket.on("leave", () => leave());
+  socket.on("disconnect", () => leave());
+
+  function leave() {
+    if (!room) return;
+    room.removePlayer(socket.id);
+    socket.leave(room.code);
+    if (room.humans === 0) rooms.delete(room.code);
+    room = null;
+  }
+});
+
+// simulation + network loops
+let last = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  for (const r of rooms.values()) r.tick(dt);
+}, 1000 / SK.C.TICK_HZ);
+
+setInterval(() => {
+  for (const r of rooms.values()) io.to(r.code).emit("snap", r.snapshot());
+}, 1000 / SK.C.SNAP_HZ);
+
+server.listen(PORT, () => console.log(`Shooting Kerala running on http://localhost:${PORT}`));

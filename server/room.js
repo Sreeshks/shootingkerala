@@ -1,0 +1,363 @@
+"use strict";
+const SK = require("../shared/map.js");
+const { C, WEAPONS } = SK;
+
+const BOT_NAMES = ["Kuttan", "Appu", "Unni", "Chandu", "Biju", "Shaji", "Pappan", "Dasan", "Vijayan", "Ammini", "Kunjumon", "Sasi"];
+const COLORS = ["#e63946", "#2a9d8f", "#e9c46a", "#f4a261", "#457b9d", "#8338ec", "#ff006e", "#06d6a0", "#118ab2", "#ef476f", "#ffd166", "#3a86ff"];
+const BOT_TARGET = 4; // keep at least this many players when bots are on
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+
+class Room {
+  constructor(code, { bots = false, isPublic = false } = {}) {
+    this.code = code;
+    this.bots = bots;
+    this.isPublic = isPublic;
+    this.players = new Map();
+    this.bullets = [];
+    this.pickups = [];
+    this.events = [];            // queued events sent with the next snapshot
+    this.nextId = 1;
+    this.leaderId = null;
+    this.mangoAt = SK.MANGO_TREES.map(() => Date.now() + 8000);
+    this.colorIdx = 0;
+    this.startMatch();
+  }
+
+  get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
+
+  startMatch() {
+    this.phase = "playing";
+    this.phaseEndsAt = Date.now() + C.MATCH_MS;
+    this.bullets = [];
+    this.pickups = [];
+    this.leaderId = null;
+    this.results = null;
+    for (const p of this.players.values()) {
+      Object.assign(p, { kills: 0, deaths: 0, points: 0, coins: 0, streak: 0 });
+      this.spawn(p, true);
+    }
+    this.emit({ type: "match_start" });
+  }
+
+  endMatch() {
+    this.phase = "results";
+    this.phaseEndsAt = Date.now() + C.RESULTS_MS;
+    this.bullets = [];
+    const ranking = this.ranking();
+    const districts = this.districtRanking();
+    this.results = {
+      players: ranking.map((p, i) => ({ id: p.id, place: i + 1, name: p.name, district: p.district, kills: p.kills, deaths: p.deaths, points: p.points, coins: p.coins, color: p.color, bot: p.bot })),
+      districts,
+    };
+    this.emit({ type: "match_end", results: this.results });
+  }
+
+  ranking() {
+    return [...this.players.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.points - a.points || a.joinedAt - b.joinedAt);
+  }
+
+  districtRanking() {
+    const map = new Map();
+    for (const p of this.players.values()) {
+      const d = map.get(p.district) || { district: p.district, players: 0, kills: 0 };
+      d.players++; d.kills += p.kills;
+      map.set(p.district, d);
+    }
+    return [...map.values()].sort((a, b) => b.kills - a.kills || b.players - a.players);
+  }
+
+  emit(ev) { this.events.push(ev); }
+
+  addPlayer({ id, name, district, bot = false }) {
+    const p = {
+      id, name, district, bot,
+      color: COLORS[this.colorIdx++ % COLORS.length],
+      x: 0, y: 0, a: 0, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0,
+      kills: 0, deaths: 0, points: 0, coins: 0, streak: 0,
+      weapon: "pistol", ammo: WEAPONS.pistol.mag, reloadUntil: 0, lastShot: 0,
+      input: { mx: 0, my: 0, a: 0, fire: false, reload: false },
+      joinedAt: Date.now(),
+      ai: bot ? { wp: null, stuck: 0, lastX: 0, lastY: 0, react: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0 } : null,
+    };
+    this.players.set(id, p);
+    this.spawn(p, true);
+    if (!bot) this.emit({ type: "joined", name, district });
+    return p;
+  }
+
+  removePlayer(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    if (!p.bot) this.emit({ type: "left", name: p.name, district: p.district });
+    if (this.leaderId === id) this.updateLeader();
+  }
+
+  spawn(p, initial = false) {
+    // pick the spawn point furthest from other living players
+    let best = null, bestD = -1;
+    for (const [sx, sy] of SK.SPAWNS) {
+      let minD = Infinity;
+      for (const o of this.players.values()) if (o !== p && o.alive) minD = Math.min(minD, Math.hypot(o.x - sx, o.y - sy));
+      const score = minD + rand(0, 250);
+      if (score > bestD) { bestD = score; best = [sx, sy]; }
+    }
+    const pos = SK.resolveCircle(best[0], best[1], C.PLAYER_R);
+    Object.assign(p, {
+      x: pos.x, y: pos.y, hp: C.MAX_HP, alive: true, respawnAt: 0,
+      shieldUntil: Date.now() + (initial ? 1000 : C.SHIELD_MS),
+      ammo: WEAPONS[p.weapon].mag, reloadUntil: 0,
+    });
+  }
+
+  setInput(id, inp) {
+    const p = this.players.get(id);
+    if (!p || p.bot || !inp || typeof inp !== "object") return;
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    p.input.mx = SK.clamp(num(inp.mx), -1, 1);
+    p.input.my = SK.clamp(num(inp.my), -1, 1);
+    p.input.a = num(inp.a);
+    p.input.fire = !!inp.fire;
+    if (inp.reload) p.input.reload = true;
+  }
+
+  // ---------------- simulation ----------------
+  tick(dt) {
+    const now = Date.now();
+    if (this.phase === "playing" && now >= this.phaseEndsAt) this.endMatch();
+    else if (this.phase === "results" && now >= this.phaseEndsAt) this.startMatch();
+
+    if (this.bots) this.balanceBots();
+    if (this.phase !== "playing") return;
+
+    for (const p of this.players.values()) {
+      if (!p.alive) {
+        if (now >= p.respawnAt) this.spawn(p);
+        continue;
+      }
+      if (p.bot) this.think(p, dt, now);
+      const pos = SK.step(p.x, p.y, p.input.mx, p.input.my, dt);
+      p.x = pos.x; p.y = pos.y; p.a = p.input.a;
+
+      const w = WEAPONS[p.weapon];
+      if (p.reloadUntil && now >= p.reloadUntil) { p.ammo = w.mag; p.reloadUntil = 0; }
+      if (p.input.reload && !p.reloadUntil && p.ammo < w.mag) p.reloadUntil = now + w.reload;
+      p.input.reload = false;
+      if (p.input.fire && !p.reloadUntil && p.ammo > 0 && now - p.lastShot >= w.interval && !SK.inKulam(p.x, p.y)) {
+        this.fire(p, w, now);
+      }
+    }
+
+    this.updateBullets(dt, now);
+    this.updatePickups(now);
+  }
+
+  fire(p, w, now) {
+    p.lastShot = now;
+    p.ammo--;
+    if (p.ammo <= 0) p.reloadUntil = now + w.reload;
+    // using a weapon removes the spawn shield
+    p.shieldUntil = Math.min(p.shieldUntil, now);
+    const ang = p.a + rand(-w.spread, w.spread);
+    const ox = p.x + Math.cos(p.a) * (C.PLAYER_R + 8), oy = p.y + Math.sin(p.a) * (C.PLAYER_R + 8);
+    if (SK.blocksBullet(ox, oy)) return; // muzzle inside a wall
+    this.bullets.push({
+      id: this.nextId++, owner: p.id, x: ox, y: oy,
+      vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
+      left: w.range, dmg: w.dmg,
+    });
+    this.emit({ type: "shot", id: p.id, x: Math.round(ox), y: Math.round(oy) });
+  }
+
+  updateBullets(dt, now) {
+    const keep = [];
+    for (const b of this.bullets) {
+      const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+      let dead = false;
+
+      // hit players along the path
+      let hit = null, hitD = Infinity;
+      for (const p of this.players.values()) {
+        if (!p.alive || p.id === b.owner) continue;
+        if (SK.segDist(p.x, p.y, b.x, b.y, nx, ny) < C.PLAYER_R + 3) {
+          const d = Math.hypot(p.x - b.x, p.y - b.y);
+          if (d < hitD) { hitD = d; hit = p; }
+        }
+      }
+      // walls along the path (sampled)
+      const segLen = Math.hypot(nx - b.x, ny - b.y), n = Math.max(1, Math.ceil(segLen / 8));
+      let wallD = Infinity;
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        if (SK.blocksBullet(b.x + (nx - b.x) * t, b.y + (ny - b.y) * t)) { wallD = segLen * t; break; }
+      }
+      if (wallD < Infinity && wallD < hitD) {
+        this.emit({ type: "spark", x: Math.round(b.x + (nx - b.x) * (wallD / segLen)), y: Math.round(b.y + (ny - b.y) * (wallD / segLen)) });
+        dead = true;
+      } else if (hit) {
+        dead = true;
+        this.damage(hit, b, now);
+      }
+      b.x = nx; b.y = ny; b.left -= segLen;
+      if (b.left <= 0) dead = true;
+      if (!dead) keep.push(b);
+    }
+    this.bullets = keep;
+  }
+
+  damage(victim, b, now) {
+    if (now < victim.shieldUntil) { this.emit({ type: "blocked", x: Math.round(victim.x), y: Math.round(victim.y) }); return; }
+    victim.hp -= b.dmg;
+    this.emit({ type: "hit", id: victim.id, by: b.owner, x: Math.round(victim.x), y: Math.round(victim.y), dmg: b.dmg });
+    if (victim.hp <= 0) this.kill(this.players.get(b.owner), victim, now);
+  }
+
+  kill(killer, victim, now) {
+    victim.hp = 0;
+    victim.alive = false;
+    victim.deaths++;
+    victim.streak = 0;
+    victim.respawnAt = now + C.RESPAWN_MS;
+
+    const wasLeader = this.leaderId === victim.id;
+    const bonus = [];
+    if (killer && killer !== victim) {
+      killer.kills++;
+      killer.points += C.KILL_POINTS;
+      killer.coins += C.KILL_COINS;
+      killer.streak++;
+      const sb = C.STREAK_BONUS[killer.streak];
+      if (sb) { killer.coins += sb; bonus.push({ label: `${killer.streak} kill streak`, coins: sb }); }
+      if (wasLeader && victim.kills > 0) { killer.coins += C.LEADER_BONUS; bonus.push({ label: "Took down the leader", coins: C.LEADER_BONUS }); }
+    }
+    this.emit({
+      type: "kill",
+      killer: killer ? { id: killer.id, name: killer.name, district: killer.district, color: killer.color } : null,
+      victim: { id: victim.id, name: victim.name, district: victim.district, color: victim.color },
+      streak: killer ? killer.streak : 0,
+      bonus,
+      respawnAt: victim.respawnAt,
+    });
+    this.updateLeader();
+  }
+
+  updateLeader() {
+    const top = this.ranking()[0];
+    const newLeader = top && top.kills > 0 ? top.id : null;
+    if (newLeader && newLeader !== this.leaderId) {
+      this.emit({ type: "new_leader", id: top.id, name: top.name, district: top.district });
+    }
+    this.leaderId = newLeader;
+  }
+
+  updatePickups(now) {
+    SK.MANGO_TREES.forEach((t, i) => {
+      if (now < this.mangoAt[i]) return;
+      this.mangoAt[i] = now + C.MANGO_EVERY_MS;
+      const near = this.pickups.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) < t.canopy + 40).length;
+      if (near >= 2) return;
+      const ang = rand(0, Math.PI * 2), d = rand(50, t.canopy - 10);
+      const pos = SK.resolveCircle(t.x + Math.cos(ang) * d, t.y + Math.sin(ang) * d, 12);
+      this.pickups.push({ id: this.nextId++, kind: "manga", x: Math.round(pos.x), y: Math.round(pos.y) });
+    });
+    this.pickups = this.pickups.filter((m) => {
+      for (const p of this.players.values()) {
+        if (p.alive && p.hp < C.MAX_HP && Math.hypot(p.x - m.x, p.y - m.y) < C.PLAYER_R + 14) {
+          p.hp = Math.min(C.MAX_HP, p.hp + C.MANGO_HEAL);
+          this.emit({ type: "pickup", id: p.id, kind: m.kind, x: m.x, y: m.y });
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  // ---------------- bots ----------------
+  balanceBots() {
+    const bots = [...this.players.values()].filter((p) => p.bot);
+    const want = Math.max(0, BOT_TARGET - this.humans);
+    if (bots.length < want && this.players.size < C.MAX_PLAYERS) {
+      const used = new Set([...this.players.values()].map((p) => p.name));
+      const name = BOT_NAMES.find((n) => !used.has(n)) || `Bot${this.nextId}`;
+      this.addPlayer({ id: `bot-${this.nextId++}`, name, district: pick(SK.DISTRICTS), bot: true });
+    } else if (bots.length > want) {
+      // remove a bot that is currently dead (or any if in results)
+      const b = bots.find((x) => !x.alive) || (this.phase === "results" ? bots[0] : null);
+      if (b) this.removePlayer(b.id);
+    }
+  }
+
+  think(p, dt, now) {
+    const ai = p.ai;
+    // find nearest visible enemy
+    let target = null, td = Infinity;
+    for (const o of this.players.values()) {
+      if (o === p || !o.alive) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (d < 950 && d < td && SK.lineClear(p.x, p.y, o.x, o.y)) { td = d; target = o; }
+    }
+
+    let mx = 0, my = 0;
+    if (target) {
+      const ang = Math.atan2(target.y - p.y, target.x - p.x);
+      ai.strafeT -= dt;
+      if (ai.strafeT <= 0) { ai.strafe *= -1; ai.strafeT = rand(0.6, 1.6); }
+      if (td > 380) { mx = Math.cos(ang); my = Math.sin(ang); }
+      else if (td < 180) { mx = -Math.cos(ang); my = -Math.sin(ang); }
+      mx += Math.cos(ang + Math.PI / 2) * ai.strafe * 0.8;
+      my += Math.sin(ang + Math.PI / 2) * ai.strafe * 0.8;
+      ai.react += dt;
+      p.input.a = ang + rand(-0.13, 0.13);
+      p.input.fire = ai.react > 0.45 && td < 720;
+    } else {
+      ai.react = 0;
+      p.input.fire = false;
+      if (!ai.wp || Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y) < 40) {
+        // wander, preferring mango if hurt
+        const mango = p.hp < 70 && this.pickups[0];
+        ai.wp = mango ? [mango.x, mango.y] : pick(SK.SPAWNS).slice();
+      }
+      const ang = Math.atan2(ai.wp[1] - p.y, ai.wp[0] - p.x);
+      mx = Math.cos(ang); my = Math.sin(ang);
+      p.input.a = ang;
+    }
+    // get out of the pond
+    if (SK.inKulam(p.x, p.y)) { mx = p.x - SK.KULAM.cx; my = p.y - SK.KULAM.cy; }
+    // unstick
+    if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5 && (mx || my)) {
+      ai.stuck += dt;
+      if (ai.stuck > 0.6) { ai.wp = pick(SK.SPAWNS).slice(); ai.stuck = 0; ai.strafe *= -1; }
+    } else ai.stuck = 0;
+    ai.lastX = p.x; ai.lastY = p.y;
+    if (p.ammo === 0 && !p.reloadUntil) p.input.reload = true;
+    p.input.mx = mx; p.input.my = my;
+  }
+
+  // ---------------- network ----------------
+  snapshot() {
+    const now = Date.now();
+    const snap = {
+      t: now,
+      code: this.code,
+      phase: this.phase,
+      timeLeft: Math.max(0, this.phaseEndsAt - now),
+      leaderId: this.leaderId,
+      players: [...this.players.values()].map((p) => ({
+        id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0,
+        x: Math.round(p.x), y: Math.round(p.y), a: +p.a.toFixed(2),
+        hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
+        k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
+      })),
+      bullets: this.bullets.map((b) => [Math.round(b.x), Math.round(b.y), +Math.atan2(b.vy, b.vx).toFixed(2)]),
+      pickups: this.pickups.map((m) => [m.id, m.x, m.y, m.kind]),
+      events: this.events,
+    };
+    if (this.phase === "results") snap.results = this.results;
+    this.events = [];
+    return snap;
+  }
+}
+
+module.exports = { Room };
