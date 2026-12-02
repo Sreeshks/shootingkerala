@@ -89,7 +89,7 @@
     const mine = latest && latest.players.find((p) => p.id === myId);
     if (!mine) return;
     const add = Math.max(0, mine.co - banked);
-    if (add) { wallet += add; banked += add; store.set("wallet", wallet); }
+    if (add) { wallet = store.get("wallet", 0) + add; banked += add; store.set("wallet", wallet); }
   }
 
   function exitGame() {
@@ -668,7 +668,7 @@
     if (mine && matchKey !== key) {
       matchKey = key;
       const add = Math.max(0, mine.coins - banked);
-      wallet += add; banked += add; store.set("wallet", wallet);
+      wallet = store.get("wallet", 0) + add; banked += add; store.set("wallet", wallet);
       $("#resEarned").textContent = `You finished ${ordinal(mine.place)}, earned ${mine.coins} coins. Wallet: ${wallet} coins`;
     }
     $("#results").classList.remove("hidden");

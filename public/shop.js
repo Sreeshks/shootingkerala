@@ -1,0 +1,152 @@
+/* Shop: buy guns, traditional dress and extras with coins. Shows a rotating 3D preview. */
+import * as THREE from "three";
+import { buildPerson, buildGun } from "./person3d.js";
+
+const SK = window.SK;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("sk-" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("sk-" + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+const owned = {
+  w: new Set(store.get("owned-w", ["pistol"])),
+  o: new Set(store.get("owned-o", ["mundu"])),
+  g: store.get("owned-g", false),
+};
+owned.w.add("pistol"); owned.o.add("mundu");
+const eq = {
+  w: owned.w.has(store.get("eq-w", "pistol")) ? store.get("eq-w", "pistol") : "pistol",
+  o: owned.o.has(store.get("eq-o", "mundu")) ? store.get("eq-o", "mundu") : "mundu",
+  g: owned.g && store.get("eq-g", false),
+};
+let tab = "guns", confirming = null, previewW = null;
+
+export function loadout() { return { weapon: eq.w, outfit: eq.o, glasses: eq.g }; }
+const wallet = () => store.get("wallet", 0);
+function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w) w.textContent = v; $("#shopWallet").textContent = v; }
+function save() {
+  store.set("owned-w", [...owned.w]); store.set("owned-o", [...owned.o]); store.set("owned-g", owned.g);
+  store.set("eq-w", eq.w); store.set("eq-o", eq.o); store.set("eq-g", eq.g);
+}
+
+// ---------------- cards ----------------
+function bar(label, v) { return `<span class="sbar"><em>${label}</em><i style="--v:${Math.round(Math.max(0.06, Math.min(1, v)) * 100)}%"></i></span>`; }
+
+function card(kind, item) {
+  const id = item.id;
+  const has = kind === "w" ? owned.w.has(id) : kind === "o" ? owned.o.has(id) : owned.g;
+  const on = kind === "w" ? eq.w === id : kind === "o" ? eq.o === id : eq.g;
+  let btn;
+  if (has) btn = kind === "g"
+    ? `<button class="sbtn ${on ? "on" : ""}" data-act="toggle-g">${on ? "Wearing ✓ · Take off" : "Wear"}</button>`
+    : `<button class="sbtn ${on ? "on" : ""}" data-act="equip" data-kind="${kind}" data-id="${id}" ${on ? "disabled" : ""}>${on ? "Equipped ✓" : "Equip"}</button>`;
+  else if (confirming === kind + id) btn = `<button class="sbtn buy confirm" data-act="buy" data-kind="${kind}" data-id="${id}">Spend ${item.price} coins?</button>`;
+  else if (wallet() >= item.price) btn = `<button class="sbtn buy" data-act="buy" data-kind="${kind}" data-id="${id}">Buy · 🪙 ${item.price}</button>`;
+  else btn = `<span class="sneed">🔒 🪙 ${item.price} · need ${item.price - wallet()} more</span>`;
+  let stats = "";
+  if (kind === "w") {
+    const dps = (item.dmg * (item.pellets || 1)) / (item.interval / 1000);
+    stats = `<div class="sstats">${bar("Damage", (item.dmg * (item.pellets || 1)) / 100)}${bar("Speed", 1 - item.interval / 2600)}${bar("Range", item.range / 1600)}${bar("Power", dps / 140)}</div>`;
+  }
+  return `<div class="scard ${on ? "on" : ""} ${has ? "" : "locked"}" data-preview="${kind}:${id}">
+    <div class="sem">${item.emoji}</div>
+    <div class="sinfo"><b>${esc(item.name)}</b> <span lang="ml">${esc(item.ml)}</span><small>${esc(item.desc)}</small>${stats}${btn}</div>
+  </div>`;
+}
+
+function render() {
+  $("#shopWallet").textContent = wallet();
+  document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
+  const list = tab === "guns" ? Object.values(SK.WEAPONS).map((w) => card("w", w))
+    : tab === "dress" ? Object.values(SK.OUTFITS).map((o) => card("o", o))
+      : Object.values(SK.EXTRAS).map((x) => card("g", x));
+  $("#shopList").innerHTML = list.join("");
+  $("#shopEquipped").innerHTML = `Wearing <b>${esc(SK.OUTFITS[eq.o].name)}</b>${eq.g ? " + 😎" : ""} · Carrying <b>${SK.WEAPONS[eq.w].emoji} ${esc(SK.WEAPONS[eq.w].name)}</b>${eq.w !== "pistol" ? " + 🔫 Pistol" : ""}`;
+  rebuildPreview();
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-stab]");
+  if (t) { tab = t.dataset.stab; confirming = null; previewW = null; render(); return; }
+  const b = e.target.closest("[data-act]");
+  if (!b || !$("#shop") || $("#shop").classList.contains("hidden")) return;
+  const { act, kind, id } = b.dataset;
+  if (act === "buy") {
+    const item = kind === "w" ? SK.WEAPONS[id] : kind === "o" ? SK.OUTFITS[id] : SK.EXTRAS.glasses;
+    if (wallet() < item.price) return;
+    if (confirming !== kind + id) { confirming = kind + id; render(); return; }
+    setWallet(wallet() - item.price);
+    if (kind === "w") { owned.w.add(id); eq.w = id; }
+    else if (kind === "o") { owned.o.add(id); eq.o = id; }
+    else { owned.g = true; eq.g = true; }
+    confirming = null; save(); render();
+    flash(`${item.emoji} ${item.name} is yours!`);
+  } else if (act === "equip") {
+    if (kind === "w") eq.w = id; else eq.o = id;
+    save(); render();
+  } else if (act === "toggle-g") { eq.g = !eq.g; save(); render(); }
+});
+document.addEventListener("mouseover", (e) => {
+  const c = e.target.closest && e.target.closest("[data-preview]");
+  if (!c || $("#shop").classList.contains("hidden")) return;
+  const [kind, id] = c.dataset.preview.split(":");
+  const want = kind === "w" ? id : null;
+  if (kind === "o" && previewO !== id) { previewO = id; rebuildPreview(); }
+  else if (want !== previewW) { previewW = want; rebuildPreview(); }
+});
+let previewO = null;
+
+function flash(msg) {
+  const f = $("#shopFlash"); f.textContent = msg; f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+}
+
+// ---------------- 3D preview ----------------
+let renderer = null, scene, camera, figure = null, raf = 0, spin = 0.6;
+function setupPreview() {
+  if (renderer) return;
+  const cv = $("#shopCanvas");
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(32, 1, 1, 1000);
+  camera.position.set(0, 70, 230); camera.lookAt(0, 52, 0);
+  scene.add(new THREE.HemisphereLight("#fff7e6", "#6b8f4a", 1.4));
+  const d = new THREE.DirectionalLight("#ffffff", 1.6); d.position.set(80, 160, 120); scene.add(d);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(46, 50, 6, 40), new THREE.MeshLambertMaterial({ color: "#c9962b" }));
+  base.position.y = -3; scene.add(base);
+  let dragX = null;
+  cv.addEventListener("pointerdown", (e) => { dragX = e.clientX; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", (e) => { if (dragX != null && figure) { figure.rotation.y += (e.clientX - dragX) * 0.02; dragX = e.clientX; } });
+  cv.addEventListener("pointerup", () => (dragX = null));
+}
+function rebuildPreview() {
+  if (!renderer) return;
+  if (figure) scene.remove(figure);
+  figure = new THREE.Group();
+  const color = "#e63946";
+  figure.add(buildPerson(previewO || eq.o, color, eq.g));
+  figure.add(buildGun(previewW || eq.w));
+  figure.rotation.y = spin;
+  scene.add(figure);
+}
+function loop() {
+  raf = requestAnimationFrame(loop);
+  const cv = $("#shopCanvas"), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  if (figure) { figure.rotation.y += 0.008; spin = figure.rotation.y; }
+  renderer.render(scene, camera);
+}
+
+export function openShop() {
+  $("#shop").classList.remove("hidden");
+  setupPreview();
+  previewO = null; previewW = null; confirming = null;
+  render();
+  cancelAnimationFrame(raf); loop();
+}
+export function closeShop() { $("#shop").classList.add("hidden"); cancelAnimationFrame(raf); }
+$("#shopClose").addEventListener("click", closeShop);
+$("#shop").addEventListener("click", (e) => { if (e.target.id === "shop") closeShop(); });

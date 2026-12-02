@@ -5,6 +5,23 @@ A multiplayer **3D third-person** shooting game (PUBG-style camera) set in Keral
 > Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
 > Slow phone? Open **`/lite.html`** for the 2D top-down version. It uses the same server and rooms, so Lite and 3D players can play together.
 
+## 🛒 Shop (Kada)
+
+Spend the coins you earn on the home screen's **🛒 Shop**. A 3D preview of your character turns as you browse.
+
+| Guns | Price | | Dress | Price |
+|---|---|---|---|---|
+| 🔫 Pistol | free | | 🤍 Mundu & banian | free |
+| 🩴 Chappal (throw) | 50 | | 🟦 Lungi | 100 |
+| 🔫 SMG | 150 | | ⚽ Football jersey | 200 |
+| 💥 Shotgun (6 pellets) | 250 | | 👮 Kerala Police | 300 |
+| 🎯 Rifle | 400 | | 🎣 Fisherman | 300 |
+| 🥥 Thenga Bomb (explodes) | 500 | | ✨ Kasavu & neriyathu | 600 |
+| 🔭 Sniper | 700 | | 🎭 Kathakali | 1500 |
+| 🍈 Chakka Bomb (big blast) | 1000 | | 😎 Cooling glass | 80 |
+
+You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapon button on a phone. Everyone in the match sees your outfit.
+
 ## 🕹 Game modes
 
 | Mode | What happens |
@@ -95,6 +112,8 @@ server/room.js     Shooting rules: movement, bullets, hits, kills, coins, respaw
 server/hide.js     Hide & Seek rules (roles, catching, seekers only receive hiders they can see)
 server/race.js     Race rules (vehicles, laps, checkpoints, positions, racing bots)
 public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
+public/person3d.js  Characters with shop outfits + weapon models
+public/shop.js     The shop (buy, equip, 3D preview)
 shared/map.js      All maps (zones, walls, trees, place names), constants, collision code. Shared by server and browser
 public/mapdraw.js  Draws any map from above (Lite view, 3D ground, minimap, full map)
 public/maps-ui.js  Map picker with coin unlocks + full map view

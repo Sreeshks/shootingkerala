@@ -325,3 +325,54 @@ body.mode-hide.hider #fireBtn { display: none; }
 #blind { z-index: 9; background: rgba(5, 8, 12, 0.94); color: #fff; text-align: center; }
 .blind-card p { font-size: 1.3rem; font-weight: 700; }
 .blind-card .count { font-size: 7rem; font-weight: 800; color: var(--gold-lt); line-height: 1; }
+
+.swap-hint { color: rgba(255,255,255,0.8); font-size: 0.85rem; text-shadow: 0 1px 0 rgba(0,0,0,0.6); }
+body.touch .swap-hint { display: none; }
+#swapBtn { right: 150px; bottom: 168px; font-size: 1.4rem; }
+body.mode-race #swapBtn, body.mode-hide #swapBtn { display: none; }
+
+/* ---------- shop ---------- */
+.wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 12px; }
+.wallet-row .wallet { margin: 0; }
+.btn-shop { background: var(--gold); color: var(--ink); box-shadow: 0 3px 0 #8a6a1c; }
+#shop { z-index: 30; background: rgba(10, 20, 14, 0.7); }
+.shop-card { position: relative; width: min(980px, 100%); max-height: 94vh; display: grid; grid-template-rows: auto 1fr; padding: 20px; overflow: hidden; }
+.shop-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.shop-head h2 { font-size: 1.8rem; line-height: 1; color: var(--green-dk); }
+.shop-head h2 span { color: var(--laterite); font-size: 1.2rem; }
+.shop-wallet { margin-left: auto; font-size: 1.3rem; background: #fff; border: 2px solid var(--gold); border-radius: 99px; padding: 2px 14px; }
+.shop-wallet b { color: var(--gold); }
+.shop-body { display: grid; grid-template-columns: 300px 1fr; gap: 16px; min-height: 0; }
+.shop-preview { display: grid; align-content: start; justify-items: center; gap: 4px; background: radial-gradient(circle at 50% 40%, #fff7e0, var(--cream-2)); border-radius: 14px; padding: 8px; }
+#shopCanvas { width: 280px; height: 320px; cursor: grab; touch-action: none; }
+.shop-eq { font-size: 0.9rem; text-align: center; }
+.shop-side { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.shop-list { overflow-y: auto; display: grid; gap: 8px; padding-right: 4px; align-content: start; touch-action: pan-y; }
+.scard { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; background: #fff; border: 2px solid var(--cream-2); }
+.scard.on { border-color: var(--green); }
+.scard.locked .sem { filter: grayscale(0.3); }
+.sem { font-size: 2.2rem; text-align: center; }
+.sinfo { display: grid; gap: 2px; }
+.sinfo b { font-size: 1.05rem; line-height: 1.1; }
+.sinfo span[lang="ml"] { color: var(--laterite); font-weight: 700; font-size: 0.85rem; }
+.sinfo small { color: var(--ink-2); font-size: 0.82rem; }
+.sstats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 3px 0; }
+.sbar { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--ink-2); }
+.sbar em { font-style: normal; }
+.sbar i { height: 5px; border-radius: 9px; background: var(--cream-2); overflow: hidden; display: block; }
+.sbar i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--laterite); }
+.sbtn { justify-self: start; margin-top: 4px; border: 0; border-radius: 99px; padding: 4px 14px; font-weight: 800; font-size: 0.85rem; background: var(--green); color: #fff; }
+.sbtn.buy { background: var(--gold); color: var(--ink); }
+.sbtn.confirm { background: var(--laterite); color: #fff; }
+.sbtn.on, .sbtn:disabled { background: var(--cream-2); color: var(--green); cursor: default; }
+.sneed { margin-top: 3px; font-size: 0.8rem; font-weight: 700; color: var(--ink-2); }
+.shop-flash { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--green); color: #fff; padding: 8px 18px; border-radius: 99px; font-weight: 800; opacity: 0; pointer-events: none; }
+.shop-flash.show { animation: flashMsg 2s ease both; }
+@keyframes flashMsg { 0% { opacity: 0; transform: translate(-50%, 10px); } 15%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+@media (max-width: 760px) {
+  .shop-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .shop-preview { grid-template-columns: 150px 1fr; align-items: center; }
+  #shopCanvas { width: 150px; height: 170px; }
+  .shop-card { padding: 14px; }
+  .wallet-row { flex-wrap: wrap; }
+}

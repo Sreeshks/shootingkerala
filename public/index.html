@@ -52,7 +52,10 @@
         <p class="muted small">Track: <b>Kerala Circuit</b> · 3 laps past paddy, a canal bridge and the chayakada hairpin</p>
       </div>
 
-      <div class="wallet">Wallet: <b id="walletAmt">0</b> coins</div>
+      <div class="wallet-row">
+        <button class="btn btn-shop" id="shopBtn">🛒 Shop · guns &amp; dress</button>
+        <div class="wallet">Wallet: <b id="walletAmt">0</b> coins</div>
+      </div>
 
       <button class="btn btn-main" id="quickBtn">Quick play</button>
 
@@ -74,8 +77,7 @@
       <p class="err" id="homeErr" role="alert"></p>
 
       <div class="soon">
-        <span>🛒 Gun shop and outfits arrive in the next update. Your coins are saved until then.</span>
-        <br /><a href="lite.html" id="liteLink">Slow phone? Play Lite mode (2D)</a>
+        <a href="lite.html" id="liteLink">Slow phone? Play Lite mode (2D)</a>
       </div>
 
       <details class="how">
@@ -83,6 +85,7 @@
         <ul>
           <li><b>PC:</b> click the game to lock the mouse. Move the mouse to look around, WASD to move, click to shoot, R to reload, M for the full map, hold Tab for the scoreboard, Esc to free the mouse.</li>
           <li><b>Phone:</b> left stick to move, drag the right side of the screen to look, and hold FIRE to shoot.</li>
+          <li><b>Weapons:</b> buy them in the 🛒 Shop. You carry your gun plus the pistol. Press Q (or tap the weapon button) to switch.</li>
           <li><b>Race:</b> W/↑ gas, S/↓ brake, A/D or ←/→ steer, R puts you back on the track. Phone: ◀ ▶ to steer, GAS and BRAKE.</li>
           <li><b>Hide &amp; Seek:</b> hiders get 30 seconds to hide. Seekers catch a hider by getting close and clicking (or tapping CATCH). Caught hiders become seekers.</li>
           <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
@@ -140,10 +143,11 @@
         <span id="hpTxt">100</span>
       </div>
       <div class="ammo-row">
-        <span class="gun">🔫 Pistol</span>
+        <span class="gun" id="gunName">🔫 Pistol</span>
         <span id="ammoTxt">12 / 12</span>
         <span class="coins">🪙 <b id="coinTxt">0</b></span>
       </div>
+      <div class="swap-hint" id="swapHint"></div>
     </div>
 
     <canvas id="minimap" width="180" height="120"></canvas>
@@ -156,6 +160,7 @@
       <button class="tbtn fire" id="fireBtn">FIRE</button>
       <button class="tbtn fire small" id="fireBtnL">🔫</button>
       <button class="tbtn" id="reloadBtn">R</button>
+      <button class="tbtn" id="swapBtn" aria-label="Switch weapon"></button>
       <button class="tbtn" id="scoreBtn">🏆</button>
       <button class="tbtn race-btn" id="steerL" aria-label="Steer left">◀</button>
       <button class="tbtn race-btn" id="steerR" aria-label="Steer right">▶</button>
@@ -212,6 +217,33 @@
       </div>
       <p class="earned" id="resEarned"></p>
       <p class="muted">Next match in <b id="nextIn">15</b>s</p>
+    </div>
+  </div>
+
+  <!-- shop -->
+  <div id="shop" class="overlay hidden">
+    <div class="shop-card kasavu">
+      <div class="shop-head">
+        <div><h2>Kada <span lang="ml">കട</span></h2><p class="muted small">Buy guns and traditional dress with your coins</p></div>
+        <div class="shop-wallet">🪙 <b id="shopWallet">0</b></div>
+        <button class="close" id="shopClose" aria-label="Close shop">✕</button>
+      </div>
+      <div class="shop-body">
+        <div class="shop-preview">
+          <canvas id="shopCanvas"></canvas>
+          <p class="muted small">Drag to turn · hover an item to try it</p>
+          <p class="shop-eq" id="shopEquipped"></p>
+        </div>
+        <div class="shop-side">
+          <div class="tabs">
+            <button class="tab active" data-stab="guns">🔫 Guns</button>
+            <button class="tab" data-stab="dress">👕 Dress</button>
+            <button class="tab" data-stab="extras">😎 Extras</button>
+          </div>
+          <div class="shop-list" id="shopList"></div>
+        </div>
+      </div>
+      <div class="shop-flash" id="shopFlash"></div>
     </div>
   </div>
 

@@ -2,6 +2,8 @@
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
 import { buildVehicle } from "./vehicles3d.js";
+import { buildPerson, buildGun, projectileMesh } from "./person3d.js";
+import { loadout, openShop } from "./shop.js";
 
 const SK = window.SK;
 const { C, WEAPONS, DISTRICTS, VEHICLES } = SK;
@@ -86,13 +88,14 @@ function join(mode) {
   if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
   store.set("name", name); store.set("district", districtIn.value); setErr("");
   document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-  socket.emit("join", { mode, gameMode, vehicle, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : MapUI.selected() }, (res) => {
+  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : MapUI.selected() }, (res) => {
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
     if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
     startGame(res);
   });
 }
 $("#quickBtn").onclick = () => join("quick");
+$("#shopBtn").onclick = () => openShop();
 $("#createBtn").onclick = () => join("create");
 $("#joinBtn").onclick = () => join("join");
 codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join("join"); });
@@ -142,7 +145,7 @@ function bankCoins() {
   const mine = latest && latest.players.find((p) => p.id === myId);
   if (!mine) return;
   const add = Math.max(0, mine.co - banked);
-  if (add) { wallet += add; banked += add; store.set("wallet", wallet); }
+  if (add) { wallet = store.get("wallet", 0) + add; banked += add; store.set("wallet", wallet); }
 }
 
 function exitGame() {
@@ -153,7 +156,7 @@ function exitGame() {
   MapUI.closeFull();
   ["#hud", "#death", "#results", "#scoreboard", "#touch"].forEach((s) => $(s).classList.add("hidden"));
   $("#home").classList.remove("hidden");
-  $("#walletAmt").textContent = wallet;
+  $("#walletAmt").textContent = store.get("wallet", 0);
   codeIn.value = roomCode;
   for (const av of avatars.values()) av.dispose();
   avatars.clear();
@@ -210,6 +213,7 @@ function handleEvents(s) {
     switch (e.type) {
       case "shot": fxFlash(e.x, e.y); sfx("shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break;
       case "spark": fxSpark(e.x, e.y); break;
+      case "boom": fxBoom(e.x, e.y, e.r); sfx("boom", e.x, e.y); break;
       case "blocked": fxRing(e.x, e.y); break;
       case "hit":
         dmgText(e.x, e.y, "-" + e.dmg, e.by === myId ? "mine" : "");
@@ -589,28 +593,13 @@ class Avatar {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    const white = cachedMat("#f4f1e6"), skin = cachedMat(SKIN), black = cachedMat("#1b1410"), gold = cachedMat("#c9962b");
-    // mundu (lower body) with kasavu border
-    const mundu = shadow(new THREE.Mesh(new THREE.CylinderGeometry(11, 15, 38, 12), white)); mundu.position.y = 19;
-    const border = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 15.6, 4, 12), gold); border.position.y = 3;
-    const feet = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 16), black); feet.position.set(4, 1, 0);
-    // banian (upper body)
-    const torso = shadow(new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 30, 12), white)); torso.position.y = 53;
-    // thorthu (towel) on the shoulder in the player's colour
-    const towel = new THREE.Mesh(new THREE.BoxGeometry(6, 34, 26.5), cachedMat(p.c)); towel.position.set(0, 55, 0); towel.rotation.x = 0.55;
-    // head, hair, moustache
-    const head = shadow(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), skin)); head.position.y = 78;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(10.6, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.2), black); hair.position.set(-1.5, 79, 0); hair.rotation.z = 0.35;
-    const stache = new THREE.Mesh(new THREE.BoxGeometry(2, 2.2, 9), black); stache.position.set(9.6, 75.5, 0);
-    // arms forward holding the pistol
-    const armGeo = new THREE.CylinderGeometry(3.6, 3.2, 26, 8); armGeo.rotateZ(Math.PI / 2); armGeo.translate(13, 0, 0);
-    const armL = new THREE.Mesh(armGeo, skin); armL.position.set(0, 60, -9); armL.rotation.y = 0.35;
-    const armR = new THREE.Mesh(armGeo, skin); armR.position.set(0, 60, 9); armR.rotation.y = -0.35;
-    const gun = shadow(new THREE.Mesh(new THREE.BoxGeometry(18, 6, 4), cachedMat("#2a2a2a"))); gun.position.set(30, GUN_Y + 2, 0);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 4), cachedMat("#3a3a3a")); grip.position.set(24, GUN_Y - 3, 0);
-    this.band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 14), cachedMat("#d6362b")); this.band.position.y = 81; this.band.visible = false;
-    this.gunParts = [gun, grip];
-    this.body.add(mundu, border, feet, torso, towel, head, hair, stache, armL, armR, gun, grip, this.band);
+    this.outfit = p.o || "mundu";
+    const person = buildPerson(this.outfit, p.c, !!p.gl);
+    this.body.add(person);
+    this.band = person.userData.band;
+    this.gunId = p.w || "pistol";
+    this.gun = buildGun(this.gunId, GUN_Y);
+    this.body.add(this.gun);
     // spawn shield bubble
     this.shield = new THREE.Mesh(new THREE.SphereGeometry(48, 16, 12), new THREE.MeshBasicMaterial({ color: "#ffd75a", transparent: true, opacity: 0.18, depthWrite: false }));
     this.shield.position.y = 45; this.shield.visible = false;
@@ -663,7 +652,8 @@ class Avatar {
     this.label.visible = !isMe && !seekerView;
     if (this.label.visible) this.drawLabel(p, leader);
     this.band.visible = p.r === "s";
-    for (const g of this.gunParts) g.visible = curMode !== "hide";
+    if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
+    this.gun.visible = curMode !== "hide";
   }
   dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
 }
@@ -715,6 +705,7 @@ class RaceCar {
 const bulletGeo = new THREE.BoxGeometry(34, 2.2, 2.2);
 const bulletMat = new THREE.MeshBasicMaterial({ color: "#fff2a8" });
 const bulletPool = [];
+const specialPool = { chappal: [], thenga: [], chakka: [] };
 function bulletMesh(i) { if (!bulletPool[i]) { bulletPool[i] = new THREE.Mesh(bulletGeo, bulletMat); scene.add(bulletPool[i]); } return bulletPool[i]; }
 
 const mangoMeshes = new Map();
@@ -741,11 +732,21 @@ function fxPuff(x, y) {
   for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(12, 8, 6), puffMat.clone()); s.userData.dir = new THREE.Vector3(Math.cos(i * 0.8), 0.4 + (i % 3) * 0.3, Math.sin(i * 0.8)); s.position.y = 40; g.add(s); }
   g.position.set(x, 0, y); scene.add(g); fx.push({ o: g, t: performance.now(), life: 650, k: "puff" });
 }
+function fxBoom(x, y, r) {
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: "#ffb347", transparent: true, opacity: 0.85, depthWrite: false }));
+  ball.position.set(x, 30, y); ball.userData.r = r; scene.add(ball);
+  fx.push({ o: ball, t: performance.now(), life: 450, k: "boom" });
+  fxPuff(x, y);
+  const d = Math.hypot(x - me.x, y - me.y);
+  if (d < 600) shake = Math.max(shake, 14 * (1 - d / 600));
+}
+let shake = 0;
 function updateFx(nowP) {
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i], k = (nowP - f.t) / f.life;
     if (k >= 1) { scene.remove(f.o); f.o.traverse((o) => { if (o.material) o.material.dispose(); if (o.geometry && f.k !== "flash" && f.k !== "spark") o.geometry.dispose(); }); fx.splice(i, 1); continue; }
     if (f.k === "flash" || f.k === "spark") f.o.material.opacity = 1 - k;
+    else if (f.k === "boom") { f.o.scale.setScalar(f.o.userData.r * (0.3 + k * 0.9)); f.o.material.opacity = 0.85 * (1 - k); f.o.material.color.setHSL(0.08 - k * 0.06, 1, 0.6 - k * 0.3); }
     else if (f.k === "ring") { f.o.material.opacity = 0.5 * (1 - k); f.o.scale.setScalar(1 + k * 0.3); }
     else if (f.k === "puff") f.o.children.forEach((s) => { s.position.set(s.userData.dir.x * k * 45, 40 + s.userData.dir.y * k * 45, s.userData.dir.z * k * 45); s.material.opacity = 1 - k; s.scale.setScalar(1 - k * 0.4); });
   }
@@ -772,7 +773,7 @@ function hurtFlash() { const d = $("#hurt"); d.classList.remove("on"); void d.of
 
 // ---------------- input ----------------
 const keys = new Set();
-let mouseDown = false, wantReload = false;
+let mouseDown = false, wantReload = false, wantSwap = false;
 const touchIn = { mx: 0, my: 0, fire: false, lookId: null, lx: 0, ly: 0 };
 const SENS = 0.0024, TOUCH_SENS = 0.0065;
 
@@ -780,6 +781,7 @@ addEventListener("keydown", (e) => {
   if (!inGame) return;
   keys.add(e.code);
   if (e.code === "KeyR") wantReload = true;
+  if (e.code === "KeyQ") wantSwap = true;
   if (e.code === "Tab") { e.preventDefault(); openSb(true); }
   if (e.code === "KeyN") { muted = !muted; store.set("muted", muted); }
   if (e.code === "KeyM") toggleMap();
@@ -859,6 +861,7 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
   b.addEventListener("touchend", up); b.addEventListener("touchcancel", up);
 }
 $("#reloadBtn").onclick = () => (wantReload = true);
+$("#swapBtn").onclick = () => (wantSwap = true);
 const raceBtn = { L: false, R: false, gas: false, brake: false, reset: false };
 for (const [id, k] of [["#steerL", "L"], ["#steerR", "R"], ["#gasBtn", "gas"], ["#brakeBtn", "brake"]]) {
   const b = $(id);
@@ -928,6 +931,7 @@ function updateCamera(dt) {
   camPos.copy(camTarget).addScaledVector(lookDir, -dist);
   if (camPos.y < 12) camPos.y = 12;
   camera.position.lerp(camPos, Math.min(1, dt * 18));
+  if (shake > 0.2) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= 0.85; }
   camera.lookAt(camTarget.clone().addScaledVector(lookDir, 300));
   // keep the sun's shadow box centred on us
   sun.position.set(me.x - 500, 900, me.y - 300); sun.target.position.set(me.x, 0, me.y);
@@ -941,12 +945,12 @@ function sfx(kind, x, y) {
   let vol = 0.25;
   if (x != null) { const d = Math.hypot(x - me.x, y - me.y); vol = 0.22 * Math.max(0, 1 - d / 1300); if (vol < 0.01) return; }
   const t = actx.currentTime;
-  if (kind === "shot") {
-    const len = 0.11, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), d = buf.getChannelData(0);
+  if (kind === "shot" || kind === "boom") {
+    const len = kind === "boom" ? 0.6 : 0.11, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
     const src = actx.createBufferSource(); src.buffer = buf;
-    const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1900;
-    const g = actx.createGain(); g.gain.value = vol;
+    const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = kind === "boom" ? 500 : 1900;
+    const g = actx.createGain(); g.gain.value = kind === "boom" ? vol * 2.5 : vol;
     src.connect(f).connect(g).connect(actx.destination); src.start(t);
     return;
   }
@@ -1098,8 +1102,8 @@ function frame(nowP) {
     else updateHideHud(mine);
   }
   if (nowP - lastSend > 33) {
-    socket.emit("input", { mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload });
-    wantReload = false; lastSend = nowP;
+    socket.emit("input", { mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap });
+    wantReload = false; wantSwap = false; lastSend = nowP;
   }
 
   // avatars
@@ -1109,6 +1113,7 @@ function frame(nowP) {
     const p = p0.id === myId ? { ...p0, x: me.x, y: me.y, a: inp.a } : p0;
     seen.add(p.id);
     let av = avatars.get(p.id);
+    if (av && av.outfit !== (p.o || "mundu")) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
   }
@@ -1116,13 +1121,23 @@ function frame(nowP) {
 
   // bullets
   const since = (Date.now() - latest.recv) / 1000;
-  latest.bullets.forEach(([x, y, a], i) => {
-    const m = bulletMesh(i);
-    m.visible = true;
-    m.position.set(x + Math.cos(a) * WEAPONS.pistol.speed * since, GUN_Y + 2, y + Math.sin(a) * WEAPONS.pistol.speed * since);
-    m.rotation.y = -a;
-  });
-  for (let i = latest.bullets.length; i < bulletPool.length; i++) bulletPool[i].visible = false;
+  let bi = 0;
+  const used = { chappal: 0, thenga: 0, chakka: 0 };
+  for (const [x, y, a, k] of latest.bullets) {
+    const w = WEAPONS[k] || WEAPONS.pistol;
+    const px = x + Math.cos(a) * w.speed * since, pz = y + Math.sin(a) * w.speed * since;
+    if (used[k] != null) {
+      const pool = specialPool[k];
+      if (!pool[used[k]]) { pool[used[k]] = projectileMesh(k); scene.add(pool[used[k]]); }
+      const m = pool[used[k]++];
+      m.visible = true; m.position.set(px, GUN_Y + 6, pz); m.rotation.set(nowP / 80, -a, nowP / 120);
+    } else {
+      const m = bulletMesh(bi++);
+      m.visible = true; m.position.set(px, GUN_Y + 2, pz); m.rotation.y = -a;
+    }
+  }
+  for (let i = bi; i < bulletPool.length; i++) bulletPool[i].visible = false;
+  for (const k in specialPool) for (let i = used[k]; i < specialPool[k].length; i++) specialPool[k][i].visible = false;
 
   // mangoes
   const live = new Set();
@@ -1155,7 +1170,13 @@ function updateHud(s) {
   $("#hpFill").classList.toggle("low", mine.hp <= 35);
   $("#hpTxt").textContent = Math.max(0, mine.hp);
   const ammo = $("#ammoTxt");
-  ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : `${mine.am} / ${WEAPONS.pistol.mag}`;
+  const wpn = WEAPONS[mine.w] || WEAPONS.pistol;
+  ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : `${mine.am} / ${wpn.mag}`;
+  $("#gunName").textContent = `${wpn.emoji} ${wpn.name}`;
+  const nextW = WEAPONS[mine.w2];
+  $("#swapBtn").textContent = nextW ? nextW.emoji : "";
+  $("#swapBtn").classList.toggle("hidden", !nextW || curMode !== "shoot" && curMode !== "adventure");
+  $("#swapHint").textContent = nextW ? `Q: ${nextW.name}` : "";
   ammo.classList.toggle("reload", !!mine.rl);
   $("#coinTxt").textContent = mine.co;
   const ranked = sortFor(s.players);
@@ -1329,7 +1350,7 @@ function showResults(s) {
   if (mine && matchKey !== key) {
     matchKey = key;
     const add = Math.max(0, mine.coins - banked);
-    wallet += add; banked += add; store.set("wallet", wallet);
+    wallet = store.get("wallet", 0) + add; banked += add; store.set("wallet", wallet);
     $("#resEarned").textContent = `You finished ${ordinal(mine.place)}, earned ${mine.coins} coins. Wallet: ${wallet} coins`;
   }
   $("#results").classList.remove("hidden");

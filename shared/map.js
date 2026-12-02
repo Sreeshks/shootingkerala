@@ -23,9 +23,29 @@
     MANGO_HEAL: 25,
   };
 
+  // price in coins (0 = free). pellets > 1 = shotgun spread; boom = explodes with this radius
   const WEAPONS = {
-    pistol: { name: "Pistol", dmg: 20, interval: 330, mag: 12, reload: 1500, speed: 950, range: 760, spread: 0.035 },
+    pistol:  { id: "pistol",  name: "Pistol",      ml: "പിസ്റ്റൾ",   emoji: "🔫", price: 0,    dmg: 20, interval: 330,  mag: 12, reload: 1500, speed: 950,  range: 760,  spread: 0.035, desc: "Reliable starter gun" },
+    chappal: { id: "chappal", name: "Chappal",     ml: "ചെരുപ്പ്",   emoji: "🩴", price: 50,   dmg: 35, interval: 650,  mag: 2,  reload: 1100, speed: 650,  range: 460,  spread: 0.02,  desc: "Throw your slipper. Hurts more than you think" },
+    smg:     { id: "smg",     name: "SMG",         ml: "എസ്.എം.ജി",  emoji: "🔫", price: 150,  dmg: 12, interval: 95,   mag: 30, reload: 1900, speed: 1000, range: 650,  spread: 0.09,  desc: "Sprays bullets fast, short range" },
+    shotgun: { id: "shotgun", name: "Shotgun",     ml: "ഷോട്ട്ഗൺ",  emoji: "💥", price: 250,  dmg: 9,  interval: 800,  mag: 6,  reload: 2200, speed: 900,  range: 420,  spread: 0.2, pellets: 6, desc: "6 pellets. Deadly up close" },
+    rifle:   { id: "rifle",   name: "Rifle",       ml: "റൈഫിൾ",     emoji: "🎯", price: 400,  dmg: 25, interval: 190,  mag: 24, reload: 2000, speed: 1150, range: 900,  spread: 0.04,  desc: "Strong all-rounder" },
+    thenga:  { id: "thenga",  name: "Thenga Bomb", ml: "തേങ്ങാ ബോംബ്", emoji: "🥥", price: 500, dmg: 70, interval: 1500, mag: 3,  reload: 2500, speed: 600,  range: 520,  spread: 0.02, boom: 120, desc: "Throw a coconut that explodes" },
+    sniper:  { id: "sniper",  name: "Sniper",      ml: "സ്നൈപ്പർ",   emoji: "🔭", price: 700,  dmg: 90, interval: 1300, mag: 5,  reload: 2600, speed: 1800, range: 1600, spread: 0.004, desc: "One shot, almost one kill" },
+    chakka:  { id: "chakka",  name: "Chakka Bomb", ml: "ചക്ക ബോംബ്", emoji: "🍈", price: 1000, dmg: 100, interval: 2500, mag: 2, reload: 3000, speed: 480,  range: 400,  spread: 0.02, boom: 170, desc: "Heavy jackfruit. Huge blast" },
   };
+
+  // outfits are looks only (no power). Colours used by the 3D model.
+  const OUTFITS = {
+    mundu:     { id: "mundu",     name: "Mundu & banian",  ml: "മുണ്ട്",        emoji: "🤍", price: 0,    top: "#f4f1e6", bottom: "#f4f1e6", border: "#c9962b", desc: "Classic white mundu with a gold border" },
+    lungi:     { id: "lungi",     name: "Lungi",           ml: "ലുങ്കി",        emoji: "🟦", price: 100,  top: "#f4f1e6", bottom: "#2d5fa8", check: "#16386e", border: "#16386e", desc: "Blue checked lungi" },
+    jersey:    { id: "jersey",    name: "Football jersey", ml: "ജേഴ്സി",        emoji: "⚽", price: 200,  top: "#f5d000", bottom: "#1f4fa3", border: "#1f4fa3", shorts: true, desc: "Yellow jersey, blue shorts" },
+    police:    { id: "police",    name: "Kerala Police",   ml: "പോലീസ്",       emoji: "👮", price: 300,  top: "#b59a5b", bottom: "#a88d50", border: "#5b4a24", cap: "#2a3a6b", belt: true, desc: "Khaki uniform with a cap" },
+    fisher:    { id: "fisher",    name: "Fisherman",       ml: "മീൻപിടുത്തക്കാരൻ", emoji: "🎣", price: 300, top: "#c94b3a", bottom: "#e07b2e", border: "#7a3a14", headband: true, desc: "Orange lungi and a towel tied on the head" },
+    kasavu:    { id: "kasavu",    name: "Kasavu & neriyathu", ml: "കസവ്",       emoji: "✨", price: 600,  top: "#fbf6e6", bottom: "#fbf6e6", border: "#e0b23a", shawl: "#e0b23a", desc: "Festival white with a wide gold kasavu" },
+    kathakali: { id: "kathakali", name: "Kathakali",       ml: "കഥകളി",        emoji: "🎭", price: 1500, top: "#c8302a", bottom: "#fbf6e6", border: "#c8302a", face: "#2f9e4a", crown: true, skirt: true, desc: "Green face paint, big crown and the full skirt" },
+  };
+  const EXTRAS = { glasses: { id: "glasses", name: "Cooling glass", ml: "കൂളിങ് ഗ്ലാസ്", emoji: "😎", price: 80, desc: "Looks cool on every outfit" } };
 
   const DISTRICTS = [
     "Thiruvananthapuram", "Kollam", "Pathanamthitta", "Alappuzha", "Kottayam", "Idukki", "Ernakulam",
@@ -441,7 +461,7 @@
   }
 
   const SK = {
-    C, WEAPONS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
+    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

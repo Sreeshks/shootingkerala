@@ -72,13 +72,20 @@ class Room {
 
   emit(ev) { this.events.push(ev); }
 
-  addPlayer({ id, name, district, bot = false }) {
+  addPlayer({ id, name, district, bot = false, weapon = "pistol", outfit = "mundu", glasses = false }) {
+    if (bot) {
+      weapon = pick(["pistol", "pistol", "smg", "rifle", "shotgun"]);
+      outfit = pick(Object.keys(SK.OUTFITS));
+      glasses = Math.random() < 0.3;
+    }
+    const loadout = [...new Set([WEAPONS[weapon] ? weapon : "pistol", "pistol"])];
     const p = {
       id, name, district, bot,
       color: COLORS[this.colorIdx++ % COLORS.length],
       x: 0, y: 0, a: 0, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0,
       kills: 0, deaths: 0, points: 0, coins: 0, streak: 0,
-      weapon: "pistol", ammo: WEAPONS.pistol.mag, reloadUntil: 0, lastShot: 0,
+      loadout, wi: 0, weapon: loadout[0], ammo: WEAPONS[loadout[0]].mag, ammoBy: {}, reloadUntil: 0, lastShot: 0,
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
       input: { mx: 0, my: 0, a: 0, fire: false, reload: false },
       joinedAt: Date.now(),
       ai: bot ? { wp: null, stuck: 0, lastX: 0, lastY: 0, react: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0 } : null,
@@ -110,7 +117,7 @@ class Room {
     Object.assign(p, {
       x: pos.x, y: pos.y, hp: C.MAX_HP, alive: true, respawnAt: 0,
       shieldUntil: Date.now() + (initial ? 1000 : C.SHIELD_MS),
-      ammo: WEAPONS[p.weapon].mag, reloadUntil: 0,
+      ammo: WEAPONS[p.weapon].mag, reloadUntil: 0, ammoBy: Object.fromEntries(p.loadout.map((w) => [w, WEAPONS[w].mag])),
     });
   }
 
@@ -123,6 +130,7 @@ class Room {
     p.input.a = num(inp.a);
     p.input.fire = !!inp.fire;
     if (inp.reload) p.input.reload = true;
+    if (inp.sw) p.input.sw = true;
   }
 
   // ---------------- simulation ----------------
@@ -143,6 +151,15 @@ class Room {
       const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt);
       p.x = pos.x; p.y = pos.y; p.a = p.input.a;
 
+      if (p.input.sw && p.loadout.length > 1) {
+        p.ammoBy[p.weapon] = p.ammo;
+        p.wi = (p.wi + 1) % p.loadout.length;
+        p.weapon = p.loadout[p.wi];
+        p.ammo = p.ammoBy[p.weapon] ?? WEAPONS[p.weapon].mag;
+        p.reloadUntil = 0;
+        p.lastShot = now - WEAPONS[p.weapon].interval + 250;
+      }
+      p.input.sw = false;
       const w = WEAPONS[p.weapon];
       if (p.reloadUntil && now >= p.reloadUntil) { p.ammo = w.mag; p.reloadUntil = 0; }
       if (p.input.reload && !p.reloadUntil && p.ammo < w.mag) p.reloadUntil = now + w.reload;
@@ -162,15 +179,17 @@ class Room {
     if (p.ammo <= 0) p.reloadUntil = now + w.reload;
     // using a weapon removes the spawn shield
     p.shieldUntil = Math.min(p.shieldUntil, now);
-    const ang = p.a + rand(-w.spread, w.spread);
     const ox = p.x + Math.cos(p.a) * (C.PLAYER_R + 8), oy = p.y + Math.sin(p.a) * (C.PLAYER_R + 8);
     if (SK.blocksBullet(this.map, ox, oy)) return; // muzzle inside a wall
-    this.bullets.push({
-      id: this.nextId++, owner: p.id, x: ox, y: oy,
-      vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
-      left: w.range, dmg: w.dmg,
-    });
-    this.emit({ type: "shot", id: p.id, x: Math.round(ox), y: Math.round(oy) });
+    for (let i = 0; i < (w.pellets || 1); i++) {
+      const ang = p.a + rand(-w.spread, w.spread);
+      this.bullets.push({
+        id: this.nextId++, owner: p.id, x: ox, y: oy,
+        vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
+        left: w.range * (w.pellets ? rand(0.8, 1) : 1), dmg: w.dmg, kind: w.id, boom: w.boom || 0,
+      });
+    }
+    this.emit({ type: "shot", id: p.id, w: w.id, x: Math.round(ox), y: Math.round(oy) });
   }
 
   updateBullets(dt, now) {
@@ -196,17 +215,29 @@ class Room {
         if (SK.blocksBullet(this.map, b.x + (nx - b.x) * t, b.y + (ny - b.y) * t)) { wallD = segLen * t; break; }
       }
       if (wallD < Infinity && wallD < hitD) {
-        this.emit({ type: "spark", x: Math.round(b.x + (nx - b.x) * (wallD / segLen)), y: Math.round(b.y + (ny - b.y) * (wallD / segLen)) });
+        const hx = b.x + (nx - b.x) * (wallD / segLen) - Math.sign(b.vx) * 4, hy = b.y + (ny - b.y) * (wallD / segLen) - Math.sign(b.vy) * 4;
+        if (b.boom) this.explode(b, hx, hy, now);
+        else this.emit({ type: "spark", x: Math.round(hx), y: Math.round(hy) });
         dead = true;
       } else if (hit) {
         dead = true;
-        this.damage(hit, b, now);
+        if (b.boom) this.explode(b, hit.x, hit.y, now); else this.damage(hit, b, now);
       }
       b.x = nx; b.y = ny; b.left -= segLen;
-      if (b.left <= 0) dead = true;
+      if (b.left <= 0 && !dead) { dead = true; if (b.boom) this.explode(b, b.x, b.y, now); }
       if (!dead) keep.push(b);
     }
     this.bullets = keep;
+  }
+
+  explode(b, x, y, now) {
+    this.emit({ type: "boom", x: Math.round(x), y: Math.round(y), r: b.boom });
+    for (const p of [...this.players.values()]) {
+      if (!p.alive || p.id === b.owner) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d > b.boom + C.PLAYER_R || !SK.lineClear(this.map, x, y, p.x, p.y)) continue;
+      this.damage(p, { owner: b.owner, dmg: Math.round(b.dmg * (1 - 0.5 * Math.min(1, d / b.boom))) }, now);
+    }
   }
 
   damage(victim, b, now) {
@@ -359,8 +390,9 @@ class Room {
         x: Math.round(p.x), y: Math.round(p.y), a: +p.a.toFixed(2),
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
+        w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses ? 1 : 0,
       })),
-      bullets: this.bullets.map((b) => [Math.round(b.x), Math.round(b.y), +Math.atan2(b.vy, b.vx).toFixed(2)]),
+      bullets: this.bullets.map((b) => [Math.round(b.x), Math.round(b.y), +Math.atan2(b.vy, b.vx).toFixed(2), b.kind]),
       pickups: this.pickups.map((m) => [m.id, m.x, m.y, m.kind]),
       events: this.events,
     };
