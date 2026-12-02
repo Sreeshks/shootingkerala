@@ -1555,19 +1555,21 @@ function driveFrame(nowP, dt, mine) {
   const inp = readRaceInput();
   const car = latest.cars.find((c) => c[0] === mine.cr);
   if (car) {
-    const lag = rtt / 2000 + (Date.now() - latest.recv) / 1000;
-    const sx = car[2] + Math.cos(car[4]) * car[5] * lag, sy = car[3] + Math.sin(car[4]) * car[5] * lag;
-    if (!myDrive.ready || myDrive.id !== car[0]) Object.assign(myDrive, { x: sx, y: sy, h: car[4], s: car[5], vx: Math.cos(car[4]) * car[5], vy: Math.sin(car[4]) * car[5], veh: car[1], id: car[0], ready: true });
-    else {
-      SK.driveStep(MAP, myDrive, inp.th, inp.st, dt);
-      const ex = sx - myDrive.x, ey = sy - myDrive.y, err = Math.hypot(ex, ey);
-      if (err > 220) myDrive.ready = false;
-      else if (err > 45) { const kk = Math.min(1, dt * 2.5); myDrive.x += ex * kk; myDrive.y += ey * kk; }
+    // my own car moves only on my screen (no pulling back to an older server position);
+    // the server checks each update is possible and only resets the car if it isn't
+    const realDt = Math.min(0.12, (nowP - (myDrive.t || nowP)) / 1000);
+    myDrive.t = nowP;
+    const far = Math.hypot(car[2] - myDrive.x, car[3] - myDrive.y) > 900;
+    if (!myDrive.ready || myDrive.id !== car[0] || myDrive.rs !== car[7] || far) {
+      Object.assign(myDrive, { x: car[2], y: car[3], h: car[4], s: car[5], vx: Math.cos(car[4]) * car[5], vy: Math.sin(car[4]) * car[5], sw: 0, veh: car[1], id: car[0], rs: car[7], ready: true });
+    } else {
+      const n = Math.max(1, Math.ceil(realDt / (1 / 60)));
+      for (let i = 0; i < n; i++) SK.driveStep(MAP, myDrive, inp.th, inp.st, realDt / n);
     }
     me.x = myDrive.x; me.y = myDrive.y;
   }
   if (nowP - lastSend > 33) {
-    socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: inp.th, st: inp.st, e: wantE, fire: false });
+    socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: inp.th, st: inp.st, e: wantE, fire: false, cs: myDrive.ready ? [Math.round(myDrive.x * 10) / 10, Math.round(myDrive.y * 10) / 10, +myDrive.h.toFixed(3), Math.round(myDrive.s)] : undefined });
     wantE = false; lastSend = nowP;
   }
   updateAdvHud(mine);

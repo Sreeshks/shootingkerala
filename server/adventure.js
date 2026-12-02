@@ -68,7 +68,25 @@ class AdventureRoom extends Room {
     }
     let best = null, bd = 90;
     for (const c of this.cars) { if (c.driver) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
-    if (best) { best.driver = p.id; p.car = best.id; this.emit({ type: "car_in", id: p.id, veh: best.veh }); }
+    if (best) { best.driver = p.id; best.csAt = 0; p.car = best.id; this.emit({ type: "car_in", id: p.id, veh: best.veh }); }
+  }
+
+  // the driver's own screen moves the car; accept it if the move is physically possible
+  acceptCarState(p, c, [x, y, h, s], now) {
+    const v = SK.VEHICLES[c.veh] || SK.VEHICLES.auto;
+    const since = Math.min(1, (now - (c.csAt || now - 100)) / 1000);
+    const from = c.csAt ? [c.ax, c.ay] : [c.x, c.y];
+    const room = v.max * 1.25 * since + 60;
+    const inside = x > 0 && y > 0 && x < this.map.world.w && y < this.map.world.h;
+    const pos = inside && SK.resolveCircle(this.map, x, y, v.r);
+    const ok = inside && Math.hypot(x - from[0], y - from[1]) <= room && Math.abs(s) <= v.max * 1.1 && Math.hypot(pos.x - x, pos.y - y) < v.r * 0.6;
+    if (!ok) {
+      // impossible jump: keep the server's car and tell the driver to resync
+      c.rs = (c.rs || 0) + 1; c.csAt = now; c.ax = c.x; c.ay = c.y;
+      return;
+    }
+    c.x = pos.x; c.y = pos.y; c.h = h; c.s = s; c.vx = Math.cos(h) * s; c.vy = Math.sin(h) * s;
+    c.csAt = now; c.ax = c.x; c.ay = c.y;
   }
 
   // E: get out of a car, else take a job at a station, else get into a car
@@ -181,7 +199,10 @@ class AdventureRoom extends Room {
       if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c) {
-        SK.driveStep(this.map, c, p.input.th || 0, p.input.st || 0, dt);
+        if (p.input.cs) this.acceptCarState(p, c, p.input.cs, now);
+        // no word from the driver for a moment (lag): keep it rolling on the server
+        else if (now - (c.csAt || 0) > 250) SK.driveStep(this.map, c, p.input.th || 0, p.input.st || 0, dt);
+        p.input.cs = null;
         p.x = c.x; p.y = c.y; p.a = c.h;
         p.input.mx = 0; p.input.my = 0;
       }
@@ -207,6 +228,8 @@ class AdventureRoom extends Room {
     const num = (v) => (typeof v === "number" && Number.isFinite(v) ? SK.clamp(v, -1, 1) : 0);
     p.input.th = num(inp.th); p.input.st = num(inp.st);
     if (inp.e) p.input.e = true;
+    const cs = inp.cs;
+    p.input.cs = Array.isArray(cs) && cs.length === 4 && cs.every((n) => typeof n === "number" && Number.isFinite(n)) ? cs : null;
     if (inp.jq) this.quitJob(p);
   }
 
@@ -395,7 +418,7 @@ class AdventureRoom extends Room {
     for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; } }
     snap.places = this.map.landmarks.length;
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; p.s = Math.round((this.cars.find((c) => c.id === q.car) || {}).s || 0); } }
-    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0]);
+    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0]);
     return snap;
   }
 
