@@ -25,6 +25,7 @@
         <div class="lb-who">
           <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off" aria-label="Your name" />
           <select id="districtIn" aria-label="Your district"></select>
+          <small class="lb-loadout" id="lbLoadout"></small>
         </div>
       </div>
       <div class="lb-logo"><span lang="ml">വെടി കേരള</span><b>VEDI KERALA</b></div>
@@ -36,29 +37,17 @@
       </div>
     </header>
 
-    <!-- left: modes -->
-    <nav class="lb-modes" id="modeTabs" role="tablist" aria-label="Game mode">
-      <button class="mode-tab" data-mode="shoot" role="tab"><span>🔫</span><b>Shooting</b><small lang="ml">വെടി</small></button>
-      <button class="mode-tab" data-mode="race" role="tab"><span>🏁</span><b>Race</b><small lang="ml">ഓട്ടം</small></button>
-      <button class="mode-tab" data-mode="hide" role="tab"><span>🙈</span><b>Hide &amp; Seek</b><small lang="ml">ഒളിച്ചുകളി</small></button>
-      <button class="mode-tab" data-mode="adventure" role="tab"><span>🗺️</span><b>Adventure</b><small lang="ml">സാഹസികം</small></button>
-      <button class="mode-tab" data-mode="snakes" role="tab"><span>🐍</span><b>Paambum Koniyum</b><small lang="ml">പാമ്പും കോണിയും</small></button>
-      <button class="mode-tab" data-mode="ludo" role="tab"><span>🎲</span><b>Ludo</b><small lang="ml">ലുഡോ</small></button>
-      <button class="mode-tab" data-mode="carrom" role="tab"><span>🎯</span><b>Carrom</b><small lang="ml">കാരംസ്</small></button>
-      <button class="mode-tab" data-mode="mono" role="tab"><span>🏷️</span><b>Kachavadam</b><small lang="ml">കച്ചവടം</small></button>
-      <button class="mode-tab" data-mode="zombie" role="tab"><span>🧟</span><b>Zombie Kerala</b><small lang="ml">സോംബി കേരളം</small></button>
-      <button class="mode-tab" data-mode="onam" role="tab"><span>🎉</span><b>Onam Games</b><small lang="ml">ഓണക്കളികൾ</small></button>
-    </nav>
-
-    <!-- centre: your character -->
-    <div class="lb-stage">
-      <canvas id="lobbyChar" aria-label="Your character"></canvas>
-      <div class="lb-loadout" id="lbLoadout"></div>
-    </div>
+    <!-- games -->
+    <main class="lb-games" aria-label="Games">
+      <h3 class="lb-cat">Action</h3>
+      <div class="lb-grid" role="tablist" aria-label="Action games" id="gridAction"></div>
+      <h3 class="lb-cat">Board &amp; party</h3>
+      <div class="lb-grid" role="tablist" aria-label="Board and party games" id="gridBoard"></div>
+    </main>
 
     <!-- right: mode options -->
     <aside class="lb-side">
-      <h2 id="modeTitle">Shooting</h2>
+      <header class="lb-side-head"><span class="lb-side-em" id="modeEm">🔫</span><div><h2 id="modeTitle">Shooting</h2><small id="modeMl" lang="ml"></small></div><span class="lb-side-pl" id="modePl"></span></header>
       <p class="mode-help" id="modeHelp"></p>
       <div class="field" id="mapField">
         <label>Map</label>

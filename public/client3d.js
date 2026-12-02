@@ -74,6 +74,25 @@ const MODE_HELP = {
   snakes: "Paambum Koniyum on a big 3D board in a Kerala courtyard. Roll the dice, climb the wooden ladders, and try not to get swallowed by the snakes. A 6 rolls again, land exactly on 100 to win. Play solo, or in teams: once you're home you keep rolling for your teammate. Winner gets 50 coins.",
   hide: "Prop hunt! Hiders turn into a kudam, vaikol, chakka, cycle… and blend in with the real ones. Seekers must grab the right one: grab a real object and you're dizzy for 2 s. Hiders whistle every 25 s. Survive for 30 coins.",
 };
+// the games on the home screen
+const GAMES = [
+  { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
+  { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
+  { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
+  { id: "hide", em: "🙈", name: "Hide & Seek", ml: "ഒളിച്ചുകളി", pl: "2–10", acc: "#f3d98a", cat: "Action" },
+  { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–10", acc: "#cfe3b0", cat: "Action" },
+  { id: "snakes", em: "🐍", name: "Paambum Koniyum", ml: "പാമ്പും കോണിയും", pl: "2–6 · teams", acc: "#cfe3b0", cat: "Board" },
+  { id: "ludo", em: "🎲", name: "Ludo", ml: "ലുഡോ", pl: "2–4 · teams", acc: "#f6c3a6", cat: "Board" },
+  { id: "carrom", em: "🎯", name: "Carrom", ml: "കാരംസ്", pl: "2 or 2 vs 2", acc: "#f3d98a", cat: "Board" },
+  { id: "mono", em: "🏷️", name: "Kachavadam", ml: "കച്ചവടം", pl: "2–6", acc: "#bfe0e6", cat: "Board" },
+  { id: "onam", em: "🎉", name: "Onam Games", ml: "ഓണക്കളികൾ", pl: "2–8 · party", acc: "#f6c3a6", cat: "Board" },
+];
+function renderGameCards() {
+  const card = (g) => `<button class="mode-tab g-card" data-mode="${g.id}" role="tab" style="--acc:${g.acc}"><span class="g-em">${g.em}</span><b>${g.name}</b><small lang="ml">${g.ml}</small><span class="g-pl">👥 ${g.pl}</span></button>`;
+  $("#gridAction").innerHTML = GAMES.filter((g) => g.cat === "Action").map(card).join("");
+  $("#gridBoard").innerHTML = GAMES.filter((g) => g.cat === "Board").map(card).join("");
+}
+renderGameCards();
 function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
 const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
 let myTeam = null, teamMode = false;
@@ -81,13 +100,17 @@ function renderModes() {
   document.body.classList.toggle("home-shoot", gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "carrom");
   document.querySelectorAll(".mode-tab").forEach((b) => { b.classList.toggle("active", b.dataset.mode === gameMode); b.setAttribute("aria-selected", b.dataset.mode === gameMode); });
   $("#modeHelp").textContent = MODE_HELP[gameMode];
+  const G = GAMES.find((g) => g.id === gameMode) || GAMES[0];
+  $("#modeEm").textContent = G.em; $("#modeMl").textContent = G.ml; $("#modePl").textContent = "👥 " + G.pl;
+  const active = document.querySelector(`.g-card[data-mode="${gameMode}"]`);
+  if (active && active.scrollIntoView && document.readyState === "complete") active.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam" };
-  $("#modeTitle").textContent = MODE_NAME[gameMode];
+  $("#modeTitle").textContent = G.name;
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
   $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
-  $("#createBtn").textContent = gameMode === "mono" ? "Create Kachavadam room" : gameMode === "carrom" ? "Create carrom room" : gameMode === "onam" ? "Create Onam room" : gameMode === "zombie" ? "Create zombie room" : gameMode === "snakes" || gameMode === "ludo" ? "Create board room" : gameMode === "adventure" ? "Create adventure room" : gameMode === "race" ? "Create race room" : gameMode === "hide" ? "Create hide & seek room" : "Create room";
+  $("#createBtn").textContent = "👥 Create room";
   const max = { max: 640, accel: 640, turn: 3.1 };
   $("#vehCards").innerHTML = Object.values(VEHICLES).map((v) => `<button class="veh-card ${v.id === vehicle ? "sel" : ""}" data-veh="${v.id}" aria-pressed="${v.id === vehicle}">
       <span class="em">${v.emoji}</span><b>${v.name}</b>
@@ -126,50 +149,13 @@ $("#quickBtn").onclick = () => join("quick");
 $("#shopBtn").onclick = () => openShop();
 $("#howBtn").onclick = () => toggleHelp();
 
-// ---------------- lobby: your character in 3D ----------------
-const lobby = { r: null, scene: null, cam: null, fig: null, drag: null, spin: 0.5 };
+// ---------------- lobby: what you're wearing ----------------
 function lobbyBuild() {
-  const cv = $("#lobbyChar");
-  if (!lobby.r) {
-    lobby.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-    lobby.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    lobby.r.outputColorSpace = THREE.SRGBColorSpace;
-    lobby.scene = new THREE.Scene();
-    lobby.cam = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-    lobby.cam.position.set(0, 80, 360); lobby.cam.lookAt(0, 52, 0);
-    lobby.scene.add(new THREE.HemisphereLight("#fff4dc", "#2f5a35", 1.5));
-    const key = new THREE.DirectionalLight("#ffffff", 1.8); key.position.set(120, 200, 160); lobby.scene.add(key);
-    const rim = new THREE.DirectionalLight("#ffc46b", 1.4); rim.position.set(-160, 120, -120); lobby.scene.add(rim);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(55, 62, 10, 48), new THREE.MeshLambertMaterial({ color: "#c9962b" }));
-    ped.position.y = -5; lobby.scene.add(ped);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(64, 70, 48), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5; lobby.scene.add(ring); lobby.ring = ring;
-    cv.addEventListener("pointerdown", (e) => { lobby.drag = e.clientX; cv.setPointerCapture(e.pointerId); });
-    cv.addEventListener("pointermove", (e) => { if (lobby.drag != null) { lobby.spin += (e.clientX - lobby.drag) * 0.015; lobby.drag = e.clientX; } });
-    cv.addEventListener("pointerup", () => (lobby.drag = null));
-  }
-  if (lobby.fig) lobby.scene.remove(lobby.fig);
-  const lo = loadout();
-  lobby.fig = new THREE.Group();
-  lobby.fig.add(buildPerson(lo.outfit, "#e63946", lo.glasses));
-  lobby.fig.add(buildGun(lo.weapon));
-  lobby.scene.add(lobby.fig);
-  const o = SK.OUTFITS[lo.outfit], w = WEAPONS[lo.weapon];
+  const lo = loadout(), o = SK.OUTFITS[lo.outfit] || SK.OUTFITS.mundu, w = WEAPONS[lo.weapon] || WEAPONS.pistol;
   $("#lbLoadout").textContent = `${o.emoji} ${o.name} · ${w.emoji} ${w.name}${lo.glasses ? " · 😎" : ""}`;
   $("#lbAvatar").textContent = o.emoji;
 }
-function lobbyRender(dt) {
-  if (!lobby.r || $("#home").classList.contains("hidden")) return;
-  const cv = $("#lobbyChar"), w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
-  if (cv.width !== Math.round(w * lobby.r.getPixelRatio())) { lobby.r.setSize(w, h, false); lobby.cam.aspect = w / h; lobby.cam.updateProjectionMatrix(); }
-  if (lobby.drag == null) lobby.spin += dt * 0.5;
-  lobby.fig.rotation.y = lobby.spin;
-  lobby.fig.position.y = Math.sin(performance.now() / 700) * 1.5;
-  lobby.ring.material.opacity = 0.45 + Math.sin(performance.now() / 500) * 0.2;
-  lobby.r.render(lobby.scene, lobby.cam);
-}
-window.addEventListener("loadout-change", () => lobby.r && lobbyBuild());
+window.addEventListener("loadout-change", lobbyBuild);
 $("#createBtn").onclick = () => join("create");
 $("#joinBtn").onclick = () => join("join");
 codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join("join"); });
@@ -1855,12 +1841,9 @@ function frame(nowP) {
   if (world.waters && world.waters[0]) world.waters[0].material.opacity = 0.8 + Math.sin(nowP / 900) * 0.04;
 
   if (!inGame || !latest) {
-    lobbyRender(dt);
-    // slow fly-over behind the home screen
-    idleT += dt * 0.05;
-    camera.position.set(WORLD.w / 2 + Math.cos(idleT) * 900, 420, WORLD.h / 2 + Math.sin(idleT) * 700);
-    camera.lookAt(WORLD.w / 2, 0, WORLD.h / 2);
-    renderer.render(scene, camera);
+    // the home screen is plain HTML: nothing to draw in 3D (saves battery on phones)
+    if (inGame && BOARD[curMode]) BOARD[curMode].frame(dt);
+    void idleT;
     return;
   }
 
