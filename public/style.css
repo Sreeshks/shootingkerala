@@ -207,3 +207,31 @@ body.touch .board li { font-size: 0.82rem; grid-template-columns: 28px 1fr auto;
   .board li.sep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- 3D mode additions ---------- */
+.soon a { color: var(--green); font-weight: 700; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.crosshair i { position: absolute; background: #fff; box-shadow: 0 0 2px rgba(0,0,0,0.9); border-radius: 1px; transition: transform 0.08s; }
+.crosshair i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: -16px; }
+.crosshair i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: 7px; }
+.crosshair i:nth-child(3) { width: 9px; height: 2px; left: -16px; top: -1px; }
+.crosshair i:nth-child(4) { width: 9px; height: 2px; left: 7px; top: -1px; }
+.crosshair.fire i:nth-child(1) { transform: translateY(-4px); } .crosshair.fire i:nth-child(2) { transform: translateY(4px); }
+.crosshair.fire i:nth-child(3) { transform: translateX(-4px); } .crosshair.fire i:nth-child(4) { transform: translateX(4px); }
+.crosshair.hit i { background: #ff5a3a; }
+#dmgLayer { position: absolute; inset: 0; overflow: hidden; }
+.dmg { position: absolute; transform: translate(-50%, -50%); font-weight: 800; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.6); animation: dmgUp 0.75s ease-out both; font-size: 1.1rem; white-space: nowrap; }
+.dmg.mine { color: #ffd34a; font-size: 1.45rem; }
+.dmg.heal { color: #8cf078; }
+@keyframes dmgUp { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -40px; } }
+.lock-hint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,0.6); color: #fff; padding: 8px 16px; border-radius: 10px; font-weight: 700; text-align: center; }
+.lock-hint small { display: block; font-weight: 500; opacity: 0.8; }
+.tbtn.fire { width: 92px; height: 92px; right: 40px; bottom: 44px; background: rgba(214, 54, 43, 0.7); font-size: 1rem; }
+.tbtn.fire.small { width: 60px; height: 60px; right: auto; left: 46px; bottom: 190px; font-size: 1.3rem; }
+.tbtn.fire.on { background: rgba(255, 80, 60, 0.95); transform: scale(0.95); }
+body.three-d #reloadBtn { right: 150px; bottom: 40px; }
+body.three-d #scoreBtn { right: 150px; bottom: 104px; }
+.loading { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; background: rgba(20,40,28,0.85); color: #fff; font-size: 1.4rem; font-weight: 800; }
+#hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(200, 20, 10, 0.55) 100%); }
+#hurt.on { animation: hurt 0.45s ease-out; }
+@keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }

@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Shooting Kerala — village shootout</title>
-  <meta name="description" content="Multiplayer top-down shooting game set in a Kerala village. Play with friends, climb the leaderboard, put your district on top." />
+  <title>Shooting Kerala — 3D village shootout</title>
+  <meta name="description" content="Multiplayer third-person shooting game set in a Kerala village. Play with friends, climb the leaderboard, put your district on top." />
   <meta name="theme-color" content="#1f3d2b" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
 </head>
-<body>
+<body class="three-d">
   <canvas id="game"></canvas>
 
   <!-- ============ HOME ============ -->
@@ -21,7 +22,7 @@
       <div class="logo">
         <span class="logo-ml" lang="ml">ഷൂട്ടിങ്</span>
         <h1>Shooting Kerala</h1>
-        <p class="tag">Village shootout. Play with friends, top the leaderboard, put your district first.</p>
+        <p class="tag">3D village shootout. Play with friends, top the leaderboard, put your district first.</p>
       </div>
 
       <div class="field">
@@ -56,13 +57,14 @@
 
       <div class="soon">
         <span>🛒 Gun shop and outfits arrive in the next update. Your coins are saved until then.</span>
+        <br /><a href="lite.html" id="liteLink">Slow phone? Play Lite mode (2D)</a>
       </div>
 
       <details class="how">
         <summary>How to play</summary>
         <ul>
-          <li><b>PC:</b> move with WASD, aim with the mouse, click to shoot, R to reload, hold Tab for the scoreboard.</li>
-          <li><b>Phone:</b> left stick to move, right stick to aim and shoot.</li>
+          <li><b>PC:</b> click the game to lock the mouse. Move the mouse to look around, WASD to move, click to shoot, R to reload, hold Tab for the scoreboard, Esc to free the mouse.</li>
+          <li><b>Phone:</b> left stick to move, drag the right side of the screen to look, and hold FIRE to shoot.</li>
           <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
           <li>You respawn <b>5 seconds</b> after dying. Mangoes 🥭 under the mango trees heal 25 HP.</li>
           <li>The padam (paddy field) slows you down. In the kulam (pond) you can swim but not shoot.</li>
@@ -73,6 +75,10 @@
 
   <!-- ============ HUD ============ -->
   <div id="hud" class="hidden">
+    <div class="crosshair" id="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div id="dmgLayer"></div>
+    <div id="hurt"></div>
+
     <div class="top-left">
       <button class="hud-btn" id="leaveBtn" title="Leave match" aria-label="Leave match">✕</button>
       <div class="feed" id="feed" aria-live="polite"></div>
@@ -107,10 +113,13 @@
 
     <canvas id="minimap" width="180" height="120"></canvas>
 
+    <div id="lockHint" class="lock-hint hidden">Click to aim and shoot <small>Esc frees the mouse</small></div>
+
     <!-- mobile -->
     <div id="touch" class="hidden">
       <div class="stick" id="stickL"><div class="knob"></div></div>
-      <div class="stick" id="stickR"><div class="knob"></div></div>
+      <button class="tbtn fire" id="fireBtn">FIRE</button>
+      <button class="tbtn fire small" id="fireBtnL">🔫</button>
       <button class="tbtn" id="reloadBtn">R</button>
       <button class="tbtn" id="scoreBtn">🏆</button>
     </div>
@@ -159,9 +168,10 @@
   </div>
 
   <div id="rotate" class="hidden">Turn your phone sideways for a better view ↻</div>
+  <div id="loading" class="loading hidden">Loading the village…</div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/map.js"></script>
-  <script src="client.js"></script>
+  <script type="module" src="client3d.js"></script>
 </body>
 </html>

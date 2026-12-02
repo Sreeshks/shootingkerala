@@ -1,10 +1,14 @@
 # 🌴 Shooting Kerala
 
-A multiplayer, top-down, cartoon shooting game set in a Kerala village. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
+A multiplayer **3D third-person** shooting game (PUBG-style camera) set in a Kerala village. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
 
-> Phase 1 is done: core multiplayer. The gun shop and outfits come in Phase 2.
+> Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
+> Slow phone? Open **`/lite.html`** for the 2D top-down version. It uses the same server and rooms, so Lite and 3D players can play together.
 
 ## 🎮 Features (Phase 1)
+
+- **3D third-person view:** an over-the-shoulder camera with a crosshair, like PUBG. The camera moves in closer when you're near walls
+- **Characters** in mundu (with kasavu border), banian and a thorthu in your colour, plus a moustache 😄
 
 - **Online multiplayer:** create a room and share the 4-letter code or link (for example `KL7X`). Up to 10 players per room.
 - **Quick play:** jump into a public room. Practice bots fill the room until enough real players join.
@@ -32,7 +36,8 @@ A multiplayer, top-down, cartoon shooting game set in a Kerala village. Join a r
 | | PC | Phone |
 |---|---|---|
 | Move | WASD / arrow keys | Left stick |
-| Aim and shoot | Mouse and click | Right stick (push to fire) |
+| Look around | Mouse (click the game first to lock the mouse; Esc frees it) | Drag the right side of the screen |
+| Shoot | Left click | Hold FIRE (you can drag on FIRE to aim at the same time) |
 | Reload | R | R button |
 | Scoreboard | Hold Tab | 🏆 button |
 | Mute | M | — |
@@ -72,12 +77,14 @@ GitHub Pages can't run the multiplayer server, so use **Render**:
 server/server.js   Express + Socket.IO: rooms, room codes, game loop (30 ticks/s, 20 snapshots/s)
 server/room.js     Game rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
 shared/map.js      Map layout, constants and collision code, shared by server and browser
-public/            The game client (canvas rendering, HUD, controls)
+public/client3d.js 3D client (Three.js): village scene, characters, third-person camera, controls
+public/client.js   2D Lite client (canvas)
+public/index.html  3D game page · public/lite.html: Lite page
 ```
 
 - The **server decides** every hit and kill, so players can't cheat by editing the browser.
 - The browser **predicts your own movement** so it feels instant, and **smooths other players** between server updates.
-- All graphics are drawn in code. There are no image downloads, so it loads fast on mobile data.
+- All 3D models and textures are built in code (no big model files), so it loads fast on mobile data. Phones get lighter settings (no real-time shadows).
 
 ## 🗺 Roadmap
 
