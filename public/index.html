@@ -45,6 +45,7 @@
       <button class="mode-tab" data-mode="snakes" role="tab"><span>🐍</span><b>Paambum Koniyum</b><small lang="ml">പാമ്പും കോണിയും</small></button>
       <button class="mode-tab" data-mode="ludo" role="tab"><span>🎲</span><b>Ludo</b><small lang="ml">ലുഡോ</small></button>
       <button class="mode-tab" data-mode="zombie" role="tab"><span>🧟</span><b>Zombie Kerala</b><small lang="ml">സോംബി കേരളം</small></button>
+      <button class="mode-tab" data-mode="onam" role="tab"><span>🎉</span><b>Onam Games</b><small lang="ml">ഓണക്കളികൾ</small></button>
     </nav>
 
     <!-- centre: your character -->
@@ -119,6 +120,24 @@
     </div>
 
     <div class="announce" id="announce"></div>
+
+    <!-- onam games -->
+    <div class="on-ui hidden" id="onUi">
+      <div class="on-blind" id="onBlind"></div>
+      <div class="on-cross hidden" id="onCross"></div>
+      <div class="on-head"><div id="onTitle"></div><small id="onSub"></small><div class="on-bar"><i id="onBar"></i></div></div>
+      <ol class="on-scores kasavu-thin" id="onScores"></ol>
+      <div class="on-msg" id="onMsg"></div>
+      <button class="on-btn" id="onBtn" type="button" disabled>…</button>
+      <div class="sn-results hidden" id="onResults">
+        <div class="sn-res-card kasavu">
+          <h2 id="onResTitle"></h2>
+          <ol id="onResList" class="sn-res-list"></ol>
+          <p id="onResMe" class="sn-res-me"></p>
+          <small id="onResNext"></small>
+        </div>
+      </div>
+    </div>
 
     <!-- paambum koniyum -->
     <div class="sn-ui hidden" id="snUi">

@@ -11,7 +11,8 @@ const { AdventureRoom } = require("./adventure.js");
 const { SnakesRoom } = require("./snakes.js");
 const { LudoRoom } = require("./ludo.js");
 const { ZombieRoom } = require("./zombie.js");
-const ROOM_TYPES = { zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
+const { OnamRoom } = require("./onam.js");
+const ROOM_TYPES = { onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -55,7 +56,7 @@ io.on("connection", (socket) => {
 
     const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
     const Type = ROOM_TYPES[gameMode];
-    const mapId = gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
+    const mapId = gameMode === "onam" ? "onam" : gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
       room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: (gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo") && !!msg.teams });
       rooms.set(room.code, room);

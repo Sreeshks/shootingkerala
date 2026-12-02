@@ -611,7 +611,7 @@ body.touch .job-hud { left: 50%; transform: translateX(-50%); top: 70px; width: 
 body.touch .tired-tip { bottom: auto; top: 160px; font-size: 0.85rem; }
 
 /* ---------- Paambum Koniyum ---------- */
-body.board-game #hud > :not(.top-left):not(.top-center):not(.announce):not(.sn-ui):not(#dmgLayer) { display: none !important; }
+body.board-game #hud > :not(.top-left):not(.top-center):not(.announce):not(.sn-ui):not(.on-ui):not(#dmgLayer) { display: none !important; }
 body.board-game #mapBtn, body.board-game #timer, body.board-game #teamScore { display: none !important; }
 .sn-ui { position: absolute; inset: 0; pointer-events: none; }
 .sn-turn-wrap { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); min-width: 260px; text-align: center; background: rgba(43, 29, 18, 0.78); color: var(--cream); border-radius: 14px; padding: 6px 16px 8px; transition: background 0.3s, transform 0.3s; }
@@ -648,15 +648,51 @@ body.board-game #mapBtn, body.board-game #timer, body.board-game #teamScore { di
 .sn-results { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 20, 14, 0.45); pointer-events: auto; }
 .sn-res-card { width: min(460px, 92vw); padding: 18px 20px; display: grid; gap: 10px; text-align: center; }
 .sn-res-card h2 { font-size: 1.8rem; color: var(--green-dk); }
-#snResList { list-style: none; display: grid; gap: 6px; text-align: left; }
-#snResList li { display: grid; grid-template-columns: 34px 12px 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; background: #fff; border-radius: 10px; padding: 6px 10px; }
-#snResList li > span { grid-row: span 2; font-size: 1.4rem; text-align: center; }
-#snResList li i { grid-row: span 2; width: 12px; height: 12px; border-radius: 50%; }
-#snResList li small { grid-column: 3; color: var(--ink-2); font-size: 0.78rem; }
-#snResList li em { grid-row: 1 / span 2; grid-column: 4; font-style: normal; font-weight: 800; color: var(--gold); }
-#snResList li.me { outline: 2px solid var(--laterite); }
-#snResMe { font-weight: 800; color: var(--laterite); }
+#snResList, .sn-res-list { list-style: none; display: grid; gap: 6px; text-align: left; }
+#snResList li, .sn-res-list li { display: grid; grid-template-columns: 34px 12px 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; background: #fff; border-radius: 10px; padding: 6px 10px; }
+#snResList li > span, .sn-res-list li > span { grid-row: span 2; font-size: 1.4rem; text-align: center; }
+#snResList li i, .sn-res-list li i { grid-row: span 2; width: 12px; height: 12px; border-radius: 50%; }
+#snResList li small, .sn-res-list li small { grid-column: 3; color: var(--ink-2); font-size: 0.78rem; }
+#snResList li em, .sn-res-list li em { grid-row: 1 / span 2; grid-column: 4; font-style: normal; font-weight: 800; color: var(--gold); }
+#snResList li.me, .sn-res-list li.me { outline: 2px solid var(--laterite); }
+#snResMe, .sn-res-me { font-weight: 800; color: var(--laterite); }
 body.touch .sn-side { width: 170px; top: 60px; font-size: 0.85rem; }
 body.touch .sn-turn-wrap { top: 12px; }
 body.touch .sn-dice { right: 200px; bottom: 90px; }
 body.touch .sn-roll { bottom: 16px; padding: 10px 28px; font-size: 1.35rem; }
+
+/* ---------- Onam games ---------- */
+.on-ui { position: absolute; inset: 0; pointer-events: none; }
+.on-head { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); width: min(560px, 70vw); text-align: center; background: rgba(43, 29, 18, 0.8); color: var(--cream); border-radius: 14px; padding: 6px 16px 8px; border: 2px solid var(--gold-lt); }
+#onTitle { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+#onTitle small { color: var(--gold-lt); font-size: 0.95rem; }
+#onSub { display: block; font-weight: 600; opacity: 0.92; }
+.on-bar { height: 4px; margin-top: 5px; border-radius: 99px; background: rgba(255,255,255,0.15); overflow: hidden; }
+.on-bar i { display: block; height: 100%; background: var(--gold-lt); transition: width 0.2s linear; }
+.on-scores { position: absolute; right: 14px; top: 14px; width: 210px; padding: 8px 10px; list-style: none; display: grid; gap: 3px; }
+.on-scores li { display: grid; grid-template-columns: 16px 12px 1fr auto auto auto; gap: 6px; align-items: center; font-size: 0.9rem; }
+.on-scores li span { color: var(--ink-2); font-weight: 700; }
+.on-scores li i { width: 12px; height: 12px; border-radius: 50%; }
+.on-scores li b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.on-scores li em { color: var(--green); font-weight: 800; font-style: normal; }
+.on-scores li small { color: var(--ink-2); }
+.on-scores li strong { color: var(--laterite); font-size: 1.05rem; min-width: 22px; text-align: right; }
+.on-scores li.me b { color: var(--laterite); }
+.on-scores li.out { opacity: 0.45; }
+.on-btn { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); pointer-events: auto; min-width: 220px; padding: 14px 36px; border: 0; border-radius: 99px; font-size: 1.7rem; font-weight: 800; color: #fff; background: #7d7d7d; box-shadow: 0 6px 0 rgba(0,0,0,0.25); opacity: 0.6; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.on-btn.ready { opacity: 1; background: var(--laterite); }
+.on-btn.alarm { background: #d6362b; animation: snPulse 0.4s ease-in-out infinite; }
+.on-btn.bump { animation: onBump 0.12s ease-out; }
+@keyframes onBump { 50% { transform: translateX(-50%) scale(0.93); } }
+.on-msg { position: absolute; left: 50%; top: 34%; transform: translateX(-50%) translateY(-6px); font-size: 1.7rem; font-weight: 800; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.5); opacity: 0; transition: opacity 0.25s, transform 0.25s; white-space: nowrap; }
+.on-msg.show { opacity: 1; transform: translateX(-50%); }
+.on-msg.good { color: #b9f58a; }
+.on-msg.bad { color: #ffb0a0; }
+/* blindfold: a dark cloth over the eyes (Uriyadi lets a little light through the bottom) */
+.on-blind { position: absolute; inset: 0; background: #0a0705; opacity: 0; transition: opacity 0.5s; }
+.on-blind.on { opacity: 0.97; }
+.on-blind.peek.on { opacity: 1; background: linear-gradient(180deg, #0a0705 0%, #0a0705 62%, rgba(10,7,5,0.75) 80%, rgba(10,7,5,0.55) 100%); }
+.on-cross { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #d6362b; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.4); }
+body.touch .on-scores { width: 170px; top: 60px; font-size: 0.8rem; }
+body.touch .on-head { top: 8px; }
+body.touch .on-btn { bottom: 14px; font-size: 1.4rem; padding: 12px 30px; }
