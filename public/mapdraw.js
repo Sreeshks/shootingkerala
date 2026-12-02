@@ -1,0 +1,198 @@
+/* Top-down drawing of any map. Used by: Lite (2D) client, the 3D ground texture,
+   the minimap and the full map view. */
+(function () {
+  "use strict";
+  let seed = 7;
+  const srand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const FONT = "'Baloo Chettan 2', sans-serif";
+
+  function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
+
+  function zonePath(g, z, grow = 0) {
+    g.beginPath();
+    if (z.shape === "ellipse") g.ellipse(z.cx, z.cy, z.rx + grow, z.ry + grow, 0, 0, Math.PI * 2);
+    else g.rect(z.x - grow, z.y - grow, z.w + grow * 2, z.h + grow * 2);
+  }
+
+  // grass, roads, zones, floors (everything you walk ON)
+  function drawGround(map, g, opts = {}) {
+    const W = map.world.w, H = map.world.h;
+    seed = 7;
+    g.fillStyle = map.theme.grass; g.fillRect(0, 0, W, H);
+    const blobs = opts.light ? 900 : 2400;
+    for (let i = 0; i < blobs; i++) {
+      g.fillStyle = srand() < 0.5 ? "rgba(40,90,30,0.16)" : "rgba(170,210,100,0.13)";
+      g.beginPath(); g.arc(srand() * W, srand() * H, 3 + srand() * 16, 0, Math.PI * 2); g.fill();
+    }
+    for (const r of map.roads) {
+      g.fillStyle = "#b9814f"; g.fillRect(r.x, r.y, r.w, r.h);
+      g.fillStyle = "rgba(90,50,20,0.22)";
+      if (r.w > r.h) { g.fillRect(r.x, r.y + r.h * 0.25, r.w, 5); g.fillRect(r.x, r.y + r.h * 0.7, r.w, 5); }
+      else { g.fillRect(r.x + r.w * 0.25, r.y, 5, r.h); g.fillRect(r.x + r.w * 0.7, r.y, 5, r.h); }
+      for (let i = 0; i < (r.w * r.h) / 900; i++) { g.fillStyle = "rgba(255,230,190,0.16)"; g.fillRect(r.x + srand() * r.w, r.y + srand() * r.h, 3, 3); }
+    }
+    for (const z of map.zones) {
+      if (z.type === "paddy") {
+        g.fillStyle = "#6f9c5a"; zonePath(g, z); g.fill();
+        g.fillStyle = "rgba(90,140,170,0.35)"; zonePath(g, z); g.fill();
+        if (opts.flat) {
+          g.strokeStyle = "#2f6a2c"; g.lineWidth = 3;
+          for (let y = z.y + 14; y < z.y + z.h; y += 16) for (let x = z.x + 8; x < z.x + z.w; x += 14) { g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y - 7); g.moveTo(x, y); g.lineTo(x + 3, y - 7); g.stroke(); }
+        }
+        g.fillStyle = "#9b7445";
+        for (let x = z.x; x <= z.x + z.w + 1; x += z.w / 3) g.fillRect(x - 6, z.y, 12, z.h);
+        g.fillRect(z.x, z.y + z.h / 2 - 6, z.w, 12);
+      } else if (z.type === "tea") {
+        g.fillStyle = "#3d7a36"; zonePath(g, z); g.fill();
+        g.fillStyle = "rgba(120,80,40,0.35)";
+        for (let y = z.y + 10; y < z.y + z.h; y += 24) g.fillRect(z.x, y, z.w, 6);
+      } else if (z.type === "water") {
+        g.fillStyle = "#a0582f"; zonePath(g, z, 16); g.fill();
+        const grad = z.shape === "ellipse" ? g.createRadialGradient(z.cx, z.cy, 20, z.cx, z.cy, z.rx) : g.createLinearGradient(0, z.y, 0, z.y + z.h);
+        if (z.shape === "ellipse") { grad.addColorStop(0, "#2c6f8f"); grad.addColorStop(1, "#4b9cbf"); }
+        else { grad.addColorStop(0, "#4b9cbf"); grad.addColorStop(0.5, "#2c6f8f"); grad.addColorStop(1, "#4b9cbf"); }
+        g.fillStyle = grad; zonePath(g, z); g.fill();
+        if (opts.flat) {
+          g.save(); zonePath(g, z); g.clip();
+          g.strokeStyle = "rgba(255,255,255,0.25)"; g.lineWidth = 2;
+          const cx = z.shape === "ellipse" ? z.cx : z.x + z.w / 2, cy = z.shape === "ellipse" ? z.cy : z.y + z.h / 2;
+          const sw = z.shape === "ellipse" ? z.rx : z.w / 2, sh = z.shape === "ellipse" ? z.ry : z.h / 2;
+          for (let i = 0; i < (sw * sh) / 3000; i++) { g.beginPath(); g.ellipse(cx + (srand() * 2 - 1) * sw, cy + (srand() * 2 - 1) * sh, 18 + srand() * 20, 5, 0, 0, Math.PI * 2); g.stroke(); }
+          g.restore();
+        }
+      }
+    }
+    for (const f of map.floors) {
+      if (f.kind === "redoxide") {
+        g.fillStyle = "#9c3a2b"; g.fillRect(f.x, f.y, f.w, f.h);
+        g.strokeStyle = "rgba(0,0,0,0.12)"; g.lineWidth = 1;
+        for (let x = f.x; x < f.x + f.w; x += 30) { g.beginPath(); g.moveTo(x, f.y); g.lineTo(x, f.y + f.h); g.stroke(); }
+        for (let y = f.y; y < f.y + f.h; y += 30) { g.beginPath(); g.moveTo(f.x, y); g.lineTo(f.x + f.w, y); g.stroke(); }
+      } else if (f.kind === "courtyard") { g.fillStyle = "#6e8f5a"; g.fillRect(f.x, f.y, f.w, f.h); }
+      else if (f.kind === "wood") {
+        g.fillStyle = "#8a6038"; g.fillRect(f.x, f.y, f.w, f.h);
+        g.strokeStyle = "rgba(50,30,10,0.45)"; g.lineWidth = 2;
+        const horiz = f.w > f.h;
+        for (let i = 0; i < (horiz ? f.h : f.w); i += 14) { g.beginPath(); if (horiz) { g.moveTo(f.x, f.y + i); g.lineTo(f.x + f.w, f.y + i); } else { g.moveTo(f.x + i, f.y); g.lineTo(f.x + i, f.y + f.h); } g.stroke(); }
+      }
+    }
+    if (opts.treeShadows) {
+      for (const t of map.trees) {
+        const r = t.kind === "mango" ? 110 : t.kind === "euca" ? 45 : 60;
+        const gr = g.createRadialGradient(t.x + 20, t.y + 20, 5, t.x + 20, t.y + 20, r);
+        gr.addColorStop(0, "rgba(0,0,0,0.26)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(t.x + 20, t.y + 20, r, 0, Math.PI * 2); g.fill();
+      }
+    }
+  }
+
+  // walls, shops, boats, hedges… and tree trunks
+  function drawSolids(map, g) {
+    seed = 13;
+    for (const b of map.rects) {
+      switch (b.kind) {
+        case "house": g.fillStyle = "#5b3420"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "#efe6d2"; g.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8); break;
+        case "laterite": {
+          g.fillStyle = "#a9472c"; g.fillRect(b.x, b.y, b.w, b.h);
+          g.strokeStyle = "rgba(60,20,10,0.45)"; g.lineWidth = 1.5;
+          const horiz = b.w > b.h;
+          for (let i = 0; i < (horiz ? b.w : b.h); i += 26) { g.beginPath(); if (horiz) { g.moveTo(b.x + i, b.y); g.lineTo(b.x + i, b.y + b.h); } else { g.moveTo(b.x, b.y + i); g.lineTo(b.x + b.w, b.y + i); } g.stroke(); }
+          break;
+        }
+        case "stone": g.fillStyle = "#8b8f8a"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "rgba(255,255,255,0.15)"; g.fillRect(b.x, b.y, b.w, 4); break;
+        case "hedge": g.fillStyle = "#24592a"; rr(g, b.x, b.y, b.w, b.h, 12); g.fill(); g.fillStyle = "rgba(140,200,90,0.35)"; for (let x = b.x + 8; x < b.x + b.w - 4; x += 16) { g.beginPath(); g.arc(x, b.y + b.h / 2, 6, 0, Math.PI * 2); g.fill(); } break;
+        case "crate": g.fillStyle = "#9a6b3c"; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = "#5e3d1e"; g.lineWidth = 3; g.strokeRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4); break;
+        case "rail": g.fillStyle = "#5e3d1e"; g.fillRect(b.x, b.y, b.w, b.h); break;
+        case "bench": g.fillStyle = "#6b4426"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "#8a5a33"; g.fillRect(b.x, b.y + 3, b.w, 5); break;
+        case "boat": {
+          g.fillStyle = "#5a3a1c"; rr(g, b.x, b.y, b.w, b.h, b.h / 2); g.fill();
+          g.fillStyle = "#c9a86a"; rr(g, b.x + b.h * 0.45, b.y + 8, b.w - b.h * 0.9, b.h - 16, 14); g.fill();
+          g.strokeStyle = "rgba(90,60,20,0.5)"; g.lineWidth = 2;
+          for (let x = b.x + b.h * 0.45 + 12; x < b.x + b.w - b.h * 0.45; x += 14) { g.beginPath(); g.moveTo(x, b.y + 10); g.lineTo(x, b.y + b.h - 10); g.stroke(); }
+          break;
+        }
+        case "auto":
+          g.fillStyle = "rgba(0,0,0,0.25)"; rr(g, b.x + 4, b.y + 6, b.w, b.h, 14); g.fill();
+          g.fillStyle = b.color || "#f4c430"; rr(g, b.x, b.y, b.w, b.h, 14); g.fill();
+          g.fillStyle = "#1c1c1c"; rr(g, b.x + 22, b.y + 3, b.w - 26, b.h - 6, 8); g.fill();
+          break;
+        case "shop":
+          g.fillStyle = "#7a2f1f"; g.fillRect(b.x - 8, b.y - 8, b.w + 16, b.h + 16);
+          g.fillStyle = "#c0502f"; g.fillRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+          g.strokeStyle = "rgba(80,20,10,0.5)"; g.lineWidth = 2;
+          for (let y = b.y; y < b.y + b.h; y += 12) { g.beginPath(); g.moveTo(b.x - 4, y); g.lineTo(b.x + b.w + 4, y); g.stroke(); }
+          if (b.sign) {
+            g.fillStyle = "#fbf3df"; rr(g, b.x + 20, b.y + b.h / 2 - 32, b.w - 40, 62, 8); g.fill();
+            g.fillStyle = "#2b1d12"; g.textAlign = "center";
+            g.font = `700 24px ${FONT}`; g.fillText(b.sign[0], b.x + b.w / 2, b.y + b.h / 2 - 2);
+            g.font = `600 14px ${FONT}`; g.fillText(b.sign[1], b.x + b.w / 2, b.y + b.h / 2 + 18);
+          }
+          break;
+        default: g.fillStyle = "#7a4a2a"; g.fillRect(b.x, b.y, b.w, b.h);
+      }
+    }
+    for (const p of map.props || []) {
+      if (p.kind === "pillar") { g.fillStyle = "#5b3420"; g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.fill(); }
+      if (p.kind === "thulasi") { g.fillStyle = "#c8a24a"; g.fillRect(p.x - 13, p.y - 13, 26, 26); g.fillStyle = "#3f9443"; g.beginPath(); g.arc(p.x, p.y, 8, 0, Math.PI * 2); g.fill(); }
+      if (p.kind === "steps") { g.fillStyle = "#b65b34"; for (let i = 0; i < 4; i++) g.fillRect(p.x - p.w / 2 + i * 6, p.y - 14 + i * 10, p.w - i * 12, 9); }
+    }
+    for (const t of map.trees) {
+      g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.arc(t.x + 5, t.y + 6, t.r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = t.kind === "mango" ? "#5a3b22" : t.kind === "euca" ? "#cfc6b4" : "#7a5a3a";
+      g.beginPath(); g.arc(t.x, t.y, t.r, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  // canopy sprites for the 2D views
+  function makeSprite(size, draw) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size / 2); return c; }
+  let sprites = null;
+  function canopySprites() {
+    if (sprites) return sprites;
+    seed = 31;
+    sprites = {
+      coconut: makeSprite(160, (g, c) => {
+        for (let i = 0; i < 9; i++) {
+          g.save(); g.translate(c, c); g.rotate((i / 9) * Math.PI * 2);
+          g.fillStyle = i % 2 ? "#2f7a34" : "#3f9443";
+          g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(36, -16, 74, 0); g.quadraticCurveTo(36, 14, 0, 0); g.fill();
+          g.strokeStyle = "rgba(20,60,20,0.6)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(4, 0); g.lineTo(70, 0); g.stroke();
+          g.restore();
+        }
+        g.fillStyle = "#6b4a1f";
+        [[-6, -4], [5, -5], [0, 6], [-7, 6], [7, 5]].forEach(([dx, dy]) => { g.beginPath(); g.arc(c + dx, c + dy, 6, 0, Math.PI * 2); g.fill(); });
+      }),
+      mango: makeSprite(250, (g, c) => {
+        for (let i = 0; i < 22; i++) { const a = srand() * Math.PI * 2, d = srand() * 70; g.fillStyle = i % 3 ? "#2c6b2f" : "#3d8240"; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 36 + srand() * 18, 0, Math.PI * 2); g.fill(); }
+        for (let i = 0; i < 9; i++) { const a = srand() * Math.PI * 2, d = srand() * 80; g.fillStyle = "#f2b632"; g.beginPath(); g.ellipse(c + Math.cos(a) * d, c + Math.sin(a) * d, 6, 8, a, 0, Math.PI * 2); g.fill(); }
+      }),
+      euca: makeSprite(110, (g, c) => {
+        for (let i = 0; i < 12; i++) { const a = srand() * Math.PI * 2, d = srand() * 26; g.fillStyle = i % 2 ? "#5f8f6a" : "#7aa784"; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 16 + srand() * 10, 0, Math.PI * 2); g.fill(); }
+      }),
+    };
+    return sprites;
+  }
+
+  // the full map: ground + solids + small tree tops + place names
+  function drawOverview(map, canvas, opts = {}) {
+    const g = canvas.getContext("2d");
+    const sx = canvas.width / map.world.w, sy = canvas.height / map.world.h;
+    g.save(); g.scale(sx, sy);
+    drawGround(map, g, { light: true });
+    drawSolids(map, g);
+    const sp = canopySprites();
+    g.globalAlpha = 0.85;
+    for (const t of map.trees) { const s = sp[t.kind]; if (s) { const size = t.canopy * 1.3; g.drawImage(s, t.x - size / 2, t.y - size / 2, size, size); } }
+    g.globalAlpha = 1;
+    g.restore();
+    if (opts.labels) {
+      g.textAlign = "center"; g.lineJoin = "round";
+      g.font = `700 ${Math.max(12, Math.round(canvas.width / 70))}px ${FONT}`;
+      for (const [x, y, text] of map.labels) {
+        g.lineWidth = 4; g.strokeStyle = "rgba(30,20,10,0.75)"; g.strokeText(text, x * sx, y * sy);
+        g.fillStyle = "#fff6dc"; g.fillText(text, x * sx, y * sy);
+      }
+    }
+  }
+
+  window.MapDraw = { drawGround, drawSolids, canopySprites, drawOverview };
+})();

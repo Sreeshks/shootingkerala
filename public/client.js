@@ -1,7 +1,7 @@
 /* Shooting Kerala — browser client */
 (() => {
   "use strict";
-  const { WORLD, C, WEAPONS, DISTRICTS, PADAM, KULAM, ROAD, RECTS, TREES } = SK;
+  const { C, WEAPONS, DISTRICTS } = SK;
 
   // ---------------- helpers ----------------
   const $ = (s) => document.querySelector(s);
@@ -46,7 +46,7 @@
     store.set("district", districtIn.value);
     setErr("");
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked }, (res) => {
+    socket.emit("join", { mode, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: MapUI.selected() }, (res) => {
       document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
       if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
       startGame(res);
@@ -69,6 +69,7 @@
 
   function startGame(res) {
     myId = res.id; roomCode = res.code; inGame = true;
+    if (res.map !== renderedMap) renderMap(SK.getMap(res.map));
     snaps = []; latest = null; effects = []; feed = []; announceQ = []; prevPlaces = new Map();
     lastPhase = null; banked = 0; matchKey = null; lastMyAlive = true;
     $("#home").classList.add("hidden");
@@ -95,12 +96,22 @@
     bankCoins();
     inGame = false;
     socket.emit("leave");
+    MapUI.closeFull();
     ["#hud", "#death", "#results", "#scoreboard", "#touch"].forEach((s) => $(s).classList.add("hidden"));
     $("#home").classList.remove("hidden");
     $("#walletAmt").textContent = wallet;
     codeIn.value = roomCode;
   }
   $("#leaveBtn").onclick = exitGame;
+  function toggleMap() {
+    MapUI.toggleFull(MAP, () => latest && {
+      me: { x: me.x, y: me.y, a: me.a },
+      pickups: latest.pickups,
+      leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
+    });
+  }
+  $("#mapBtn").onclick = toggleMap;
+  $("#minimap").addEventListener("click", toggleMap);
 
   $("#copyBtn").onclick = () => {
     const link = `${location.origin}${location.pathname}?room=${roomCode}`;
@@ -194,6 +205,7 @@
     if (!inGame) return;
     keys.add(e.code);
     if (e.code === "KeyR") wantReload = true;
+    if (e.code === "KeyM") toggleMap();
     if (e.code === "Tab") { e.preventDefault(); openSb(true); }
   });
   addEventListener("keyup", (e) => { keys.delete(e.code); if (e.code === "Tab") openSb(false); });
@@ -266,7 +278,7 @@
   // ---------------- audio ----------------
   let actx = null, muted = store.get("muted", false);
   function audioInit() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { actx = null; } } else if (actx.state === "suspended") actx.resume(); }
-  addEventListener("keydown", (e) => { if (e.code === "KeyM") { muted = !muted; store.set("muted", muted); } });
+  addEventListener("keydown", (e) => { if (e.code === "KeyN") { muted = !muted; store.set("muted", muted); } });
   function sfx(kind, x, y) {
     if (!actx || muted) return;
     let vol = 0.25;
@@ -291,117 +303,28 @@
   }
 
   // ---------------- map pre-render ----------------
+  let MAP = SK.getMap(MapUI.selected());
+  let WORLD = MAP.world;
   const mapCv = document.createElement("canvas");
-  mapCv.width = WORLD.w; mapCv.height = WORLD.h;
   const miniCv = document.createElement("canvas");
-  const sprites = {};
+  let sprites = {};
+  let treeRot = [];
+  let renderedMap = null;
 
-  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
-
-  function renderMap() {
+  function renderMap(map) {
+    if (map) MAP = map;
+    WORLD = MAP.world;
+    renderedMap = MAP.id;
+    mapCv.width = WORLD.w; mapCv.height = WORLD.h;
     const g = mapCv.getContext("2d");
-    seed = 7;
-    // grass
-    g.fillStyle = "#5c9a48"; g.fillRect(0, 0, WORLD.w, WORLD.h);
-    for (let i = 0; i < 1400; i++) {
-      g.fillStyle = srand() < 0.5 ? "rgba(40,90,30,0.18)" : "rgba(160,200,90,0.14)";
-      g.beginPath(); g.arc(srand() * WORLD.w, srand() * WORLD.h, 4 + srand() * 18, 0, Math.PI * 2); g.fill();
-    }
-    // road (mud)
-    g.fillStyle = "#b9814f"; g.fillRect(ROAD.x, ROAD.y, ROAD.w, ROAD.h);
-    g.fillStyle = "rgba(90,50,20,0.25)"; g.fillRect(0, ROAD.y + 18, WORLD.w, 6); g.fillRect(0, ROAD.y + ROAD.h - 24, WORLD.w, 6);
-    for (let i = 0; i < 160; i++) { g.fillStyle = "rgba(255,230,190,0.18)"; g.fillRect(srand() * WORLD.w, ROAD.y + srand() * ROAD.h, 3, 3); }
-    // padam (paddy field) with varambu (bunds)
-    g.fillStyle = "#86b85a"; g.fillRect(PADAM.x, PADAM.y, PADAM.w, PADAM.h);
-    g.fillStyle = "rgba(90,140,170,0.25)"; g.fillRect(PADAM.x, PADAM.y, PADAM.w, PADAM.h);
-    g.strokeStyle = "#2f6a2c"; g.lineWidth = 3;
-    for (let y = PADAM.y + 14; y < PADAM.y + PADAM.h; y += 16) for (let x = PADAM.x + 8; x < PADAM.x + PADAM.w; x += 14) {
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y - 7); g.moveTo(x, y); g.lineTo(x + 3, y - 7); g.stroke();
-    }
-    g.fillStyle = "#9b7445";
-    for (let x = PADAM.x; x <= PADAM.x + PADAM.w; x += PADAM.w / 3) g.fillRect(x - 5, PADAM.y, 10, PADAM.h);
-    g.fillRect(PADAM.x, PADAM.y + PADAM.h / 2 - 5, PADAM.w, 10);
-    g.strokeStyle = "#9b7445"; g.lineWidth = 10; g.strokeRect(PADAM.x, PADAM.y, PADAM.w, PADAM.h);
-    // kulam (pond) with kadavu steps
-    g.save(); g.translate(KULAM.cx, KULAM.cy);
-    g.fillStyle = "#a0582f"; g.beginPath(); g.ellipse(0, 0, KULAM.rx + 16, KULAM.ry + 16, 0, 0, Math.PI * 2); g.fill();
-    const grad = g.createRadialGradient(0, 0, 20, 0, 0, KULAM.rx);
-    grad.addColorStop(0, "#2c6f8f"); grad.addColorStop(1, "#4b9cbf");
-    g.fillStyle = grad; g.beginPath(); g.ellipse(0, 0, KULAM.rx, KULAM.ry, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "rgba(255,255,255,0.25)"; g.lineWidth = 2;
-    for (let i = 0; i < 14; i++) { const rx = srand() * KULAM.rx * 1.2 - KULAM.rx * 0.6, ry = srand() * KULAM.ry * 1.2 - KULAM.ry * 0.6; g.beginPath(); g.ellipse(rx, ry, 18 + srand() * 20, 5, 0, 0, Math.PI * 2); g.stroke(); }
-    // lotus pads
-    for (let i = 0; i < 9; i++) { g.fillStyle = "#3f8f4a"; const lx = srand() * 300 - 150, ly = srand() * 160 - 60; g.beginPath(); g.arc(lx, ly, 9, 0.3, Math.PI * 2); g.lineTo(lx, ly); g.fill(); if (i % 3 === 0) { g.fillStyle = "#f4a7c0"; g.beginPath(); g.arc(lx + 3, ly - 2, 4, 0, Math.PI * 2); g.fill(); } }
-    g.restore();
-    g.fillStyle = "#b65b34";
-    for (let i = 0; i < 4; i++) g.fillRect(KULAM.cx - 70 + i * 6, KULAM.cy - KULAM.ry - 14 + i * 10, 140 - i * 12, 9);
-    // tharavadu floor (red oxide) + courtyard
-    g.fillStyle = "#9c3a2b"; g.fillRect(1700, 120, 550, 440);
-    g.strokeStyle = "rgba(0,0,0,0.12)"; g.lineWidth = 1;
-    for (let x = 1700; x < 2250; x += 30) { g.beginPath(); g.moveTo(x, 120); g.lineTo(x, 560); g.stroke(); }
-    for (let y = 120; y < 560; y += 30) { g.beginPath(); g.moveTo(1700, y); g.lineTo(2250, y); g.stroke(); }
-    g.fillStyle = "#6e8f5a"; g.fillRect(2040, 230, 120, 120); // nadumuttam
-    g.fillStyle = "#c8a24a"; g.beginPath(); g.arc(2100, 290, 14, 0, Math.PI * 2); g.fill(); // thulasi thara
-    // solid rects
-    for (const b of RECTS) {
-      if (b.kind === "house") { g.fillStyle = "#5b3420"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "#7a4a2a"; g.fillRect(b.x + 3, b.y + 3, b.w - 6, b.h - 6); }
-      else if (b.kind === "laterite") {
-        g.fillStyle = "#a9472c"; g.fillRect(b.x, b.y, b.w, b.h);
-        g.strokeStyle = "rgba(60,20,10,0.45)"; g.lineWidth = 1.5;
-        const horiz = b.w > b.h;
-        for (let i = 0; i < (horiz ? b.w : b.h); i += 26) { g.beginPath(); if (horiz) { g.moveTo(b.x + i, b.y); g.lineTo(b.x + i, b.y + b.h); } else { g.moveTo(b.x, b.y + i); g.lineTo(b.x + b.w, b.y + i); } g.stroke(); }
-        g.fillStyle = "rgba(60,20,10,0.25)"; for (let i = 0; i < 12; i++) g.fillRect(b.x + srand() * b.w, b.y + srand() * b.h, 2, 2);
-      } else if (b.kind === "shop") {
-        g.fillStyle = "#7a2f1f"; g.fillRect(b.x - 8, b.y - 8, b.w + 16, b.h + 16);
-        g.fillStyle = "#c0502f"; g.fillRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
-        g.strokeStyle = "rgba(80,20,10,0.5)"; g.lineWidth = 2;
-        for (let y = b.y; y < b.y + b.h; y += 12) { g.beginPath(); g.moveTo(b.x - 4, y); g.lineTo(b.x + b.w + 4, y); g.stroke(); }
-        g.fillStyle = "#3b2a1a"; g.fillRect(b.x - 4, b.y + b.h / 2 - 3, b.w + 8, 6);
-        roundRect(g, b.x + 20, b.y + b.h + 10, b.w - 40, 0, 0);
-        g.fillStyle = "#fbf3df"; roundRect(g, b.x + 25, b.y + 34, b.w - 50, 60, 8); g.fill();
-        g.fillStyle = "#2b1d12"; g.textAlign = "center"; g.font = "700 26px 'Baloo Chettan 2', sans-serif";
-        g.fillText("ചായക്കട", b.x + b.w / 2, b.y + 66);
-        g.font = "600 15px 'Baloo Chettan 2', sans-serif"; g.fillText("CHAYAKADA", b.x + b.w / 2, b.y + 86);
-      } else if (b.kind === "bench") { g.fillStyle = "#6b4426"; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = "#8a5a33"; g.fillRect(b.x, b.y + 3, b.w, 5); }
-      else if (b.kind === "auto") {
-        g.fillStyle = "rgba(0,0,0,0.25)"; roundRect(g, b.x + 4, b.y + 6, b.w, b.h, 14); g.fill();
-        g.fillStyle = b.color; roundRect(g, b.x, b.y, b.w, b.h, 14); g.fill();
-        g.fillStyle = "#1c1c1c"; roundRect(g, b.x + 22, b.y + 3, b.w - 26, b.h - 6, 8); g.fill();
-        g.fillStyle = "#cfe8ff"; g.fillRect(b.x + 12, b.y + 8, 8, b.h - 16);
-      }
-    }
-    // tree trunks
-    for (const t of TREES) { g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.arc(t.x + 5, t.y + 6, t.r, 0, Math.PI * 2); g.fill(); g.fillStyle = t.kind === "mango" ? "#5a3b22" : "#7a5a3a"; g.beginPath(); g.arc(t.x, t.y, t.r, 0, Math.PI * 2); g.fill(); }
-
-    // minimap
+    MapDraw.drawGround(MAP, g, { flat: true });
+    MapDraw.drawSolids(MAP, g);
     miniCv.width = 180; miniCv.height = 120;
     miniCv.getContext("2d").drawImage(mapCv, 0, 0, 180, 120);
-
-    // canopy sprites
-    sprites.coconut = makeSprite(160, (g, c) => {
-      for (let i = 0; i < 9; i++) {
-        const ang = (i / 9) * Math.PI * 2;
-        g.save(); g.translate(c, c); g.rotate(ang);
-        g.fillStyle = i % 2 ? "#2f7a34" : "#3f9443";
-        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(36, -16, 74, 0); g.quadraticCurveTo(36, 14, 0, 0); g.fill();
-        g.strokeStyle = "rgba(20,60,20,0.6)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(4, 0); g.lineTo(70, 0); g.stroke();
-        g.restore();
-      }
-      g.fillStyle = "#6b4a1f";
-      [[-6, -4], [5, -5], [0, 6], [-7, 6], [7, 5]].forEach(([dx, dy]) => { g.beginPath(); g.arc(c + dx, c + dy, 6, 0, Math.PI * 2); g.fill(); });
-    });
-    sprites.mango = makeSprite(250, (g, c) => {
-      const rnd = () => srand();
-      for (let i = 0; i < 22; i++) {
-        const a = rnd() * Math.PI * 2, d = rnd() * 70;
-        g.fillStyle = i % 3 ? "#2c6b2f" : "#3d8240";
-        g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, 36 + rnd() * 18, 0, Math.PI * 2); g.fill();
-      }
-      for (let i = 0; i < 9; i++) { const a = rnd() * Math.PI * 2, d = rnd() * 80; g.fillStyle = "#f2b632"; g.beginPath(); g.ellipse(c + Math.cos(a) * d, c + Math.sin(a) * d, 6, 8, a, 0, Math.PI * 2); g.fill(); }
-    });
+    sprites = MapDraw.canopySprites();
+    treeRot = MAP.trees.map((t, i) => (i * 1.7) % (Math.PI * 2));
   }
-  function makeSprite(size, draw) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size / 2); return c; }
-  const treeRot = TREES.map((t, i) => (i * 1.7) % (Math.PI * 2));
+  MapUI.onSelect((id) => { if (!inGame) renderMap(SK.getMap(id)); });
 
   // ---------------- render ----------------
   const ctx = cv.getContext("2d");
@@ -445,7 +368,7 @@
       if (!mine.al || latest.phase !== "playing") { me.x = mine.x; me.y = mine.y; }
       else {
         if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; }
-        const pos = SK.step(me.x, me.y, inp.mx, inp.my, dt);
+        const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt);
         me.x = pos.x; me.y = pos.y;
         const ex = mine.x - me.x, ey = mine.y - me.y, err = Math.hypot(ex, ey);
         if (err > 110) { me.x = mine.x; me.y = mine.y; }
@@ -534,7 +457,7 @@
   function drawPlayer(p, nowP) {
     const R = C.PLAYER_R;
     ctx.save(); ctx.translate(p.x, p.y);
-    if (SK.inKulam(p.x, p.y)) { // swimming: only head shows, ripples
+    if (SK.inWater(MAP, p.x, p.y)) { // swimming: only head shows, ripples
       ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 16 + Math.sin(nowP / 200) * 3, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = "#8d5a3b"; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
@@ -580,8 +503,8 @@
   }
 
   function drawCanopies(mine) {
-    for (let i = 0; i < TREES.length; i++) {
-      const t = TREES[i], sp = sprites[t.kind];
+    for (let i = 0; i < MAP.trees.length; i++) {
+      const t = MAP.trees[i], sp = sprites[t.kind];
       if (!sp) continue;
       const under = mine && Math.hypot(mine.x - t.x, mine.y - t.y) < t.canopy;
       ctx.globalAlpha = under ? 0.4 : 0.95;
@@ -623,7 +546,7 @@
     $("#hpFill").classList.toggle("low", mine.hp <= 35);
     $("#hpTxt").textContent = Math.max(0, mine.hp);
     const ammo = $("#ammoTxt");
-    ammo.textContent = mine.rl ? "Reloading…" : SK.inKulam(me.x, me.y) ? "Swimming" : `${mine.am} / ${WEAPONS.pistol.mag}`;
+    ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : `${mine.am} / ${WEAPONS.pistol.mag}`;
     ammo.classList.toggle("reload", !!mine.rl);
     $("#coinTxt").textContent = mine.co;
     // leaderboard
@@ -752,7 +675,8 @@
   }
 
   // pre-render the map once fonts are ready (for the Malayalam sign)
-  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(renderMap, renderMap);
-  // safety: render anyway if fonts take too long
-  setTimeout(() => { if (!sprites.coconut) renderMap(); }, 2500);
+  MapUI.renderCards();
+  const firstRender = () => { if (!renderedMap) renderMap(); };
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(firstRender, firstRender);
+  setTimeout(firstRender, 2500);
 })();

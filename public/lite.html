@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Shooting Kerala Lite (2D)</title>
+  <title>Vedi Kerala Lite (2D)</title>
   <meta name="description" content="Multiplayer top-down shooting game set in a Kerala village. Play with friends, climb the leaderboard, put your district on top." />
   <meta name="theme-color" content="#1f3d2b" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -19,9 +19,9 @@
   <section id="home" class="screen">
     <div class="home-card kasavu">
       <div class="logo">
-        <span class="logo-ml" lang="ml">ഷൂട്ടിങ്</span>
-        <h1>Shooting Kerala</h1>
-        <p class="tag">Village shootout. Play with friends, top the leaderboard, put your district first.</p>
+        <span class="logo-ml" lang="ml">വെടി കേരള</span>
+        <h1>Vedi Kerala</h1>
+        <p class="tag">Kerala shootout. Play with friends, top the leaderboard, put your district first.</p>
       </div>
 
       <div class="field">
@@ -31,6 +31,10 @@
       <div class="field">
         <label for="districtIn">Your district</label>
         <select id="districtIn"></select>
+      </div>
+      <div class="field">
+        <label>Choose map</label>
+        <div class="maps" id="mapCards"></div>
       </div>
 
       <div class="wallet">Wallet: <b id="walletAmt">0</b> coins</div>
@@ -62,7 +66,7 @@
       <details class="how">
         <summary>How to play</summary>
         <ul>
-          <li><b>PC:</b> move with WASD, aim with the mouse, click to shoot, R to reload, hold Tab for the scoreboard.</li>
+          <li><b>PC:</b> move with WASD, aim with the mouse, click to shoot, R to reload, M for the full map, hold Tab for the scoreboard.</li>
           <li><b>Phone:</b> left stick to move, right stick to aim and shoot.</li>
           <li>Each kill: <b>+100 points, +10 coins</b>. Kill streaks and taking down the 👑 leader give bonus coins.</li>
           <li>You respawn <b>5 seconds</b> after dying. Mangoes 🥭 under the mango trees heal 25 HP.</li>
@@ -76,6 +80,7 @@
   <div id="hud" class="hidden">
     <div class="top-left">
       <button class="hud-btn" id="leaveBtn" title="Leave match" aria-label="Leave match">✕</button>
+      <button class="hud-btn hud-map-btn" id="mapBtn" title="Full map (M)" aria-label="Open full map">🗺</button>
       <div class="feed" id="feed" aria-live="polite"></div>
     </div>
 
@@ -159,10 +164,21 @@
     </div>
   </div>
 
+  <!-- full map -->
+  <div id="fullmap" class="overlay hidden">
+    <div class="fm-card kasavu">
+      <div class="fm-head"><b id="fmName">Map</b><span id="fmMl" lang="ml"></span><button id="fmClose">Close</button></div>
+      <div class="fm-wrap"><canvas id="fmBase"></canvas><canvas id="fmLive"></canvas></div>
+      <p class="muted small">➤ You · 👑 Leader · 🥭 Mango · press M or tap outside to close</p>
+    </div>
+  </div>
+
   <div id="rotate" class="hidden">Turn your phone sideways for a better view ↻</div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/map.js"></script>
+  <script src="mapdraw.js"></script>
+  <script src="maps-ui.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

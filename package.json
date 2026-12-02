@@ -1,7 +1,7 @@
 {
-  "name": "shooting-kerala",
+  "name": "vedi-kerala",
   "version": "0.1.0",
-  "description": "Multiplayer top-down shooting game set in a Kerala village.",
+  "description": "Vedi Kerala: multiplayer 3D Kerala shooter, racing and hide & seek.",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",

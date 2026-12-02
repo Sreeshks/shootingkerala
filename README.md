@@ -1,6 +1,6 @@
-# 🌴 Shooting Kerala
+# 🌴 Vedi Kerala (വെടി കേരള)
 
-A multiplayer **3D third-person** shooting game (PUBG-style camera) set in a Kerala village. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
+A multiplayer **3D third-person** shooting game (PUBG-style camera) set in Kerala. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
 
 > Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
 > Slow phone? Open **`/lite.html`** for the 2D top-down version. It uses the same server and rooms, so Lite and 3D players can play together.
@@ -12,7 +12,12 @@ A multiplayer **3D third-person** shooting game (PUBG-style camera) set in a Ker
 
 - **Online multiplayer:** create a room and share the 4-letter code or link (for example `KL7X`). Up to 10 players per room.
 - **Quick play:** jump into a public room. Practice bots fill the room until enough real players join.
-- **Kerala village map, "Gramam":**
+- **3 maps to choose from.** Unlock new maps with the coins you earn:
+  - **Gramam** (free): the village
+  - **Kayal** (300 coins): Alappuzha backwaters with two bridges, houseboats, a boat jetty and Kuttanad paddy
+  - **Munnar** (600 coins): misty tea estate with tea-hedge cover, eucalyptus trees, a bungalow, a tea factory and a lake
+- **Full map:** press M, click the minimap, or tap 🗺 to see the whole map with place names, your position, the 👑 leader and mangoes
+- **Gramam in detail:**
   - **Padam** (paddy field): slows you down
   - **Kulam** (pond): you can swim through but can't shoot, and the kadavu steps lead in
   - **Tharavadu** (old house) with rooms, doorways and a nadumuttam courtyard
@@ -40,7 +45,8 @@ A multiplayer **3D third-person** shooting game (PUBG-style camera) set in a Ker
 | Shoot | Left click | Hold FIRE (you can drag on FIRE to aim at the same time) |
 | Reload | R | R button |
 | Scoreboard | Hold Tab | 🏆 button |
-| Mute | M | — |
+| Full map | M (or click the minimap) | 🗺 button |
+| Mute | N | — |
 
 ## 🚀 Run it locally
 
@@ -76,7 +82,9 @@ GitHub Pages can't run the multiplayer server, so use **Render**:
 ```
 server/server.js   Express + Socket.IO: rooms, room codes, game loop (30 ticks/s, 20 snapshots/s)
 server/room.js     Game rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
-shared/map.js      Map layout, constants and collision code, shared by server and browser
+shared/map.js      All maps (zones, walls, trees, place names), constants, collision code. Shared by server and browser
+public/mapdraw.js  Draws any map from above (Lite view, 3D ground, minimap, full map)
+public/maps-ui.js  Map picker with coin unlocks + full map view
 public/client3d.js 3D client (Three.js): village scene, characters, third-person camera, controls
 public/client.js   2D Lite client (canvas)
 public/index.html  3D game page · public/lite.html: Lite page

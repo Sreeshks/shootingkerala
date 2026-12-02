@@ -10,8 +10,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 class Room {
-  constructor(code, { bots = false, isPublic = false } = {}) {
+  constructor(code, { bots = false, isPublic = false, mapId = "gramam" } = {}) {
     this.code = code;
+    this.map = SK.getMap(mapId);
     this.bots = bots;
     this.isPublic = isPublic;
     this.players = new Map();
@@ -20,7 +21,7 @@ class Room {
     this.events = [];            // queued events sent with the next snapshot
     this.nextId = 1;
     this.leaderId = null;
-    this.mangoAt = SK.MANGO_TREES.map(() => Date.now() + 8000);
+    this.mangoAt = this.map.mangoTrees.map(() => Date.now() + 8000);
     this.colorIdx = 0;
     this.startMatch();
   }
@@ -98,13 +99,13 @@ class Room {
   spawn(p, initial = false) {
     // pick the spawn point furthest from other living players
     let best = null, bestD = -1;
-    for (const [sx, sy] of SK.SPAWNS) {
+    for (const [sx, sy] of this.map.spawns) {
       let minD = Infinity;
       for (const o of this.players.values()) if (o !== p && o.alive) minD = Math.min(minD, Math.hypot(o.x - sx, o.y - sy));
       const score = minD + rand(0, 250);
       if (score > bestD) { bestD = score; best = [sx, sy]; }
     }
-    const pos = SK.resolveCircle(best[0], best[1], C.PLAYER_R);
+    const pos = SK.resolveCircle(this.map, best[0], best[1], C.PLAYER_R);
     Object.assign(p, {
       x: pos.x, y: pos.y, hp: C.MAX_HP, alive: true, respawnAt: 0,
       shieldUntil: Date.now() + (initial ? 1000 : C.SHIELD_MS),
@@ -138,14 +139,14 @@ class Room {
         continue;
       }
       if (p.bot) this.think(p, dt, now);
-      const pos = SK.step(p.x, p.y, p.input.mx, p.input.my, dt);
+      const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt);
       p.x = pos.x; p.y = pos.y; p.a = p.input.a;
 
       const w = WEAPONS[p.weapon];
       if (p.reloadUntil && now >= p.reloadUntil) { p.ammo = w.mag; p.reloadUntil = 0; }
       if (p.input.reload && !p.reloadUntil && p.ammo < w.mag) p.reloadUntil = now + w.reload;
       p.input.reload = false;
-      if (p.input.fire && !p.reloadUntil && p.ammo > 0 && now - p.lastShot >= w.interval && !SK.inKulam(p.x, p.y)) {
+      if (p.input.fire && !p.reloadUntil && p.ammo > 0 && now - p.lastShot >= w.interval && !SK.inWater(this.map, p.x, p.y)) {
         this.fire(p, w, now);
       }
     }
@@ -162,7 +163,7 @@ class Room {
     p.shieldUntil = Math.min(p.shieldUntil, now);
     const ang = p.a + rand(-w.spread, w.spread);
     const ox = p.x + Math.cos(p.a) * (C.PLAYER_R + 8), oy = p.y + Math.sin(p.a) * (C.PLAYER_R + 8);
-    if (SK.blocksBullet(ox, oy)) return; // muzzle inside a wall
+    if (SK.blocksBullet(this.map, ox, oy)) return; // muzzle inside a wall
     this.bullets.push({
       id: this.nextId++, owner: p.id, x: ox, y: oy,
       vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
@@ -191,7 +192,7 @@ class Room {
       let wallD = Infinity;
       for (let i = 1; i <= n; i++) {
         const t = i / n;
-        if (SK.blocksBullet(b.x + (nx - b.x) * t, b.y + (ny - b.y) * t)) { wallD = segLen * t; break; }
+        if (SK.blocksBullet(this.map, b.x + (nx - b.x) * t, b.y + (ny - b.y) * t)) { wallD = segLen * t; break; }
       }
       if (wallD < Infinity && wallD < hitD) {
         this.emit({ type: "spark", x: Math.round(b.x + (nx - b.x) * (wallD / segLen)), y: Math.round(b.y + (ny - b.y) * (wallD / segLen)) });
@@ -253,13 +254,13 @@ class Room {
   }
 
   updatePickups(now) {
-    SK.MANGO_TREES.forEach((t, i) => {
+    this.map.mangoTrees.forEach((t, i) => {
       if (now < this.mangoAt[i]) return;
       this.mangoAt[i] = now + C.MANGO_EVERY_MS;
       const near = this.pickups.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) < t.canopy + 40).length;
       if (near >= 2) return;
       const ang = rand(0, Math.PI * 2), d = rand(50, t.canopy - 10);
-      const pos = SK.resolveCircle(t.x + Math.cos(ang) * d, t.y + Math.sin(ang) * d, 12);
+      const pos = SK.resolveCircle(this.map, t.x + Math.cos(ang) * d, t.y + Math.sin(ang) * d, 12);
       this.pickups.push({ id: this.nextId++, kind: "manga", x: Math.round(pos.x), y: Math.round(pos.y) });
     });
     this.pickups = this.pickups.filter((m) => {
@@ -296,7 +297,7 @@ class Room {
     for (const o of this.players.values()) {
       if (o === p || !o.alive) continue;
       const d = Math.hypot(o.x - p.x, o.y - p.y);
-      if (d < 950 && d < td && SK.lineClear(p.x, p.y, o.x, o.y)) { td = d; target = o; }
+      if (d < 950 && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; target = o; }
     }
 
     let mx = 0, my = 0;
@@ -317,18 +318,24 @@ class Room {
       if (!ai.wp || Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y) < 40) {
         // wander, preferring mango if hurt
         const mango = p.hp < 70 && this.pickups[0];
-        ai.wp = mango ? [mango.x, mango.y] : pick(SK.SPAWNS).slice();
+        ai.wp = mango ? [mango.x, mango.y] : pick(this.map.spawns).slice();
       }
       const ang = Math.atan2(ai.wp[1] - p.y, ai.wp[0] - p.x);
       mx = Math.cos(ang); my = Math.sin(ang);
       p.input.a = ang;
     }
     // get out of the pond
-    if (SK.inKulam(p.x, p.y)) { mx = p.x - SK.KULAM.cx; my = p.y - SK.KULAM.cy; }
+    // in water: head for the nearest dry spawn point (and keep shooting off)
+    if (SK.inWater(this.map, p.x, p.y)) {
+      if (!ai.dry || SK.inWater(this.map, ai.dry[0], ai.dry[1])) {
+        ai.dry = this.map.spawns.reduce((b, s) => (Math.hypot(s[0] - p.x, s[1] - p.y) < Math.hypot(b[0] - p.x, b[1] - p.y) ? s : b));
+      }
+      if (!target) { mx = ai.dry[0] - p.x; my = ai.dry[1] - p.y; }
+    }
     // unstick
     if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5 && (mx || my)) {
       ai.stuck += dt;
-      if (ai.stuck > 0.6) { ai.wp = pick(SK.SPAWNS).slice(); ai.stuck = 0; ai.strafe *= -1; }
+      if (ai.stuck > 0.6) { ai.wp = pick(this.map.spawns).slice(); ai.stuck = 0; ai.strafe *= -1; }
     } else ai.stuck = 0;
     ai.lastX = p.x; ai.lastY = p.y;
     if (p.ammo === 0 && !p.reloadUntil) p.input.reload = true;
@@ -341,6 +348,7 @@ class Room {
     const snap = {
       t: now,
       code: this.code,
+      map: this.map.id,
       phase: this.phase,
       timeLeft: Math.max(0, this.phaseEndsAt - now),
       leaderId: this.leaderId,

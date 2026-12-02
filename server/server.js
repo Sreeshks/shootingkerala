@@ -45,8 +45,9 @@ io.on("connection", (socket) => {
     const name = cleanName(msg.name);
     const district = SK.DISTRICTS.includes(msg.district) ? msg.district : "Ernakulam";
 
+    const mapId = SK.MAPS[msg.map] ? msg.map : "gramam";
     if (msg.mode === "create") {
-      room = new Room(newCode(), { bots: !!msg.bots });
+      room = new Room(newCode(), { bots: !!msg.bots, mapId });
       rooms.set(room.code, room);
     } else if (msg.mode === "join") {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -54,9 +55,9 @@ io.on("connection", (socket) => {
       if (!room) return reply({ ok: false, error: `No room with code ${code || "(empty)"}. Check the code and try again.` });
     } else {
       // quick play: a public room with space, or a new one with bots
-      room = [...rooms.values()].find((r) => r.isPublic && r.humans < SK.C.MAX_PLAYERS - 1) || null;
+      room = [...rooms.values()].find((r) => r.isPublic && r.map.id === mapId && r.humans < SK.C.MAX_PLAYERS - 1) || null;
       if (!room) {
-        room = new Room(newCode(), { bots: true, isPublic: true });
+        room = new Room(newCode(), { bots: true, isPublic: true, mapId });
         rooms.set(room.code, room);
       }
     }
@@ -72,7 +73,7 @@ io.on("connection", (socket) => {
     }
     room.addPlayer({ id: socket.id, name, district });
     socket.join(room.code);
-    reply({ ok: true, id: socket.id, code: room.code });
+    reply({ ok: true, id: socket.id, code: room.code, map: room.map.id });
   });
 
   socket.on("input", (inp) => { if (room) room.setInput(socket.id, inp); });
