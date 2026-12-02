@@ -1,25 +1,32 @@
 "use strict";
-/* Hide & Seek (Olichukali). Reuses the shooting room's movement, bots and joining,
-   but with no guns: seekers catch hiders by getting close and pressing CATCH. */
+/* Hide & Seek, prop-hunt style (Olichukali).
+   Hiders turn into everyday Kerala things (kudam, vaikol, chakka…) and blend in with the real ones
+   placed around the map. Seekers must catch them up close; grabbing a real object stuns the seeker.
+   Hiders whistle every so often, so they can't just sit forever. Caught hiders become seekers. */
 const SK = require("../shared/map.js");
 const { Room } = require("./room.js");
-const { C } = SK;
+const { C, DISGUISES } = SK;
 
 const HIDE = {
-  HIDE_MS: 30000,
-  SEEK_MS: 3 * 60 * 1000,
-  CATCH_RANGE: 62,
-  CATCH_COOLDOWN: 500,
+  HIDE_MS: (+process.env.HIDE_SECONDS || 30) * 1000,
+  SEEK_MS: 150000,
+  CATCH_RANGE: 72,
+  CATCH_CONE: 1.1,      // radians either side of where the seeker faces
+  CATCH_COOLDOWN: 600,
+  STUN_MS: 2000,
+  TAUNT_EVERY: 25000,
   CATCH_COINS: 5,
   CATCH_POINTS: 100,
   SURVIVE_COINS: 30,
   SURVIVE_POINTS: 300,
+  ALIVE_POINTS: 10,     // every 10 s a hider stays hidden
   SEEKER_SPEED: 1.08,
   SEE_RANGE: 900,
 };
-
+const KINDS = DISGUISES.map((d) => d.id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 class HideRoom extends Room {
   constructor(code, opts) {
@@ -40,7 +47,10 @@ class HideRoom extends Room {
     const seekers = Math.max(1, Math.round(list.length / 4));
     list.sort(() => Math.random() - 0.5);
     list.forEach((p, i) => {
-      Object.assign(p, { kills: 0, deaths: 0, points: 0, coins: 0, streak: 0, role: i < seekers ? "s" : "h", lastCatch: 0 });
+      Object.assign(p, { kills: 0, deaths: 0, points: 0, coins: 0, streak: 0, role: i < seekers ? "s" : "h", lastCatch: 0, stunUntil: 0, aliveTick: now });
+      p.dg = p.role === "h" ? pick(KINDS) : null;
+      p.nextTaunt = now + HIDE.HIDE_MS + rand(8000, HIDE.TAUNT_EVERY);
+      if (p.ai) p.ai.hideSpot = null;
       this.spawn(p, true);
     });
     this.emit({ type: "round_start", seekers: list.filter((p) => p.role === "s").map((p) => p.name) });
@@ -49,20 +59,31 @@ class HideRoom extends Room {
   addPlayer(info) {
     const p = super.addPlayer(info);
     p.role = this.phase === "seeking" ? "s" : "h";
-    p.lastCatch = 0;
+    p.dg = p.role === "h" ? pick(KINDS) : null;
+    p.lastCatch = 0; p.stunUntil = 0; p.aliveTick = Date.now();
+    p.nextTaunt = Date.now() + rand(10000, HIDE.TAUNT_EVERY);
     this.spawn(p, true);
     return p;
   }
 
+  setInput(id, inp) {
+    super.setInput(id, inp);
+    const p = this.players.get(id);
+    if (p && p.role === "h" && typeof inp.dg === "string" && KINDS.includes(inp.dg)) p.dg = inp.dg;
+  }
+
   spawn(p, initial) {
-    // seekers start together at the first spawn point; hiders spread out
     if (p.role === "s") {
       const [sx, sy] = this.map.spawns[0];
       const pos = SK.resolveCircle(this.map, sx + rand(-40, 40), sy + rand(-40, 40), C.PLAYER_R);
       Object.assign(p, { x: pos.x, y: pos.y, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0 });
     } else {
-      super.spawn(p, initial);
-      p.shieldUntil = 0;
+      // hiders start away from the seekers' base
+      const base = this.map.spawns[0];
+      const far = this.map.spawns.filter(([x, y]) => Math.hypot(x - base[0], y - base[1]) > 700);
+      const [sx, sy] = pick(far.length ? far : this.map.spawns);
+      const pos = SK.resolveCircle(this.map, sx + rand(-60, 60), sy + rand(-60, 60), C.PLAYER_R);
+      Object.assign(p, { x: pos.x, y: pos.y, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0 });
     }
   }
 
@@ -97,16 +118,15 @@ class HideRoom extends Room {
     if (this.bots) this.balanceBots();
     const list = [...this.players.values()];
 
-    // always keep at least one seeker (players join and leave mid-round)
     if (this.phase !== "results" && list.length >= 2 && !list.some((p) => p.role === "s")) {
       const p = pick(list);
-      p.role = "s";
+      p.role = "s"; p.dg = null;
       this.spawn(p, true);
       this.emit({ type: "new_seeker", id: p.id, name: p.name });
     }
 
     if (this.phase === "hiding") {
-      if (list.length < 2) this.phaseEndsAt = now + HIDE.HIDE_MS; // wait for a second player
+      if (list.length < 2) this.phaseEndsAt = now + HIDE.HIDE_MS;
       else if (now >= this.phaseEndsAt) {
         this.phase = "seeking";
         this.phaseEndsAt = now + HIDE.SEEK_MS;
@@ -123,30 +143,53 @@ class HideRoom extends Room {
 
     for (const p of list) {
       if (p.bot) this.thinkHide(p, dt, now);
-      const frozen = p.role === "s" && this.phase === "hiding";
+      const frozen = (p.role === "s" && this.phase === "hiding") || now < p.stunUntil;
       if (!frozen) {
         const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, p.role === "s" ? HIDE.SEEKER_SPEED : 1);
+        p.moving = Math.hypot(pos.x - p.x, pos.y - p.y) > 0.5;
         p.x = pos.x; p.y = pos.y;
-      }
+      } else p.moving = false;
       p.a = p.input.a;
-      if (p.role === "s" && this.phase === "seeking" && p.input.fire && now - p.lastCatch > HIDE.CATCH_COOLDOWN) {
+      if (p.role === "s" && this.phase === "seeking" && p.input.fire && !frozen && now - p.lastCatch > HIDE.CATCH_COOLDOWN) {
         p.lastCatch = now;
-        this.tryCatch(p, list);
+        this.tryCatch(p, list, now);
+      }
+      if (p.role === "h" && this.phase === "seeking") {
+        if (now - p.aliveTick >= 10000) { p.aliveTick = now; p.points += HIDE.ALIVE_POINTS; }
+        if (now >= p.nextTaunt) {
+          p.nextTaunt = now + HIDE.TAUNT_EVERY + rand(-4000, 4000);
+          this.emit({ type: "taunt", id: p.id, x: Math.round(p.x), y: Math.round(p.y) });
+        }
       }
       p.input.reload = false;
     }
   }
 
-  tryCatch(seeker, list) {
+  inCone(seeker, x, y) {
+    const d = Math.hypot(x - seeker.x, y - seeker.y);
+    if (d > HIDE.CATCH_RANGE) return Infinity;
+    if (d > 30 && Math.abs(angDiff(seeker.a, Math.atan2(y - seeker.y, x - seeker.x))) > HIDE.CATCH_CONE) return Infinity;
+    return d;
+  }
+
+  tryCatch(seeker, list, now) {
     let best = null, bd = Infinity;
     for (const h of list) {
       if (h.role !== "h") continue;
-      const d = Math.hypot(h.x - seeker.x, h.y - seeker.y);
-      if (d < HIDE.CATCH_RANGE && d < bd && SK.lineClear(this.map, seeker.x, seeker.y, h.x, h.y)) { bd = d; best = h; }
+      const d = this.inCone(seeker, h.x, h.y);
+      if (d < bd && SK.lineClear(this.map, seeker.x, seeker.y, h.x, h.y)) { bd = d; best = h; }
     }
-    this.emit({ type: "catch_try", id: seeker.id, ok: !!best });
-    if (!best) return;
+    if (!best) {
+      // grabbed a real object? that costs the seeker
+      const decoy = (this.map.decoys || []).find((o) => this.inCone(seeker, o.x, o.y) < Infinity);
+      if (decoy) {
+        seeker.stunUntil = now + HIDE.STUN_MS;
+        this.emit({ type: "wrong", id: seeker.id, kind: decoy.kind, x: decoy.x, y: decoy.y });
+      } else this.emit({ type: "catch_try", id: seeker.id, ok: false });
+      return;
+    }
     best.role = "s";
+    best.dg = null;
     best.deaths++;
     seeker.kills++;
     seeker.coins += HIDE.CATCH_COINS;
@@ -164,52 +207,60 @@ class HideRoom extends Room {
   thinkHide(p, dt, now) {
     const ai = p.ai;
     const list = [...this.players.values()];
+    const decoys = this.map.decoys || [];
     let mx = 0, my = 0;
     p.input.fire = false;
     if (p.role === "h") {
-      // flee from a visible seeker, otherwise go to a hiding spot and stay still
-      let threat = null, td = Infinity;
+      // pick a real object far from the seekers, take its shape, stand right next to it and freeze
+      if (!ai.hideSpot) {
+        const base = this.map.spawns[0];
+        const far = decoys.filter((o) => Math.hypot(o.x - base[0], o.y - base[1]) > 600);
+        const o = pick(far.length ? far : decoys);
+        const a = rand(0, Math.PI * 2);
+        ai.hideSpot = [o.x + Math.cos(a) * 48, o.y + Math.sin(a) * 48, o.kind];
+      }
+      const [hx, hy, kind] = ai.hideSpot;
+      const d = Math.hypot(hx - p.x, hy - p.y);
+      if (d > 14) { const ang = Math.atan2(hy - p.y, hx - p.x); mx = Math.cos(ang); my = Math.sin(ang); p.input.a = ang; }
+      else p.dg = kind;
+      // a seeker right next to them: sometimes panic and run to a new spot
       if (this.phase === "seeking") for (const o of list) {
-        if (o.role !== "s") continue;
-        const d = Math.hypot(o.x - p.x, o.y - p.y);
-        if (d < 480 && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; threat = o; }
+        if (o.role === "s" && Math.hypot(o.x - p.x, o.y - p.y) < 110 && Math.random() < 0.004) { ai.hideSpot = null; break; }
       }
-      if (threat) {
-        const ang = Math.atan2(p.y - threat.y, p.x - threat.x) + Math.sin(now / 700) * 0.5;
-        mx = Math.cos(ang); my = Math.sin(ang); ai.wp = null;
-      } else {
-        if (!ai.wp) {
-          // a spot far from the seeker base, near something solid
-          const base = this.map.spawns[0];
-          const far = this.map.spawns.slice(1).sort((a, b) => Math.hypot(b[0] - base[0], b[1] - base[1]) - Math.hypot(a[0] - base[0], a[1] - base[1]));
-          ai.wp = pick(far.slice(0, 8)).slice();
-          ai.wp[0] += rand(-60, 60); ai.wp[1] += rand(-60, 60);
-        }
-        const d = Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y);
-        if (d > 30) { const ang = Math.atan2(ai.wp[1] - p.y, ai.wp[0] - p.x); mx = Math.cos(ang); my = Math.sin(ang); }
-      }
-      if (mx || my) p.input.a = Math.atan2(my, mx);
     } else if (this.phase === "seeking") {
-      let target = null, td = Infinity;
-      for (const o of list) {
-        if (o.role !== "h") continue;
-        const d = Math.hypot(o.x - p.x, o.y - p.y);
-        if (d < 650 && d < td && SK.lineClear(this.map, p.x, p.y, o.x, o.y)) { td = d; target = o; }
+      // seekers notice moving hiders easily, still ones only sometimes
+      let target = ai.suspect && this.players.get(ai.suspect);
+      if (target && target.role !== "h") target = null;
+      if (!target) {
+        for (const o of list) {
+          if (o.role !== "h") continue;
+          const d = Math.hypot(o.x - p.x, o.y - p.y);
+          if (d > 420 || !SK.lineClear(this.map, p.x, p.y, o.x, o.y)) continue;
+          const chance = (o.moving ? 0.06 : 0.003) * (d < 160 ? 3 : 1);
+          if (Math.random() < chance) { target = o; ai.suspect = o.id; break; }
+        }
       }
-      if (target) {
-        const ang = Math.atan2(target.y - p.y, target.x - p.x);
-        mx = Math.cos(ang); my = Math.sin(ang); p.input.a = ang;
-        p.input.fire = td < HIDE.CATCH_RANGE - 8 && Math.random() < 0.35;
-      } else {
-        if (!ai.wp || Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y) < 40) ai.wp = pick(this.map.spawns).slice();
-        const ang = Math.atan2(ai.wp[1] - p.y, ai.wp[0] - p.x);
-        mx = Math.cos(ang); my = Math.sin(ang); p.input.a = ang;
+      let goal;
+      if (target) goal = [target.x, target.y];
+      else {
+        // walk from one object to the next, now and then grabbing a real one by mistake
+        if (!ai.wp || Math.hypot(ai.wp[0] - p.x, ai.wp[1] - p.y) < 50) {
+          const o = pick(decoys.length ? decoys : this.map.spawns.map(([x, y]) => ({ x, y })));
+          ai.wp = [o.x, o.y];
+          ai.grab = Math.random() < 0.15;
+        }
+        goal = ai.wp;
       }
+      const d = Math.hypot(goal[0] - p.x, goal[1] - p.y);
+      const ang = Math.atan2(goal[1] - p.y, goal[0] - p.x);
+      p.input.a = ang;
+      if (d > 40) { mx = Math.cos(ang); my = Math.sin(ang); }
+      if (target && d < HIDE.CATCH_RANGE - 10) p.input.fire = true;
+      else if (!target && ai.grab && d < 60) { p.input.fire = true; ai.grab = false; }
     }
-    if (SK.inWater(this.map, p.x, p.y) && !(mx || my)) { const s = this.map.spawns[1]; mx = s[0] - p.x; my = s[1] - p.y; }
     if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5 && (mx || my)) {
       ai.stuck += dt;
-      if (ai.stuck > 0.6) { ai.wp = pick(this.map.spawns).slice(); ai.stuck = 0; }
+      if (ai.stuck > 0.8) { ai.wp = pick(this.map.spawns).slice(); ai.hideSpot = null; ai.stuck = 0; }
     } else ai.stuck = 0;
     ai.lastX = p.x; ai.lastY = p.y;
     p.input.mx = mx; p.input.my = my;
@@ -217,10 +268,15 @@ class HideRoom extends Room {
 
   // ---------- network ----------
   snapshot() {
+    const now = Date.now();
     const snap = super.snapshot();
     snap.mode = "hide";
-    const roles = new Map([...this.players.values()].map((p) => [p.id, p.role]));
-    for (const p of snap.players) { p.r = roles.get(p.id); p.hp = C.MAX_HP; p.al = 1; p.sh = 0; }
+    for (const p of snap.players) {
+      const q = this.players.get(p.id);
+      if (!q) continue;
+      p.r = q.role; p.dg = q.role === "h" ? q.dg : undefined; p.stn = now < q.stunUntil ? 1 : 0;
+      p.hp = C.MAX_HP; p.al = 1; p.sh = 0;
+    }
     snap.bullets = [];
     snap.pickups = [];
     snap.hidersLeft = [...this.players.values()].filter((p) => p.role === "h").length;

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle } from "./vehicles3d.js";
-import { buildPerson, buildGun, projectileMesh } from "./person3d.js";
+import { buildPerson, buildGun, projectileMesh, buildProp } from "./person3d.js";
 import { loadout, openShop } from "./shop.js";
 
 const SK = window.SK;
@@ -60,7 +60,7 @@ const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore all of Kerala, from Bekal Fort to Kovalam. No guns: climb the hills, collect coins, mangoes, jackfruit and coconuts, and discover 15 famous places. 10-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
-  hide: "Hiders get 30 seconds to hide, then seekers hunt them. Caught hiders become seekers. Survive the round for 30 coins.",
+  hide: "Prop hunt! Hiders turn into a kudam, vaikol, chakka, cycle… and blend in with the real ones. Seekers must grab the right one: grab a real object and you're dizzy for 2 s. Hiders whistle every 25 s. Survive for 30 coins.",
 };
 function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
 const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
@@ -84,7 +84,7 @@ function renderModes() {
 }
 document.addEventListener("click", (e) => {
   const m = e.target.closest(".mode-tab");
-  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(homeMap()); return; }
+  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(homeMap(), gameMode === "hide"); return; }
   const v = e.target.closest("[data-veh]");
   if (v) { vehicle = v.dataset.veh; store.set("veh", vehicle); renderModes(); }
 });
@@ -189,8 +189,9 @@ function startGame(res) {
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
+  myDg = null; if (curMode === "hide") renderDgBar();
   race.goUntil = 0; race.lastPhase = null;
-  if (res.map !== builtMap) buildWorld(SK.getMap(res.map));
+  if (res.map + (res.mode === "hide" ? ":d" : "") !== builtKey) buildWorld(SK.getMap(res.map), res.mode === "hide");
   snaps = []; latest = null; announceQ = []; prevPlaces = new Map();
   lastPhase = null; banked = 0; matchKey = null; lastMyAlive = true;
   $("#home").classList.add("hidden");
@@ -201,7 +202,7 @@ function startGame(res) {
     $("#touch").classList.remove("hidden");
     if (innerHeight > innerWidth) { $("#rotate").classList.remove("hidden"); setTimeout(() => $("#rotate").classList.add("hidden"), 4000); }
   } else if (curMode !== "race") {
-    $("#lockHint").innerHTML = curMode === "adventure" ? "Click to look around <small>Walk with WASD · M for the map · Esc frees the mouse</small>" : curMode === "hide" ? "Click to look around <small>Seekers: click near a hider to catch · Esc frees the mouse</small>" : "Click to aim and shoot <small>Esc frees the mouse</small>";
+    $("#lockHint").innerHTML = curMode === "adventure" ? "Click to look around <small>Walk with WASD · M for the map · Esc frees the mouse</small>" : curMode === "hide" ? (myRole === "h" ? "Click to look around <small>Keys 1–7 change your object · Esc frees the mouse</small>" : "Click to look around <small>Face a suspicious object and click to catch · Esc frees the mouse</small>") : "Click to aim and shoot <small>Esc frees the mouse</small>";
     $("#lockHint").classList.remove("hidden");
   }
   history.replaceState(null, "", "?room=" + roomCode + (teamMode && myTeam ? "&team=" + (myTeam === "T" ? "thenga" : "manga") : ""));
@@ -321,7 +322,19 @@ function handleEvents(s) {
       }
       case "seek_start": queueAnnounce("Seekers are coming! 👀", ""); sfx("kill"); break;
       case "new_seeker": if (e.id === myId) queueAnnounce("You are now a seeker 👀", "Find the hiders"); break;
-      case "catch_try": if (e.id === myId && !e.ok) dmgText(me.x, me.y, "Too far!", ""); break;
+      case "catch_try": if (e.id === myId && !e.ok) dmgText(me.x, me.y, "Nothing there!", ""); break;
+      case "wrong": {
+        const dg = SK.DISGUISES.find((d) => d.id === e.kind) || { emoji: "", name: "thing" };
+        if (e.id === myId) { queueAnnounce(`❌ That's a real ${dg.name.toLowerCase()} ${dg.emoji}`, "Dizzy for 2 seconds 😵"); sfx("die"); hurtFlash(); }
+        else dmgText(e.x, e.y, "❌", "");
+        break;
+      }
+      case "taunt": {
+        dmgText(e.x, e.y, "🎵", "taunt");
+        sfx("whistle", e.x, e.y);
+        if (e.id === myId) queueAnnounce("🎵 You whistled!", "Seekers heard that. Move or stay very still");
+        break;
+      }
       case "caught": {
         pushFeed(`👀 <b style="color:${e.seeker.color}">${esc(e.seeker.name)}</b> caught 🙈 <b style="color:${e.hider.color}">${esc(e.hider.name)}</b> <span class="dist">${e.left} left</span>`, e.seeker.id === myId || e.hider.id === myId ? "me" : "");
         fxPuff(e.x, e.y);
@@ -452,7 +465,9 @@ function tiledBox(w, h, d, ru, rv) {
   return g;
 }
 
-function buildWorld(map) {
+let builtKey = "";
+function buildWorld(map, decoys = false) {
+  builtKey = map.id + (decoys ? ":d" : "");
   if (!sharedMat.laterite) {
     sharedMat.laterite = new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [1, 1]) });
     const pt = canvasTex(plasterCv, [1, 1]); pt.wrapT = THREE.ClampToEdgeWrapping;
@@ -619,6 +634,10 @@ function buildWorld(map) {
       const cliff = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 120, 150, 40), lambert("#6f6a62")))); cliff.position.set(p.x, 75, p.y - 30);
     }
     if (p.kind === "cheenavala") add(buildNet(p));
+  }
+  // hide & seek: the real objects hiders blend in with
+  if (decoys) for (const d of map.decoys || []) { const o = buildProp(d.kind); o.position.set(d.x, 0, d.y); o.rotation.y = d.a; add(o); }
+  for (const p of []) {
     if (p.kind === "steps") for (let i = 0; i < 4; i++) { const st = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w - i * 14, 6, 12), latMat))); st.position.set(p.x, 3 + (3 - i) * 4, p.y - 12 + i * 11); }
   }
   // trees
@@ -913,7 +932,7 @@ class Avatar {
   }
   drawLabel(p, leader) {
     const hpb = Math.round(p.hp / 5);
-    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}|${p.tm || ""}`;
+    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}|${p.tm || ""}|${p.stn || 0}`;
     if (key === this.labelKey) return;
     this.labelKey = key;
     const g = this.labelCv.getContext("2d"), w = 256;
@@ -921,7 +940,7 @@ class Avatar {
     g.textAlign = "center"; g.lineJoin = "round";
     if (leader) { g.font = "30px serif"; g.fillText("👑", w / 2, 30); }
     g.font = "800 30px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)";
-    const nm = p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.tm ? TEAM_EM[p.tm] + " " + p.n : p.n;
+    const nm = p.stn ? "😵 " + p.n : p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.tm ? TEAM_EM[p.tm] + " " + p.n : p.n;
     g.strokeText(nm, w / 2, 62); g.fillStyle = p.tm ? (p.tm === myTeam ? "#a8f0b4" : "#ff9a8a") : "#fff"; g.fillText(nm, w / 2, 62);
     g.font = "700 20px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 4;
     g.strokeText(p.d, w / 2, 84); g.fillStyle = "#f3d27a"; g.fillText(p.d, w / 2, 84);
@@ -941,6 +960,7 @@ class Avatar {
     this.lastX = p.x; this.lastY = p.y;
     this.walk += moved * 0.12;
     this.body.position.y = moved > 0.3 ? Math.abs(Math.sin(this.walk)) * 3 : 0;
+    if (this.prop) this.prop.position.y = moved > 0.3 ? Math.abs(Math.sin(this.walk * 0.6)) * 4 : 0;
     this.body.rotation.x = moved > 0.3 ? Math.sin(this.walk) * 0.05 : 0;
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
@@ -948,6 +968,14 @@ class Avatar {
     this.label.visible = !isMe && !seekerView;
     if (this.label.visible) this.drawLabel(p, leader);
     this.band.visible = p.r === "s";
+    // hide & seek: hiders become an object
+    const dg = curMode === "hide" && p.r === "h" ? p.dg || null : null;
+    if (dg !== this.dgKind) {
+      if (this.prop) { this.root.remove(this.prop); this.prop = null; }
+      this.dgKind = dg;
+      if (dg) { this.prop = buildProp(dg); this.root.add(this.prop); }
+      this.body.visible = !dg;
+    }
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
     this.gun.visible = curMode !== "hide" && curMode !== "adventure";
   }
@@ -1102,6 +1130,12 @@ function hurtFlash() { const d = $("#hurt"); d.classList.remove("on"); void d.of
 // ---------------- input ----------------
 const keys = new Set();
 let mouseDown = false, wantReload = false, wantSwap = false, wantJump = false, myJumpAt = -9999, wantE = false;
+let myDg = null;
+function setDisguise(id) { myDg = id; renderDgBar(); sfx("coin"); }
+function renderDgBar() {
+  $("#dgBar").innerHTML = SK.DISGUISES.map((d) => `<button class="dg ${d.id === myDg ? "on" : ""}" data-dg="${d.id}" title="${d.name} (${d.key})"><span>${d.emoji}</span><small>${isTouch ? d.name : d.key}</small></button>`).join("");
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-dg]"); if (b) setDisguise(b.dataset.dg); });
 const myDrive = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", id: 0, ready: false };
 function doJump() {
   const now = performance.now();
@@ -1119,6 +1153,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR") wantReload = true;
   if (e.code === "KeyQ") wantSwap = true;
   if (e.code === "KeyE") wantE = true;
+  if (curMode === "hide" && myRole === "h" && /^Digit[1-7]$/.test(e.code)) setDisguise(SK.DISGUISES[+e.code.slice(5) - 1].id);
   if (e.code === "Space" && curMode !== "race") { e.preventDefault(); doJump(); }
   if (e.code === "KeyH" || e.code === "F1") { e.preventDefault(); toggleHelp(); }
   if (e.code === "Tab") { e.preventDefault(); openSb(true); }
@@ -1287,7 +1322,7 @@ function audioInit() { if (!actx) { try { actx = new (window.AudioContext || win
 function sfx(kind, x, y) {
   if (!actx || muted) return;
   let vol = 0.25;
-  if (x != null) { const d = Math.hypot(x - me.x, y - me.y); vol = 0.22 * Math.max(0, 1 - d / 1300); if (vol < 0.01) return; }
+  if (x != null) { const d = Math.hypot(x - me.x, y - me.y); vol = 0.22 * Math.max(0, 1 - d / (kind === "whistle" ? 2600 : 1300)); if (vol < 0.01) return; }
   const t = actx.currentTime;
   if (kind === "shot" || kind === "boom") {
     const len = kind === "boom" ? 0.6 : 0.11, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), d = buf.getChannelData(0);
@@ -1296,6 +1331,13 @@ function sfx(kind, x, y) {
     const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = kind === "boom" ? 500 : 1900;
     const g = actx.createGain(); g.gain.value = kind === "boom" ? vol * 2.5 : vol;
     src.connect(f).connect(g).connect(actx.destination); src.start(t);
+    return;
+  }
+  if (kind === "whistle") {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(1400, t); o.frequency.linearRampToValueAtTime(2100, t + 0.18); o.frequency.linearRampToValueAtTime(1500, t + 0.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.9, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.5);
     return;
   }
   const tones = { hit: [[320, 0.05]], kill: [[660, 0.08], [990, 0.12]], coin: [[1200, 0.06], [1600, 0.08]], die: [[220, 0.12], [140, 0.2]] }[kind] || [[440, 0.1]];
@@ -1565,7 +1607,7 @@ function frame(nowP) {
   myDrive.ready = false;
   const inp = readInput();
   if (mine) {
-    const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s"));
+    const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s") || mine.stn);
     const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
     if (!live) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
     else {
@@ -1575,6 +1617,10 @@ function frame(nowP) {
       me.x = pos.x; me.y = pos.y;
     }
     easeVis(dt);
+    if ((mine.r || "") !== myRole && curMode === "hide") {
+      myRole = mine.r || "";
+      $("#lockHint").innerHTML = myRole === "h" ? "Click to look around <small>Keys 1–7 change your object · Esc frees the mouse</small>" : "Click to look around <small>Face a suspicious object and click to catch · Esc frees the mouse</small>";
+    }
     myRole = mine.r || "";
     if (curMode !== "hide") updateDeath(mine);
     if (curMode === "adventure") updateAdvHud(mine);
@@ -1582,7 +1628,7 @@ function frame(nowP) {
   }
   if (nowP - lastSend > 33) {
     const q = ++inputSeq;
-    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE });
+    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE, dg: curMode === "hide" ? myDg : undefined });
     wantJump = false; wantE = false;
     recordInput(q);
     wantReload = false; wantSwap = false; lastSend = nowP;
@@ -1727,13 +1773,13 @@ function helpFor(mode) {
   const common = [["Full map", k("M")], ["Scoreboard (hold)", k("Tab")], ["Controls (this)", k("H")], ["Sound on/off", k("N")]];
   const pc = {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
-    hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Catch (seeker)", "Left click near a hider"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
+    hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
     adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
     race: [["Gas", k("W") + " or " + k("↑")], ["Brake / reverse", k("S") + " or " + k("Space")], ["Steer", k("A") + k("D") + " or " + k("←") + k("→")], ["Back on the track", k("R")], ["Full map", k("M")], ["Positions (hold)", k("Tab")], ["Controls (this)", k("H")]],
   }[mode] || [];
   const phone = {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
-    hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
+    hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
     adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
     race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
   }[mode] || [];
@@ -1752,6 +1798,8 @@ $("#help").addEventListener("click", (e) => { if (e.target.id === "help") toggle
 
 function updateHideHud(mine) {
   const seeker = mine.r === "s";
+  if (!seeker && mine.dg && mine.dg !== myDg && !myDg) { myDg = mine.dg; renderDgBar(); }
+  if (seeker && myDg) { myDg = null; renderDgBar(); }
   document.body.classList.toggle("hider", !seeker);
   document.body.classList.toggle("seeker", seeker);
   const left = Math.max(0, Math.ceil((latest.timeLeft - (Date.now() - latest.recv)) / 1000));
@@ -1761,10 +1809,10 @@ function updateHideHud(mine) {
   const n = latest.hidersLeft;
   if (latest.phase === "hiding") {
     $("#roleTxt").textContent = seeker ? "👀 You are seeking" : "🙈 You are hiding";
-    $("#roleSub").textContent = seeker ? `Eyes open in ${left}s` : `Hide now! Seekers come in ${left}s`;
+    $("#roleSub").textContent = seeker ? `Eyes open in ${left}s` : `${isTouch ? "Pick an object below" : "Pick an object (1–7)"} and hide next to real ones! Seekers come in ${left}s`;
   } else if (latest.phase === "seeking") {
     $("#roleTxt").textContent = seeker ? "👀 You are seeking" : "🙈 You are hiding";
-    $("#roleSub").textContent = seeker ? `${isTouch ? "Get close and tap CATCH" : "Get close and click to catch"} · ${n} hider${n === 1 ? "" : "s"} left` : `Stay out of sight! ${n} hider${n === 1 ? "" : "s"} left`;
+    $("#roleSub").textContent = seeker ? `Something looks odd? Face it, ${isTouch ? "tap CATCH" : "click"} · wrong = dizzy · ${n} hider${n === 1 ? "" : "s"} left` : `Stand still beside a real ${(SK.DISGUISES.find((d) => d.id === myDg) || { name: "object" }).name.toLowerCase()} · ${n} hider${n === 1 ? "" : "s"} left`;
   }
 }
 
@@ -1948,9 +1996,9 @@ function drawLocalMinimap() {
 // ---------------- boot ----------------
 function boot() {
   lobbyBuild();
-  buildWorld(homeMap());
+  buildWorld(homeMap(), gameMode === "hide");
   MapUI.renderCards();
-  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide")) buildWorld(SK.getMap(id)); });
+  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide")) buildWorld(SK.getMap(id), gameMode === "hide"); });
   requestAnimationFrame(frame);
 }
 let booted = false;

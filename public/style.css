@@ -541,3 +541,17 @@ body:not(.home-shoot) .lobby .team-only { display: none; }
 @media (orientation: portrait) and (max-width: 700px) {
   .lb-rotate { display: grid; place-items: center; position: fixed; inset: 0; z-index: 5; background: rgba(6,14,10,0.92); font-size: 1.3rem; font-weight: 800; color: var(--gold-lt); text-align: center; padding: 30px; }
 }
+
+/* hide & seek: object picker for hiders, crosshair for seekers */
+.dg-bar { display: none; }
+body.mode-hide.hider .dg-bar { display: flex; position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); gap: 6px; pointer-events: auto; }
+.dg { display: grid; justify-items: center; width: 56px; padding: 4px 0 2px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.5); color: #fff; line-height: 1.05; }
+.dg span { font-size: 1.5rem; }
+.dg small { font-size: 0.7rem; font-weight: 800; opacity: 0.85; }
+.dg.on { border-color: var(--gold-lt); background: rgba(180, 71, 46, 0.85); transform: translateY(-3px); }
+body.mode-hide.seeker .crosshair { display: block !important; }
+body.mode-hide.touch.hider .dg-bar { bottom: 8px; gap: 4px; }
+body.mode-hide.touch .dg { width: 46px; padding: 2px 0; }
+body.mode-hide.touch .dg span { font-size: 1.2rem; }
+body.mode-hide.touch .dg small { font-size: 0.55rem; }
+.dmg.taunt { font-size: 2.2rem; animation-duration: 2s; }

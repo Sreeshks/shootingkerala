@@ -673,6 +673,35 @@
   const ADV_MAPS = { keralam: KERALAM };
   const MAP_LIST = [GRAMAM, KAYAL, MUNNAR];
   for (const m of [...MAP_LIST, CIRCUIT, KERALAM]) m.mangoTrees = m.trees.filter((t) => t.kind === "mango");
+
+  // ---- Hide & Seek (prop hunt): things hiders can turn into, and real ones placed around the map ----
+  const DISGUISES = [
+    { id: "kudam", name: "Kudam", ml: "കുടം", emoji: "🏺", key: "1" },
+    { id: "vaikol", name: "Vaikol kuna", ml: "വൈക്കോൽ", emoji: "🌾", key: "2" },
+    { id: "chakka", name: "Chakka", ml: "ചക്ക", emoji: "🍈", key: "3" },
+    { id: "thenga", name: "Thenga kuna", ml: "തേങ്ങ", emoji: "🥥", key: "4" },
+    { id: "bench", name: "Bench", ml: "ബെഞ്ച്", emoji: "🪑", key: "5" },
+    { id: "cycle", name: "Cycle", ml: "സൈക്കിൾ", emoji: "🚲", key: "6" },
+    { id: "paal", name: "Paal paathram", ml: "പാൽ പാത്രം", emoji: "🥛", key: "7" },
+  ];
+  function makeDecoys(map) {
+    let ds = map.id.length * 7919;
+    const dr = () => ((ds = (ds * 16807) % 2147483647) / 2147483647);
+    const out = [];
+    const anchorsList = [...map.rects.filter((r) => r.kind !== "hedge").map((r) => [r.x + r.w / 2, r.y + r.h / 2, Math.max(r.w, r.h) / 2]), ...map.trees.map((t) => [t.x, t.y, t.r])];
+    for (let i = 0; i < 900 && out.length < 70; i++) {
+      // most decoys sit next to a wall or a tree, where a hider would also stand
+      const [ax, ay, ar] = anchorsList[(dr() * anchorsList.length) | 0];
+      const a = dr() * Math.PI * 2, d = ar + 30 + dr() * 50;
+      const x = ax + Math.cos(a) * d, y = ay + Math.sin(a) * d;
+      const r = resolveCircle(map, x, y, 18);
+      if (Math.hypot(r.x - x, r.y - y) > 1 || inWater(map, x, y)) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 70)) continue;
+      out.push({ kind: DISGUISES[(dr() * DISGUISES.length) | 0].id, x: Math.round(x), y: Math.round(y), a: +(dr() * 6.28).toFixed(2) });
+    }
+    return out;
+  }
+  for (const m of MAP_LIST) m.decoys = makeDecoys(m);
   const getMap = (id) => MAPS[id] || RACE_MAPS[id] || ADV_MAPS[id] || GRAMAM;
 
   // ---------------- helpers ----------------
@@ -811,7 +840,7 @@
   }
 
   const SK = {
-    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
+    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

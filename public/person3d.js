@@ -124,3 +124,54 @@ export function projectileMesh(kind) {
   if (kind === "chakka") { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(12, 1), mat("#8fae3a")); m.userData.spin = true; return m; }
   return null;
 }
+
+// ---------- Hide & Seek objects (real ones on the map, and what hiders turn into) ----------
+const CHAKKA_MAT = new THREE.MeshLambertMaterial({ color: "#8fae3a", flatShading: true });
+export function buildProp(kind) {
+  const g = new THREE.Group();
+  const add = (geo, m, x = 0, y = 0, z = 0) => { const o = shade(new THREE.Mesh(geo, m)); o.position.set(x, y, z); g.add(o); return o; };
+  switch (kind) {
+    case "kudam": {
+      const pts = [[0, 0], [10, 1], [17, 8], [19, 18], [16, 28], [9, 33], [8, 38], [11, 41], [0, 41]].map(([x, y]) => new THREE.Vector2(x, y));
+      add(new THREE.LatheGeometry(pts, 16), mat("#c8902e"));
+      add(new THREE.TorusGeometry(17.5, 1.2, 6, 20), mat("#e0b23a"), 0, 18).rotation.x = Math.PI / 2;
+      break;
+    }
+    case "vaikol": {
+      add(new THREE.CylinderGeometry(14, 38, 52, 14), mat("#d6b04a"), 0, 26);
+      add(new THREE.SphereGeometry(15, 12, 8), mat("#c9a23e"), 0, 52);
+      add(new THREE.CylinderGeometry(2, 2, 22, 6), mat("#6b4426"), 0, 66);
+      break;
+    }
+    case "chakka": {
+      const j = add(new THREE.IcosahedronGeometry(22, 1), CHAKKA_MAT, 0, 26);
+      j.scale.set(1, 1.3, 1);
+      add(new THREE.CylinderGeometry(2.5, 3, 10, 6), mat("#5a3b22"), 0, 56);
+      break;
+    }
+    case "thenga": {
+      for (const [x, y, z] of [[-10, 9, -8], [10, 9, -7], [0, 9, 10], [-9, 9, 9], [9, 9, 8], [0, 24, 0]]) add(new THREE.SphereGeometry(10, 10, 8), mat("#6b4a1f"), x, y, z).scale.set(1, 1.15, 1);
+      break;
+    }
+    case "bench": {
+      add(new THREE.BoxGeometry(70, 6, 22), mat("#7a4a2a"), 0, 26);
+      for (const [x, z] of [[-30, -8], [30, -8], [-30, 8], [30, 8]]) add(new THREE.BoxGeometry(5, 24, 5), mat("#5b3420"), x, 12, z);
+      break;
+    }
+    case "cycle": {
+      for (const x of [-22, 22]) add(new THREE.TorusGeometry(15, 2, 6, 18), mat("#1e1e1e"), x, 16, 0);
+      const f1 = add(new THREE.BoxGeometry(46, 3, 3), mat("#b4472e"), 0, 26); f1.rotation.z = 0.1;
+      const f2 = add(new THREE.BoxGeometry(3, 24, 3), mat("#b4472e"), -8, 24); f2.rotation.z = 0.3;
+      add(new THREE.BoxGeometry(14, 4, 8), mat("#222"), -10, 37);
+      add(new THREE.BoxGeometry(3, 3, 22), mat("#9a9a9a"), 20, 38);
+      break;
+    }
+    case "paal": {
+      add(new THREE.CylinderGeometry(14, 14, 32, 16), mat("#c9ccd1"), 0, 16);
+      add(new THREE.CylinderGeometry(8, 14, 8, 16), mat("#b7bbc1"), 0, 36);
+      add(new THREE.CylinderGeometry(9, 9, 5, 16), mat("#9ea3aa"), 0, 42);
+      break;
+    }
+  }
+  return g;
+}

@@ -30,7 +30,7 @@ You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapo
 | 🗺️ **Adventure** (സാഹസികം) | No guns, just exploring a big **Kerala-shaped map** (coast slanting down the west, NH along the coast, Western Ghats in the east) from Kasaragod to Thiruvananthapuram. **Press E to drive** the autos, jeeps, bikes, scooties and KSRTC buses parked along the NH. Climb the **hills and Western Ghats**, collect 🪙 coins, 🥭 mangoes, 🍈 jackfruit and 🥥 coconuts, and discover 15 famous places for +20 coins each (Bekal Fort, **Palakkad Fort**, **Thrissur Round**, Athirappilly, Fort Kochi, Kovalam, the Padmanabhaswamy gopuram…). Most coins after 10 minutes wins |
 | 🔫 **Shooting** (വെടി) | Free-for-all on Gramam, Kayal or Munnar. Kills give points and coins, and you respawn in 5 seconds. Tick **Team match** for 🥥 **Team Thenga vs 🥭 Team Manga**: no friendly fire, a live team score, +30 coins for the winning team. Join a team with a **team code** like `KL7X-M` (or the Team picker next to the room code), and share your team with **Copy team link** |
 | 🏁 **Race** (ഓട്ടം) | 3 laps of the **Kerala Circuit** (paddy fields, a canal bridge, the chayakada hairpin). Pick an **Auto rickshaw, Classic bike, Scooty, Hill jeep or KSRTC bus**. 1st gets 50 coins, 2nd 30, 3rd 20, and every finisher 10 |
-| 🙈 **Hide & Seek** (ഒളിച്ചുകളി) | Hiders get 30 s to hide while seekers can't see. Seekers catch by getting close and clicking or tapping CATCH. Caught hiders become seekers. Survive 3 minutes for +30 coins |
+| 🙈 **Hide & Seek** (ഒളിച്ചുകളി, prop hunt) | Hiders turn into a kudam 🏺, vaikol kuna 🌾, chakka 🍈, thenga kuna 🥥, bench 🪑, cycle 🚲 or paal paathram 🥛 (keys 1–7) and blend in with about 70 real ones on the map. Seekers face an object and click or tap CATCH. Grabbing a real object leaves them dizzy for 2 s. Hiders whistle 🎵 about every 25 s. Caught hiders become seekers. Survive 2:30 for +30 coins |
 
 
 ## 🎮 Features (Phase 1)
@@ -113,7 +113,7 @@ GitHub Pages can't run the multiplayer server, so use **Render**:
 ```
 server/server.js   Express + Socket.IO: rooms, room codes, game loop (30 ticks/s, 20 snapshots/s)
 server/room.js     Shooting rules: movement, bullets, hits, kills, coins, respawn, leaderboard, bots
-server/hide.js     Hide & Seek rules (roles, catching, seekers only receive hiders they can see)
+server/hide.js     Hide & Seek prop hunt (disguises, decoys, whistles, wrong-grab stun, bots; seekers only receive hiders they can see)
 server/adventure.js Adventure rules (pickups, discovering places, local pickup view)
 server/race.js     Race rules (vehicles, laps, checkpoints, positions, racing bots)
 public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
