@@ -985,7 +985,90 @@
   })();
   LUDO.moveMs = (steps, caps) => (steps ? steps * LUDO.HOP_MS : 0) + (caps ? LUDO.CAP_MS : 0) + LUDO.PAUSE_MS;
 
+  // ---- Carrom: one physics engine for server and phones ----
+  // Only + - * / and Math.sqrt are used inside the simulation, so every device gets the same result.
+  const CARROM = (() => {
+    const HALF = 370, R = 16, SR = 21, POCKET = 25, PC = 344, BASE = 262, SLIDE = 205, MAX_V = 2000, DT = 1 / 240;
+    const setup = () => {
+      const pieces = [{ id: 0, k: "s", x: 0, y: BASE, vx: 0, vy: 0, r: SR, m: 2.2, in: false }];
+      pieces.push({ id: 19, k: "q", x: 0, y: 0, vx: 0, vy: 0, r: R, m: 1, in: false });
+      let w = 1, b = 10;
+      const ring = (n, rad, start) => {
+        for (let i = 0; i < n; i++) {
+          const a = start + (i / n) * Math.PI * 2, white = i % 2 === 0;
+          pieces.push({ id: white ? w++ : b++, k: white ? "w" : "b", x: Math.round(Math.cos(a) * rad * 100) / 100, y: Math.round(Math.sin(a) * rad * 100) / 100, vx: 0, vy: 0, r: R, m: 1, in: false });
+        }
+      };
+      ring(6, 2 * R + 1, Math.PI / 6);
+      ring(12, 4 * R + 3, 0);
+      return pieces;
+    };
+    const POCKETS = [[PC, PC], [-PC, PC], [-PC, -PC], [PC, -PC]];
+    // one step; onEvent(type, a, b, speed) for sounds
+    const step = (ps, onEvent) => {
+      let moving = false;
+      for (const p of ps) {
+        if (p.in) continue;
+        let sp2 = p.vx * p.vx + p.vy * p.vy;
+        if (sp2 === 0) continue;
+        const sp = Math.sqrt(sp2);
+        let ns = sp - (p.k === "s" ? 330 : 280) * DT;
+        ns = ns * (1 - 0.5 * DT);
+        if (ns < 2) { p.vx = 0; p.vy = 0; continue; }
+        p.vx = (p.vx / sp) * ns; p.vy = (p.vy / sp) * ns;
+        p.x += p.vx * DT; p.y += p.vy * DT;
+        moving = true;
+      }
+      // pockets
+      for (const p of ps) {
+        if (p.in) continue;
+        for (const q of POCKETS) {
+          const dx = p.x - q[0], dy = p.y - q[1];
+          if (dx * dx + dy * dy < POCKET * POCKET) { p.in = true; p.vx = 0; p.vy = 0; p.x = q[0]; p.y = q[1]; if (onEvent) onEvent("pocket", p); break; }
+        }
+      }
+      // pieces hitting each other
+      for (let i = 0; i < ps.length; i++) {
+        const a = ps[i]; if (a.in) continue;
+        for (let j = i + 1; j < ps.length; j++) {
+          const b = ps[j]; if (b.in) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r;
+          if (dx > rr || dx < -rr || dy > rr || dy < -rr) continue;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr || d2 === 0) continue;
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          const ia = 1 / a.m, ib = 1 / b.m, over = rr - d;
+          a.x -= nx * over * ia / (ia + ib); a.y -= ny * over * ia / (ia + ib);
+          b.x += nx * over * ib / (ia + ib); b.y += ny * over * ib / (ia + ib);
+          const vrel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (vrel <= 0) continue;
+          const J = (1.92 * vrel) / (ia + ib);
+          a.vx -= J * ia * nx; a.vy -= J * ia * ny; b.vx += J * ib * nx; b.vy += J * ib * ny;
+          if (onEvent) onEvent("hit", a, b, vrel);
+        }
+      }
+      // cushions
+      for (const p of ps) {
+        if (p.in) continue;
+        const lim = HALF - p.r;
+        if (p.x > lim) { p.x = lim; if (p.vx > 0) { if (onEvent) onEvent("wall", p, null, p.vx); p.vx = -p.vx * 0.75; } }
+        if (p.x < -lim) { p.x = -lim; if (p.vx < 0) { if (onEvent) onEvent("wall", p, null, -p.vx); p.vx = -p.vx * 0.75; } }
+        if (p.y > lim) { p.y = lim; if (p.vy > 0) { if (onEvent) onEvent("wall", p, null, p.vy); p.vy = -p.vy * 0.75; } }
+        if (p.y < -lim) { p.y = -lim; if (p.vy < 0) { if (onEvent) onEvent("wall", p, null, -p.vy); p.vy = -p.vy * 0.75; } }
+      }
+      return moving;
+    };
+    const run = (ps, onEvent, max = 240 * 12) => { let n = 0; while (n < max && step(ps, onEvent)) n++; return n; };
+    // where seat s puts the striker: its baseline, rotated a quarter turn per seat
+    const baseline = (seat, sx) => {
+      const c = [1, 0, -1, 0][seat], s = [0, 1, 0, -1][seat];
+      return [sx * c - BASE * s, sx * s + BASE * c];
+    };
+    return { HALF, R, SR, POCKET, PC, BASE, SLIDE, MAX_V, DT, POCKETS, setup, step, run, baseline, TURN_MS: 25000 };
+  })();
+
   const SK = {
+    CARROM,
     LUDO,
     JOBS, FOODS, tiredSpeed, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,

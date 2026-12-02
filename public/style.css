@@ -696,3 +696,8 @@ body.touch .sn-roll { bottom: 16px; padding: 10px 28px; font-size: 1.35rem; }
 body.touch .on-scores { width: 170px; top: 60px; font-size: 0.8rem; }
 body.touch .on-head { top: 8px; }
 body.touch .on-btn { bottom: 14px; font-size: 1.4rem; padding: 12px 30px; }
+
+/* carrom has no roll button: you flick on the board */
+body.no-roll .sn-roll { display: none; }
+body.mode-carrom .sn-turn-wrap { max-width: 70vw; }
+body.mode-carrom .sn-turn { font-size: 1.05rem; }
