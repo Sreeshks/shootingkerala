@@ -74,7 +74,7 @@ function render() {
   $("#couponIn").value = coupon;
   document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
   const list = tab === "guns" ? Object.values(SK.WEAPONS).map((w) => card("w", w))
-    : tab === "dress" ? Object.values(SK.OUTFITS).map((o) => card("o", o))
+    : tab === "dress" ? Object.values(SK.OUTFITS).filter((o) => !o.hidden).map((o) => card("o", o))
       : Object.values(SK.EXTRAS).map((x) => card("g", x));
   $("#shopList").innerHTML = list.join("");
   $("#shopEquipped").innerHTML = `Wearing <b>${esc(SK.OUTFITS[eq.o].name)}</b>${eq.g ? " + 😎" : ""} · Carrying <b>${SK.WEAPONS[eq.w].emoji} ${esc(SK.WEAPONS[eq.w].name)}</b>${eq.w !== "pistol" ? " + 🔫 Pistol" : ""}`;

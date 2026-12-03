@@ -817,3 +817,27 @@ body.kk-batting .kk-btn { display: block; }
 .kk-meter i { position: absolute; left: -8px; right: -8px; height: 6px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #2b1d12; bottom: calc(var(--m) * 100% - 3px); }
 body.touch .kk-meter { left: calc(50% + 78px); bottom: 14px; height: 116px; }
 body.touch .kk-board { width: 180px; top: 50px; font-size: 0.9em; }
+
+/* ---------- Kallanum Policum ---------- */
+.pl-ui { display: none; }
+body.mode-police .pl-ui { display: grid; position: absolute; left: 50%; top: 92px; transform: translateX(-50%); justify-items: center; gap: 6px; pointer-events: none; }
+.pl-top { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.55); color: #fff; border-radius: 14px; padding: 5px 14px; font-weight: 800; white-space: nowrap; }
+.pl-role { padding: 2px 10px; border-radius: 99px; font-size: 0.95rem; }
+.pl-role.cop { background: #2a4fa8; } .pl-role.thief { background: #b4472e; }
+.pl-loot { display: grid; gap: 2px; font-size: 0.85rem; }
+.pl-loot i { display: block; width: 130px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.25); overflow: hidden; }
+.pl-loot i b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f2c12e, #ffe066); transition: width 0.4s; }
+.pl-count { font-size: 0.85rem; opacity: 0.9; }
+.pl-state { background: rgba(0,0,0,0.45); color: #fff; font-weight: 700; border-radius: 99px; padding: 3px 14px; text-shadow: 0 1px 0 rgba(0,0,0,0.5); font-size: 0.92rem; }
+.pl-ab { display: none; }
+body.mode-police:not(.touch):not(.driving) .pl-ab { display: block; position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: rgba(0,0,0,0.5); color: #fff; font-weight: 800; border-radius: 99px; padding: 4px 14px; }
+body.mode-police .bottom-left .ammo-row, body.mode-police .crosshair, body.mode-police #reloadBtn, body.mode-police #swapBtn, body.mode-police #fireBtnL, body.mode-police .swap-hint, body.mode-police .hp-wrap { display: none !important; }
+body.mode-police #fireBtn { font-size: 0.8rem; width: auto; min-width: 84px; padding: 0 10px; border-radius: 99px; }
+body.mode-police #fireBtn.cool { opacity: 0.5; }
+body.mode-police.driving .speedo { display: grid; position: absolute; right: 22px; bottom: 150px; justify-items: center; width: 110px; height: 110px; border-radius: 50%; background: rgba(0,0,0,0.45); border: 3px solid rgba(251,243,223,0.8); align-content: center; color: #fff; }
+body.mode-police.driving.touch .speedo { right: 50%; transform: translateX(50%); bottom: 12px; width: 92px; height: 92px; }
+body.mode-police.driving.touch .race-btn { display: block; }
+body.mode-police.driving #stickL, body.mode-police.driving #jumpBtn, body.mode-police.driving #fireBtn { display: none !important; }
+body.mode-police.driving.touch #carBtn { right: 30px; bottom: 140px; }
+body.mode-police.driving #resetBtn, body.mode-police.riding .race-btn, body.mode-police.riding .speedo { display: none !important; }
+body.mode-police.touch .pl-ui { top: 64px; transform: translateX(-50%) scale(0.85); transform-origin: top center; }

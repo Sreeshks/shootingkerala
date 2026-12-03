@@ -2,7 +2,7 @@
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildVehicle } from "./vehicles3d.js";
+import { buildVehicle, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp } from "./person3d.js";
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
@@ -34,7 +34,7 @@ const fmtTime = (ms) => { const t = Math.max(0, ms) / 1000; return `${Math.floor
 function sortFor(players) {
   if (curMode === "race") return [...players].sort((a, b) => a.pl - b.pl);
   if (curMode === "hide") return [...players].sort((a, b) => b.pt - a.pt || b.k - a.k);
-  if (curMode === "adventure") return [...players].sort((a, b) => b.pt - a.pt || b.co - a.co);
+  if (curMode === "adventure" || curMode === "police") return [...players].sort((a, b) => b.pt - a.pt || b.co - a.co);
   return [...players].sort(rankSort);
 }
 let seed = 7;
@@ -62,13 +62,14 @@ const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
 let gameMode = store.get("mode", "shoot");
-if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti"].includes(gameMode)) gameMode = "shoot";
+if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti", "police"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore a big Kerala, from Bekal Fort to Kovalam. Take jobs in the towns: draw water, deliver chaya, pluck coconuts, fish. Walking makes you tired, so stop for chaya and pazhampori at the shops. Top points shine on the giant LED boards. 20-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
+  police: "Cops and robbers in Kavala town! Thieves loot the shops and carry the bag back to the old kalappura; the bank and the jewellery set off an alarm. Police catch a thief just by touching them and lock them in the jail. A free thief at the jail gate lets everyone out. Each team has two 4-seat jeeps: one drives, three ride along. Teams swap every round.",
   kutti: "Gilli-danda on the village ground! Pop the kutti out of the pit with the kol when the power meter is high, then hit it while it's in the air. 3 strikes an innings; the distance counts in kol lengths. Everyone else fields: run under the kutti to catch it, and the batter is out.",
   vallam: "Snake-boat race on the Punnamada backwaters! Four chundan vallams, each with a crew. Tap THUZHA on every chenda beat: the better your crew keeps the rhythm together, the faster your boat. The drum speeds up as the race goes on. First to the Nehru Trophy pavilion wins.",
   gotti: "Gotti kali in the courtyard sand: 13 glass marbles in a chalk ring. Slide along your line, pull back your shooter and flick. Every gotti you knock out of the ring is yours, and you shoot again from where yours stopped (up to 3 in a row). Three rounds, most gotti wins. Solo or teams.",
@@ -85,6 +86,7 @@ const GAMES = [
   { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
   { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
+  { id: "police", em: "👮", name: "Kallanum Policum", ml: "കള്ളനും പോലീസും", pl: "4–10 · two teams", acc: "#c9d6f2", cat: "Action" },
   { id: "hide", em: "🙈", name: "Hide & Seek", ml: "ഒളിച്ചുകളി", pl: "2–10", acc: "#f3d98a", cat: "Action" },
   { id: "vallam", em: "🚣", name: "Vallamkali", ml: "വള്ളംകളി", pl: "2–8 · crews", acc: "#bfe0e6", cat: "Action" },
   { id: "kutti", em: "🏏", name: "Kuttiyum Kolum", ml: "കുട്ടിയും കോലും", pl: "2–8 · solo or teams", acc: "#d9e8b0", cat: "Action" },
@@ -113,10 +115,10 @@ function renderModes() {
   $("#modeEm").textContent = G.em; $("#modeMl").textContent = G.ml; $("#modePl").textContent = "👥 " + G.pl;
   const active = document.querySelector(`.g-card[data-mode="${gameMode}"]`);
   if (active && active.scrollIntoView && document.readyState === "complete") active.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali", vallam: "🚣 Vallamkali", kutti: "🏏 Kuttiyum Kolum" };
+  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali", vallam: "🚣 Vallamkali", kutti: "🏏 Kuttiyum Kolum", police: "👮 Kallanum Policum" };
   $("#modeTitle").textContent = G.name;
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
-  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti" || gameMode === "vallam" || gameMode === "kutti");
+  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti" || gameMode === "vallam" || gameMode === "kutti" || gameMode === "police");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
   $("#createBtn").textContent = "👥 Create room";
@@ -193,7 +195,7 @@ function startGame(res) {
   $("#lockHint").classList.add("hidden");
   $("#teamScore").classList.toggle("hidden", !teamMode);
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "board-game", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "mode-police", "driving", "riding", "board-game", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
   myDg = null; if (curMode === "hide") renderDgBar();
@@ -212,7 +214,7 @@ function startGame(res) {
     $("#touch").classList.remove("hidden");
     if (innerHeight > innerWidth) { $("#rotate").classList.remove("hidden"); setTimeout(() => $("#rotate").classList.add("hidden"), 4000); }
   } else if (curMode !== "race") {
-    $("#lockHint").innerHTML = curMode === "adventure" ? "Click to look around <small>Walk with WASD · M for the map · Esc frees the mouse</small>" : curMode === "hide" ? (myRole === "h" ? "Click to look around <small>Keys 1–7 change your object · Esc frees the mouse</small>" : "Click to look around <small>Face a suspicious object and click to catch · Esc frees the mouse</small>") : "Click to aim and shoot <small>Esc frees the mouse</small>";
+    $("#lockHint").innerHTML = curMode === "police" ? "Click to look around <small>E to steal or get in a jeep · Q whistle / sprint · Esc frees the mouse</small>" : curMode === "adventure" ? "Click to look around <small>Walk with WASD · M for the map · Esc frees the mouse</small>" : curMode === "hide" ? (myRole === "h" ? "Click to look around <small>Keys 1–7 change your object · Esc frees the mouse</small>" : "Click to look around <small>Face a suspicious object and click to catch · Esc frees the mouse</small>") : "Click to aim and shoot <small>Esc frees the mouse</small>";
     $("#lockHint").classList.remove("hidden");
   }
   history.replaceState(null, "", "?room=" + roomCode + (teamMode && myTeam ? "&team=" + (myTeam === "T" ? "thenga" : "manga") : ""));
@@ -220,7 +222,7 @@ function startGame(res) {
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
   if (curMode === "race") engineStart();
-  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = curMode === "kutti" ? `${k("Space")} to pop and hit · ${k("W")}${k("A")}${k("S")}${k("D")} to field · ${k("H")} for help` : curMode === "vallam" ? `${k("Space")} on every drum beat · ${k("H")} for help` : curMode === "carrom" || curMode === "gotti" ? `Pull back from the striker and let go to shoot · ${k("H")} for help` : curMode === "onam" ? `${k("Space")} is your action key · ${k("H")} for help` : BOARD[curMode] ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
+  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = curMode === "police" ? `${k("E")} steal / jeep · ${k("Q")} whistle or sprint · ${k("H")} for help` : curMode === "kutti" ? `${k("Space")} to pop and hit · ${k("W")}${k("A")}${k("S")}${k("D")} to field · ${k("H")} for help` : curMode === "vallam" ? `${k("Space")} on every drum beat · ${k("H")} for help` : curMode === "carrom" || curMode === "gotti" ? `Pull back from the striker and let go to shoot · ${k("H")} for help` : curMode === "onam" ? `${k("Space")} is your action key · ${k("H")} for help` : BOARD[curMode] ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
 }
 
 function bankCoins() {
@@ -251,7 +253,7 @@ function exitGame() {
   const bg = boardGame();
   if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
   if (night) { setNight(false); if (ZB) ZB.clear(); buildWorld(homeMap(), gameMode === "hide"); }
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "board-game", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "mode-police", "driving", "riding", "board-game", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
@@ -301,6 +303,7 @@ function findPlayer(id) { return latest && latest.players.find((p) => p.id === i
 
 function handleEvents(s) {
   for (const e of s.events) {
+    if (curMode === "police" && policeEvent(e, s)) continue;
     switch (e.type) {
       case "shot": fxFlash(e.x, e.y); sfx("shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break;
       case "spark": fxSpark(e.x, e.y); break;
@@ -533,6 +536,7 @@ function buildWorld(map, decoys = false) {
     sharedMat.laterite.userData.shared = sharedMat.plaster.userData.shared = true;
   }
   MAP = map; WORLD = map.world; builtMap = map.id;
+  polFx = null;
   if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -703,6 +707,7 @@ function buildWorld(map, decoys = false) {
   for (const l of map.leds || []) { const t = add(buildLedTower()); t.position.set(l.x, 0, l.y); world.leds.push(t); }
   // hide & seek: the real objects hiders blend in with
   if (decoys) for (const d of map.decoys || []) { const o = buildProp(d.kind); o.position.set(d.x, 0, d.y); o.rotation.y = d.a; add(o); }
+  if (map.police) polFx = buildPoliceFx(map, add);
   // trees
   map.trees.forEach((t, i) => add(t.kind === "mango" ? buildMango(t, i) : t.kind === "jack" ? buildJack(t, i) : t.kind === "palm" ? buildPalm(t, i) : t.kind === "euca" ? buildEuca(t, i) : buildCoconut(t, i)));
   // scenery outside the walls
@@ -1100,7 +1105,7 @@ class Avatar {
   }
   drawLabel(p, leader) {
     const hpb = Math.round(p.hp / 5);
-    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}|${p.tm || ""}|${p.stn || 0}`;
+    const key = `${p.n}|${p.d}|${leader}|${hpb}|${p.r || ""}|${p.tm || ""}|${p.stn || 0}|${p.jl || 0}|${p.bg || ""}|${myRole}`;
     if (key === this.labelKey) return;
     this.labelKey = key;
     const g = this.labelCv.getContext("2d"), w = 256;
@@ -1108,8 +1113,9 @@ class Avatar {
     g.textAlign = "center"; g.lineJoin = "round";
     if (leader) { g.font = "30px serif"; g.fillText("👑", w / 2, 30); }
     g.font = "800 30px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)";
-    const nm = p.stn ? "😵 " + p.n : p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.tm ? TEAM_EM[p.tm] + " " + p.n : p.n;
-    g.strokeText(nm, w / 2, 62); g.fillStyle = p.tm ? (p.tm === myTeam ? "#a8f0b4" : "#ff9a8a") : "#fff"; g.fillText(nm, w / 2, 62);
+    const pol = curMode === "police";
+    const nm = pol ? (p.jl ? "🔒 " : p.r === "p" ? "👮 " : "🦹 ") + p.n + (p.bg ? " " + p.bg : "") : p.stn ? "😵 " + p.n : p.r === "s" ? "👀 " + p.n : p.r === "h" ? "🙈 " + p.n : p.tm ? TEAM_EM[p.tm] + " " + p.n : p.n;
+    g.strokeText(nm, w / 2, 62); g.fillStyle = pol ? (p.r === myRole ? "#a8f0b4" : "#ff9a8a") : p.tm ? (p.tm === myTeam ? "#a8f0b4" : "#ff9a8a") : "#fff"; g.fillText(nm, w / 2, 62);
     g.font = "700 20px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 4;
     g.strokeText(p.d, w / 2, 84); g.fillStyle = "#f3d27a"; g.fillText(p.d, w / 2, 84);
     if (p.hp < C.MAX_HP) {
@@ -1145,7 +1151,12 @@ class Avatar {
       this.body.visible = !dg;
     }
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
-    this.gun.visible = curMode !== "hide" && curMode !== "adventure";
+    this.gun.visible = curMode !== "hide" && curMode !== "adventure" && curMode !== "police";
+    // a loot sack on a thief's back
+    if (curMode === "police" && !!p.bg !== !!this.sack) {
+      if (this.sack) { this.body.remove(this.sack); this.sack = null; }
+      else { this.sack = new THREE.Mesh(new THREE.SphereGeometry(13, 10, 8), lambert("#8a6a3a")); this.sack.scale.set(0.8, 1.1, 1); this.sack.position.set(-16, 62, 0); this.body.add(this.sack); }
+    }
   }
   dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
 }
@@ -1329,7 +1340,7 @@ addEventListener("keydown", (e) => {
   }
   keys.add(e.code);
   if (e.code === "KeyR") wantReload = true;
-  if (e.code === "KeyQ") wantSwap = true;
+  if (e.code === "KeyQ") { if (curMode === "police") wantAbility = true; else wantSwap = true; }
   if (e.code === "KeyE") pressE();
   if (e.code === "Escape" && !$("#storeUi").classList.contains("hidden")) closeStore();
   if (curMode === "hide" && myRole === "h" && /^Digit[1-7]$/.test(e.code)) setDisguise(SK.DISGUISES[+e.code.slice(5) - 1].id);
@@ -1416,6 +1427,7 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
 $("#reloadBtn").onclick = () => (wantReload = true);
 $("#swapBtn").onclick = () => (wantSwap = true);
 $("#carBtn").onclick = () => pressE();
+let wantAbility = false, lastFireDown = false;
 function pressE() {
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
   wantE = true;
@@ -1614,7 +1626,7 @@ function interpCars() {
   for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; }
   const t = b.t > a.t ? Math.max(0, Math.min(1, (renderT - a.t) / (b.t - a.t))) : 1;
   const prev = new Map((a.cars || []).map((c) => [c[0], c]));
-  return (b.cars || []).map((c) => { const p = prev.get(c[0]) || c; return { id: c[0], veh: c[1], x: lerp(p[2], c[2], t), y: lerp(p[3], c[3], t), h: lerpAng(p[4], c[4], t), s: c[5], used: c[6] }; });
+  return (b.cars || []).map((c) => { const p = prev.get(c[0]) || c; return { id: c[0], veh: c[1], x: lerp(p[2], c[2], t), y: lerp(p[3], c[3], t), h: lerpAng(p[4], c[4], t), s: c[5], used: c[6], n: c[8] || 0, team: c[9] }; });
 }
 function renderCars(dt, myCarId) {
   const live = new Set();
@@ -1625,9 +1637,12 @@ function renderCars(dt, myCarId) {
     let o = advCars.get(c.id);
     if (!o || o.used !== !!c.used) {
       if (o) scene.remove(o.mesh);
-      o = { mesh: buildVehicle(c.veh, "#e63946", !c.used), used: !!c.used };
+      const col = c.team === "p" ? "#2a4fa8" : "#e63946";
+      o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 };
       scene.add(o.mesh); advCars.set(c.id, o);
     }
+    if (o.n !== c.n) { o.n = c.n; seatRiders(o.mesh, c.n, Array(3).fill(c.team === "p" ? "#2a4fa8" : "#e63946")); }
+    for (const sr of o.mesh.userData.sirens) sr.visible = Math.floor(performance.now() / 220) % 2 === (sr.userData.siren === "r" ? 0 : 1) || !c.used;
     o.mesh.position.set(x, SK.heightAt(MAP, x, y), y);
     o.mesh.visible = Math.hypot(x - me.x, y - me.y) < 1700;
     o.mesh.rotation.y = -h;
@@ -1639,6 +1654,7 @@ let actKind = null, actStore = null;
 function nearest(list, r) { let best = null, bd = r; for (const o of list || []) { const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
 function carPrompt() {
   actKind = null; actStore = null;
+  if (curMode === "police") { policePrompt(); return; }
   if (MAP.adventure) {
     const st = nearest(MAP.jobs, 80), sto = !st && nearest(MAP.stores, 130);
     if (st) {
@@ -1668,7 +1684,13 @@ function carPrompt() {
 function driveFrame(nowP, dt, mine) {
   const inp = readRaceInput();
   const car = latest.cars.find((c) => c[0] === mine.cr);
-  if (car) {
+  const riding = mine.cd === 0;
+  if (car && riding) {
+    // a passenger: the jeep goes where its driver takes it
+    const ic = interpCars().find((c) => c.id === mine.cr);
+    if (ic) Object.assign(myDrive, { x: ic.x, y: ic.y, h: ic.h, s: ic.s, veh: ic.veh, id: ic.id, ready: false });
+    me.x = myDrive.x; me.y = myDrive.y;
+  } else if (car) {
     // my own car moves only on my screen (no pulling back to an older server position);
     // the server checks each update is possible and only resets the car if it isn't
     const realDt = Math.min(0.12, (nowP - (myDrive.t || nowP)) / 1000);
@@ -1683,13 +1705,14 @@ function driveFrame(nowP, dt, mine) {
     me.x = myDrive.x; me.y = myDrive.y;
   }
   if (nowP - lastSend > 33) {
-    socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: inp.th, st: inp.st, e: wantE, fire: false, cs: myDrive.ready ? [Math.round(myDrive.x * 10) / 10, Math.round(myDrive.y * 10) / 10, +myDrive.h.toFixed(3), Math.round(myDrive.s)] : undefined });
+    socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: riding ? 0 : inp.th, st: riding ? 0 : inp.st, e: wantE, fire: false, cs: myDrive.ready && !riding ? [Math.round(myDrive.x * 10) / 10, Math.round(myDrive.y * 10) / 10, +myDrive.h.toFixed(3), Math.round(myDrive.s)] : undefined });
     wantE = false; lastSend = nowP;
   }
-  updateAdvHud(mine);
+  if (curMode === "police") updatePoliceHud(mine); else updateAdvHud(mine);
   $("#rSpeed").textContent = Math.round(Math.abs(myDrive.s) * 0.2);
   $("#carTip").classList.remove("hidden");
-  $("#carTip").innerHTML = `Driving ${VEHICLES[myDrive.veh].emoji} · ${k("E")} to get out`;
+  const V = VEHICLES[myDrive.veh] || VEHICLES.jeep;
+  $("#carTip").innerHTML = riding ? `Riding in the ${V.emoji} ${V.name} · ${k("E")} to get out` : `Driving ${V.emoji}${curMode === "police" && car ? ` · ${1 + car[8]}/4 aboard` : ""} · ${k("E")} to get out`;
   $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = "🚶 Get out";
   // other people + all vehicles
   for (const p0 of interpPlayers()) {
@@ -1700,6 +1723,7 @@ function driveFrame(nowP, dt, mine) {
     av.update(p, dt, false, latest.leaderId === p.id, nowP);
   }
   renderCars(dt, mine.cr);
+  if (polFx) updatePoliceFx(nowP);
   // pickups near me
   for (const [id, x, y, kind] of latest.pickups) { let m = mangoMeshes.get(id); if (!m) { m = pickupMesh(kind); mangoMeshes.set(id, m); } m.position.set(x, 18 + SK.heightAt(MAP, x, y), y); m.rotation.y = nowP / 600; }
   const liveP = new Set(latest.pickups.map((q) => q[0]));
@@ -1883,6 +1907,7 @@ function frame(nowP) {
   const mine = latest.players.find((p) => p.id === myId);
   const driving = !!(mine && mine.cr);
   document.body.classList.toggle("driving", driving);
+  document.body.classList.toggle("riding", driving && mine.cd === 0);
   if (driving) { $("#lockHint").classList.add("hidden"); driveFrame(nowP, dt, mine); return; }
   myDrive.ready = false;
   const inp = readInput();
@@ -1893,8 +1918,9 @@ function frame(nowP) {
     else {
       if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
       reconcile(mine);
-      const pos = SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : 1);
+      const pos = curMode === "police" && mine.st != null ? { x: me.x, y: me.y } : SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : curMode === "police" ? policeSpeed(mine) : 1);
       me.x = pos.x; me.y = pos.y;
+      if (curMode === "police" && mine.jl) { const j = MAP.jail; me.x = Math.max(j.x + 18, Math.min(j.x + j.w - 18, me.x)); me.y = Math.max(j.y + 18, Math.min(j.y + j.h - 18, me.y)); }
     }
     easeVis(dt);
     if ((mine.r || "") !== myRole && curMode === "hide") {
@@ -1905,10 +1931,13 @@ function frame(nowP) {
     if (curMode !== "hide") updateDeath(mine);
     if (curMode === "adventure") updateAdvHud(mine);
     else if (curMode === "hide") updateHideHud(mine);
+    else if (curMode === "police") updatePoliceHud(mine);
   }
   if (nowP - lastSend > 33) {
     const q = ++inputSeq;
-    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire: inp.fire && !sbOpen, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE, dg: curMode === "hide" ? myDg : undefined });
+    let fire = inp.fire && !sbOpen;
+    if (curMode === "police") { const edge = fire && !lastFireDown; lastFireDown = fire; fire = edge || wantAbility; wantAbility = false; }
+    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE, dg: curMode === "hide" ? myDg : undefined });
     wantJump = false; wantE = false;
     recordInput(q);
     wantReload = false; wantSwap = false; lastSend = nowP;
@@ -1965,6 +1994,7 @@ function frame(nowP) {
   }
   for (const [id, m] of mangoMeshes) if (!live.has(id)) { scene.remove(m); mangoMeshes.delete(id); }
 
+  if (polFx) updatePoliceFx(nowP);
   updateFx(nowP);
   updateCamera(dt);
   renderer.render(scene, camera);
@@ -2016,7 +2046,7 @@ function updateHud(s) {
     return `<li class="${i === 0 ? "first" : ""} ${p.id === myId ? "me" : ""} ${moved ? "moved" : ""}">
       <span class="place">${placeLabel(i, crowned)}</span>
       <span class="who">${p.id === myId ? "▶ " : ""}${p.tm ? TEAM_EM[p.tm] + " " : ""}${curMode === "race" ? (VEHICLES[p.v] || {}).emoji + " " : ""}${esc(p.n)}${p.b ? " 🤖" : ""}<small>${esc(p.d)}</small></span>
-      <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : curMode === "adventure" ? "⭐ " + p.pt : p.k}</span></li>`;
+      <span class="k">${curMode === "race" ? (p.fin ? "🏁 " + fmtTime(p.fin) : "L" + p.lap) : curMode === "hide" ? (p.r === "s" ? "👀 " : "🙈 ") + p.pt : curMode === "adventure" ? "⭐ " + p.pt : curMode === "police" ? (p.r === "p" ? "👮 " : p.jl ? "🔒 " : "🦹 ") + p.pt : p.k}</span></li>`;
   };
   const rows = ranked.slice(0, 5).map(row);
   if (myIdx >= 5) { rows.push('<li class="sep"></li>'); rows.push(row(ranked[myIdx], myIdx)); }
@@ -2137,6 +2167,7 @@ function helpFor(mode) {
     zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
     adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    police: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse"], ["Steal / jeep in & out", k("E")], ["Whistle (police) · Sprint (thief)", k("Q") + " or click"], ["Drive", k("W") + k("S") + " gas/brake, " + k("A") + k("D") + " steer"], ["Scoreboard", k("Tab")], ["Map", k("M")]],
     kutti: [["Aim (batting)", k("A") + " " + k("D") + " or drag"], ["Pop, then hit", k("Space") + " when the meter is high, " + k("Space") + " again in the air"], ["Run (fielding)", k("W") + k("A") + k("S") + k("D") + " or click a spot on the field"], ["Catch", "Be under the kutti when it lands"], ["Sound on/off", k("N")]],
     vallam: [["Row (thuzha)", k("Space") + " or click, on every drum beat"], ["Timing", "Tap when the shrinking ring meets the circle"], ["Together", "When your whole crew is on time, the boat surges"], ["Don't splash", "Extra taps between beats spoil the stroke"], ["Sound on/off", k("N")]],
     gotti: [["Slide on your line", "Drag along the dotted line, or " + k("A") + k("D")], ["Shoot", "Press on your gotti, pull back, let go (further = harder)"], ["Win a gotti", "Knock it out of the ring, then shoot again from where yours stopped"], ["Match", "3 rounds, most gotti wins"], ["Sound on/off", k("N")]],
@@ -2152,6 +2183,7 @@ function helpFor(mode) {
     zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
     adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    police: [["Move", "Left stick"], ["Look", "Drag on the right side"], ["Steal / jeep", "The action button"], ["Whistle / Sprint", "The big button"], ["Drive", "◀ ▶ GAS BRAKE"]],
     kutti: [["Aim", "Drag left or right"], ["Pop, then hit", "Tap POP when the meter is high, then ADI in the air"], ["Field", "Tap a spot to run there; be under the kutti to catch"]],
     vallam: [["Row", "Tap THUZHA (or anywhere) on every drum beat"], ["Timing", "When the ring meets the circle"], ["Together", "Your whole crew on time = faster"]],
     gotti: [["Slide", "Drag along the dotted line"], ["Shoot", "Touch your gotti, pull back, let go"], ["Win", "Knock gotti out of the ring"]],
@@ -2162,7 +2194,7 @@ function helpFor(mode) {
     snakes: [["Roll the dice", "Tap 🎲 Roll"], ["Ladder / snake", "Up the ladder, down the snake"], ["Win", "Land exactly on 100"], ["Team mode", "Once home, you roll for your teammate"]],
     race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
   }[mode] || [];
-  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala", onam: "Onam Games", carrom: "Carrom", mono: "Kachavadam", gotti: "Gotti Kali", vallam: "Vallamkali", kutti: "Kuttiyum Kolum" }[mode];
+  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala", onam: "Onam Games", carrom: "Carrom", mono: "Kachavadam", gotti: "Gotti Kali", vallam: "Vallamkali", kutti: "Kuttiyum Kolum", police: "Kallanum Policum" }[mode];
   $("#helpTitle").textContent = `Controls · ${name}`;
   $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
 }
@@ -2298,6 +2330,11 @@ function showResults(s) {
     title = `🧟 Night over: you survived ${waves} wave${waves === 1 ? "" : "s"}`;
     sub = top && top.kills > 0 ? `${top.id === myId ? "You" : top.name} got the most zombies (${top.kills}) · best night: wave ${r.best || waves}` : "";
     crown = !!(top && top.kills > 0);
+  } else if (curMode === "police") {
+    const me0 = r.players.find((p) => p.id === myId);
+    title = r.winner === "k" ? "🦹 The thieves got away with it!" : "👮 The police win!";
+    sub = `💰 ₹${r.score} of ₹${r.target} stolen${me0 && me0.role === r.winner ? " · +30 coins for your team" : ""} · teams swap next round`;
+    crown = top && top.points > 0;
   } else if (curMode === "hide") {
     const me0 = r.players.find((p) => p.id === myId);
     title = r.winner === "hiders" ? "Hiders win! 🙈" : "Seekers win! 👀";
@@ -2318,7 +2355,7 @@ function showResults(s) {
   $("#podium").innerHTML = [1, 0, 2].map((i) => {
     const p = r.players[i];
     if (!p) return "";
-    const stat = curMode === "adventure" ? `⭐ ${p.points} · 🪙 ${p.coins} · ✅ ${p.jobs || 0} jobs` : curMode === "race" ? (p.time ? fmtTime(p.time) : "DNF") : curMode === "hide" ? `${p.points} pts` : `${p.kills} ${p.kills === 1 ? "kill" : "kills"}`;
+    const stat = curMode === "adventure" ? `⭐ ${p.points} · 🪙 ${p.coins} · ✅ ${p.jobs || 0} jobs` : curMode === "race" ? (p.time ? fmtTime(p.time) : "DNF") : curMode === "hide" ? `${p.points} pts` : curMode === "police" ? (p.role === "p" ? `👮 ${p.kills} caught` : `🦹 ₹${p.stolen}${p.freed ? ` · 🔓${p.freed}` : ""}`) : `${p.kills} ${p.kills === 1 ? "kill" : "kills"}`;
     const icon = curMode === "race" ? (VEHICLES[p.vehicle] || {}).emoji || "" : i === 0 ? "👑" : "";
     return `<div class="pod p${i + 1}"><div class="avatar" style="background:${p.color}">${icon}</div>
       <div class="nm">${esc(p.name)}</div><div class="ds">${esc(p.district)}</div><div class="kk">${stat}</div>
@@ -2351,6 +2388,7 @@ function drawMinimap() {
   for (const b of MAP.rects) mmx.fillRect(b.x * sx, b.y * sy, Math.max(1, b.w * sx), Math.max(1, b.h * sy));
   for (const [, x, y] of latest.pickups) { mmx.fillStyle = "#f2b632"; mmx.fillRect(x * sx - 1.5, y * sy - 1.5, 3, 3); }
   if (curMode === "zombie") { mmx.fillStyle = "#ff3b2f"; for (const z of latest.zs || []) mmx.fillRect(z[1] * sx - 1.5, z[2] * sy - 1.5, 3, 3); mmx.fillStyle = "#7ff3ff"; for (const p of latest.players) if (p.id !== myId && p.al) mmx.fillRect(p.x * sx - 2, p.y * sy - 2, 4, 4); }
+  if (curMode === "police") policeMinimap(sx, sy);
   if (curMode === "race") for (const p of latest.players) if (p.id !== myId) { mmx.fillStyle = p.c; mmx.beginPath(); mmx.arc(p.x * sx, p.y * sy, 3.5, 0, Math.PI * 2); mmx.fill(); }
   const leader = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId);
   if (leader) { mmx.font = "12px serif"; mmx.textAlign = "center"; mmx.fillText("👑", leader.x * sx, leader.y * sy + 4); }
@@ -2402,3 +2440,185 @@ let booted = false;
 const bootOnce = () => { if (!booted) { booted = true; boot(); } };
 (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(bootOnce, bootOnce);
 setTimeout(bootOnce, 2500);
+
+
+// ---------------- Kallanum Policum ----------------
+let polFx = null;
+function textSprite(lines, w = 256, h = 96) {
+  const cvs = makeTex(w, h, (g) => {
+    g.textAlign = "center"; g.lineJoin = "round";
+    lines.forEach(([t, size, col], i) => { g.font = `800 ${size}px 'Baloo Chettan 2', sans-serif`; g.lineWidth = 6; g.strokeStyle = "rgba(0,0,0,0.7)"; const y = (h / (lines.length + 0.3)) * (i + 1); g.strokeText(t, w / 2, y); g.fillStyle = col; g.fillText(t, w / 2, y); });
+  });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(cvs), depthWrite: false, transparent: true }));
+  sp.renderOrder = 9;
+  return sp;
+}
+function buildPoliceFx(map, add) {
+  const fx = { loot: new Map(), alarms: new Map() };
+  for (const l of map.loot) {
+    const sp = add(textSprite([[`${l.em} ${l.name}`, 30, "#ffffff"], [`₹${l.value}${l.big ? " · 🚨" : ""}`, 28, "#ffe066"]]));
+    sp.scale.set(150, 56, 1); sp.position.set(l.x, 150, l.y);
+    const ring = add(new THREE.Mesh(new THREE.RingGeometry(34, 42, 32), new THREE.MeshBasicMaterial({ color: "#ffe066", transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(l.x, 1.5, l.y);
+    fx.loot.set(l.id, { sp, ring, l });
+    if (l.big) {
+      const beam = add(new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 700, 12, 1, true), new THREE.MeshBasicMaterial({ color: "#ff2a2a", transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })));
+      beam.position.set(l.x, 350, l.y); beam.visible = false;
+      fx.alarms.set(l.id, beam);
+    }
+  }
+  // the hideout: a soft green column you can see from across town
+  const H = map.hideout;
+  fx.hide = add(new THREE.Mesh(new THREE.CylinderGeometry(70, 70, 600, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#4cff7a", transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })));
+  fx.hide.position.set(H.x + H.w / 2, 300, H.y + H.h / 2);
+  const hl = add(textSprite([["🏚️ Kalappura", 34, "#b9f58a"], ["thieves' hideout", 24, "#ffffff"]])); hl.scale.set(180, 68, 1); hl.position.set(H.x + H.w / 2, 230, H.y + H.h / 2);
+  fx.hideLabel = hl; fx.hc = [H.x + H.w / 2, H.y + H.h / 2];
+  // jail: iron bars on the walls and a gate frame
+  const J = map.jail, bars = [];
+  const bar = new THREE.CylinderGeometry(2, 2, 70, 6);
+  const runs = [[J.x - 20, J.y - 20, J.x + J.w + 20, J.y - 20], [J.x - 20, J.y - 20, J.x - 20, J.y + J.h + 20], [J.x + J.w + 20, J.y - 20, J.x + J.w + 20, J.y + J.h + 20]];
+  for (const [x0, y0, x1, y1] of runs) { const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / 18); for (let i = 0; i <= n; i++) bars.push([x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]); }
+  const im = new THREE.InstancedMesh(bar, lambert("#2b2b2b"), bars.length), m4 = new THREE.Matrix4();
+  bars.forEach(([x, y], i) => { m4.makeTranslation(x, 62 + 35, y); im.setMatrixAt(i, m4); });
+  add(im);
+  const [dx, dy] = J.door;
+  for (const sx of [-42, 42]) { const post = add(new THREE.Mesh(new THREE.BoxGeometry(8, 140, 8), lambert("#2b2b2b"))); post.position.set(dx + sx, 70, dy - 30); }
+  const top = add(new THREE.Mesh(new THREE.BoxGeometry(92, 8, 8), lambert("#2b2b2b"))); top.position.set(dx, 140, dy - 30);
+  const jl = add(textSprite([["🔒 Jail", 36, "#ffffff"], ["free thief? touch the gate", 22, "#ffe066"]])); jl.scale.set(170, 64, 1); jl.position.set(dx, 190, dy - 30);
+  fx.gateRing = add(new THREE.Mesh(new THREE.RingGeometry(46, 56, 32), new THREE.MeshBasicMaterial({ color: "#7ff3ff", transparent: true, opacity: 0.6, side: THREE.DoubleSide })));
+  fx.gateRing.rotation.x = -Math.PI / 2; fx.gateRing.position.set(dx, 1.5, dy);
+  return fx;
+}
+function updatePoliceFx(nowP) {
+  if (!latest || !latest.loot) return;
+  const ready = new Map(latest.loot.map((l) => [l[0], l[1]]));
+  const ring = new Set((latest.alarms || []).map((a) => a[0]));
+  for (const [id, o] of polFx.loot) {
+    const ok = ready.get(id) === 1;
+    o.sp.material.opacity = ok ? 1 : 0.3; o.ring.visible = ok;
+    o.ring.material.opacity = 0.5 + Math.sin(nowP / 300 + id) * 0.3;
+  }
+  for (const [id, beam] of polFx.alarms) { beam.visible = ring.has(id); if (beam.visible) beam.material.opacity = 0.25 + (Math.floor(nowP / 250) % 2) * 0.25; }
+  const mine = latest.players.find((p) => p.id === myId);
+  const inside = Math.hypot(me.x - polFx.hc[0], me.y - polFx.hc[1]) < 330;
+  polFx.hide.visible = polFx.hideLabel.visible = !inside;
+  polFx.hide.material.opacity = mine && mine.r === "k" && mine.bg ? 0.3 + Math.sin(nowP / 200) * 0.12 : 0.14;
+  const jailed = latest.players.some((p) => p.jl);
+  polFx.gateRing.visible = jailed;
+}
+function policeSpeed(mine) {
+  if (mine.jl) return 0.6;
+  if (mine.r === "p") return 1.06 * (mine.sp ? 1.2 : 1);
+  return (mine.bg ? 0.88 : 1) * (mine.sp ? 1.45 : 1) * (mine.sl ? 0.7 : 1);
+}
+function policePrompt() {
+  const mine = latest.players.find((p) => p.id === myId);
+  const show = (tip, btn) => {
+    $("#carTip").classList.toggle("hidden", !tip); if (tip) $("#carTip").innerHTML = tip;
+    $("#carBtn").classList.toggle("hidden", !btn); if (btn) $("#carBtn").textContent = btn;
+  };
+  if (!mine || latest.phase !== "playing") return show(null, null);
+  if (mine.jl) return show("🔒 You're in jail! A friend can free you at the gate", null);
+  if (mine.st != null) return show(`Stealing… ${Math.round(mine.st * 100)}% · stay here!`, null);
+  if (mine.r === "k" && !mine.bg) {
+    const ready = new Set((latest.loot || []).filter((l) => l[1]).map((l) => l[0]));
+    let best = null, bd = 80;
+    for (const l of MAP.loot) { if (!ready.has(l.id)) continue; const d = Math.hypot(l.x - me.x, l.y - me.y); if (d < bd) { bd = d; best = l; } }
+    if (best) return show(`Press ${k("E")} to steal ${best.em} ${best.name} · ₹${best.value}${best.big ? " · 🚨 sets off the alarm!" : ""}`, `${best.em} Steal`);
+  }
+  let near = null, nd = 95;
+  for (const c of latest.cars) { if (c[9] !== mine.r || (c[6] ? 1 : 0) + c[8] >= 4) continue; const d = Math.hypot(c[2] - me.x, c[3] - me.y); if (d < nd) { nd = d; near = c; } }
+  if (near) { const V = VEHICLES[near[1]]; return show(`Press ${k("E")} to ${near[6] ? "ride in" : "drive"} the ${V.emoji} ${V.name}${near[6] ? ` (${1 + near[8]}/4)` : ""}`, near[6] ? `${V.emoji} Ride` : `${V.emoji} Drive`); }
+  show(null, null);
+}
+let polHudKey = "";
+function updatePoliceHud(mine) {
+  const s = latest;
+  myRole = mine.r;
+  document.body.classList.toggle("cop", mine.r === "p");
+  document.body.classList.toggle("thief", mine.r === "k");
+  const thieves = s.players.filter((p) => p.r === "k");
+  const inJail = thieves.filter((p) => p.jl).length;
+  const free = (s.players.length === thieves.length + s.players.filter((p) => p.r === "p").length) ? thieves.length - inJail : null;
+  const role = mine.r === "p" ? "👮 POLICE" : "🦹 KALLAN";
+  let state;
+  if (mine.jl) state = "🔒 In jail: wait for a friend to open the gate";
+  else if (mine.st != null) state = `Stealing… ${Math.round(mine.st * 100)}%`;
+  else if (mine.bg) state = `Carrying ${mine.bg} ₹${mine.bv} → take it to the 🏚️ Kalappura`;
+  else if (mine.r === "p") state = (s.alarms || []).length ? "🚨 Alarm! Go to the red light" : "Find the thieves and touch them to catch them";
+  else state = "Steal from a shop (E), then run to the Kalappura";
+  const ab = mine.ab > 0 ? ` ${Math.ceil(mine.ab / 1000)}s` : "";
+  const abTxt = mine.r === "p" ? `🔔 Whistle${ab}` : `💨 Sprint${ab}`;
+  const key = [role, state, s.score, s.target, inJail, free, abTxt].join("|");
+  if (key !== polHudKey) {
+    polHudKey = key;
+    $("#plRole").textContent = role;
+    $("#plRole").className = "pl-role " + (mine.r === "p" ? "cop" : "thief");
+    $("#plLootTxt").textContent = `💰 ₹${s.score} / ₹${s.target}`;
+    $("#plLootBar").style.width = `${Math.min(100, (s.score / Math.max(1, s.target)) * 100)}%`;
+    $("#plCount").textContent = `🦹 ${free != null ? free : "?"} free · 🔒 ${inJail} in jail`;
+    $("#plState").textContent = state;
+    $("#fireBtn").textContent = abTxt;
+    $("#plAbility").innerHTML = `${k("Q")} ${abTxt}`;
+  }
+  $("#fireBtn").classList.toggle("cool", mine.ab > 0);
+}
+function policeEvent(e, s) {
+  const nm = (id) => { const p = s.players.find((q) => q.id === id); return p ? p.n : "?"; };
+  const L = (id) => MAP.loot.find((l) => l.id === id) || { em: "", name: "" };
+  switch (e.type) {
+    case "round_start": {
+      banked = 0;
+      const mine = s.players.find((p) => p.id === myId);
+      if (mine && mine.r === "p") queueAnnounce("👮 You are POLICE", "Catch every thief before they steal ₹" + e.target);
+      else queueAnnounce("🦹 You are a KALLAN", `Steal ₹${e.target} and bring it to the Kalappura`);
+      sfx("whistle");
+      return true;
+    }
+    case "new_police": if (e.id === myId) queueAnnounce("👮 You are POLICE now", "Catch the thieves!"); return true;
+    case "alarm": {
+      const l = L(e.loot);
+      pushFeed(`🚨 Alarm at the <b>${l.name}</b>!`, "");
+      if (myRole === "p") queueAnnounce(`🚨 ${l.em} ${l.name} alarm!`, "Follow the red light");
+      sfx("whistle", l.x, l.y);
+      return true;
+    }
+    case "steal_start": if (e.id === myId) sfx("coin"); return true;
+    case "stole": { const l = L(e.loot); if (e.id === myId) { queueAnnounce(`${l.em} Got it! ₹${e.value}`, "Now run to the Kalappura 🏚️"); sfx("kill"); } return true; }
+    case "delivered":
+      pushFeed(`💰 <b>${esc(e.name)}</b> brought ${e.em} ₹${e.value} to the hideout <span class="dist">₹${e.total}/${e.target}</span>`, e.id === myId ? "me" : "");
+      if (e.id === myId) { queueAnnounce(`💰 +₹${e.value}`, `₹${e.total} of ₹${e.target}`); sfx("coin"); }
+      return true;
+    case "arrested":
+      pushFeed(`👮 <b>${esc(e.byName)}</b> caught 🦹 <b>${esc(e.name)}</b>${e.bag ? " " + e.bag : ""}`, e.id === myId || e.by === myId ? "me" : "");
+      if (e.by === myId) { queueAnnounce("👮 Caught!", `${e.name} is going to jail · +8 coins`); sfx("kill"); }
+      if (e.id === myId) { queueAnnounce("🔒 Caught!", "A free friend can open the jail gate"); sfx("die"); hurtFlash(); }
+      return true;
+    case "jailbreak":
+      pushFeed(`🔓 <b>${esc(e.name)}</b> opened the jail: ${e.n} thie${e.n === 1 ? "f" : "ves"} free!`, e.id === myId ? "me" : "");
+      if (myRole === "k") queueAnnounce("🔓 Jailbreak!", `${e.name} freed ${e.n}`); else queueAnnounce("🔓 Jailbreak!", "Catch them again!");
+      sfx("ladder");
+      return true;
+    case "whistle": fxRing(e.x, e.y); sfx("whistle", e.x, e.y); if (e.id !== myId && myRole === "k" && e.n && Math.hypot(e.x - me.x, e.y - me.y) < 380) dmgText(me.x, me.y, "🔔 Slowed!", ""); return true;
+    case "sprint": if (e.id === myId) sfx("hop"); return true;
+    case "car_in": if (e.id === myId) { sfx("coin"); if (!e.driver) queueAnnounce("🚙 Riding along", "Your driver is in control · E to get out"); } return true;
+    case "car_out": return true;
+    case "restock": return true;
+  }
+  return false;
+}
+function policeMinimap(sx, sy) {
+  const ready = new Set((latest.loot || []).filter((l) => l[1]).map((l) => l[0]));
+  const ring = new Set((latest.alarms || []).map((a) => a[0]));
+  mmx.font = "10px serif"; mmx.textAlign = "center";
+  for (const l of MAP.loot) { mmx.globalAlpha = ready.has(l.id) ? 1 : 0.35; mmx.fillText(ring.has(l.id) && Math.floor(performance.now() / 300) % 2 ? "🚨" : l.em, l.x * sx, l.y * sy + 4); }
+  mmx.globalAlpha = 1;
+  const H = MAP.hideout, J = MAP.jail;
+  mmx.fillText("🏚️", (H.x + H.w / 2) * sx, (H.y + H.h / 2) * sy + 4);
+  mmx.fillText("🔒", (J.x + J.w / 2) * sx, (J.y + J.h / 2) * sy + 4);
+  for (const p of latest.players) {
+    if (p.id === myId || (p.r !== myRole && !p.jl)) continue;
+    mmx.fillStyle = p.r === "p" ? "#7fb0ff" : "#ff8a7a";
+    mmx.beginPath(); mmx.arc(p.x * sx, p.y * sy, 3, 0, Math.PI * 2); mmx.fill();
+  }
+}

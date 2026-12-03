@@ -43,6 +43,7 @@
     police:    { id: "police",    name: "Kerala Police",   ml: "പോലീസ്",       emoji: "👮", price: 300,  top: "#b59a5b", bottom: "#a88d50", border: "#5b4a24", cap: "#2a3a6b", belt: true, desc: "Khaki uniform with a cap" },
     fisher:    { id: "fisher",    name: "Fisherman",       ml: "മീൻപിടുത്തക്കാരൻ", emoji: "🎣", price: 300, top: "#c94b3a", bottom: "#e07b2e", border: "#7a3a14", headband: true, desc: "Orange lungi and a towel tied on the head" },
     kasavu:    { id: "kasavu",    name: "Kasavu & neriyathu", ml: "കസവ്",       emoji: "✨", price: 600,  top: "#fbf6e6", bottom: "#fbf6e6", border: "#e0b23a", shawl: "#e0b23a", desc: "Festival white with a wide gold kasavu" },
+    kallan:    { id: "kallan",    name: "Kallan",          ml: "കള്ളൻ",        emoji: "🦹", price: 0, hidden: true, top: "#f4f1e6", stripes: "#1b1b1b", bottom: "#2b2b2b", border: "#111111", mask: true, desc: "Striped shirt and a mask (Kallanum Policum only)" },
     kathakali: { id: "kathakali", name: "Kathakali",       ml: "കഥകളി",        emoji: "🎭", price: 1500, top: "#c8302a", bottom: "#fbf6e6", border: "#c8302a", face: "#2f9e4a", crown: true, skirt: true, desc: "Green face paint, big crown and the full skirt" },
   };
   const EXTRAS = { glasses: { id: "glasses", name: "Cooling glass", ml: "കൂളിങ് ഗ്ലാസ്", emoji: "😎", price: 80, desc: "Looks cool on every outfit" } };
@@ -265,6 +266,8 @@
     bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, desc: "Fastest top speed, slides in corners" },
     scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, desc: "Quickest start, low top speed" },
     jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, desc: "Grips corners like it's on a Munnar ghat" },
+    pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, desc: "Four seats, siren on top" },
+    kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, desc: "Four seats, the getaway car" },
     bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, desc: "Slow, but pushes everyone out of the way" },
   };
   const RACE = { LAPS: 3, COUNTDOWN_MS: 5000, AFTER_FIRST_MS: 30000, MAX_MS: 6 * 60 * 1000, COINS: [50, 30, 20], FINISH_COINS: 10, OFFTRACK: 0.55, WATER: 0.3 };
@@ -736,6 +739,102 @@
   }
   for (const m of [GRAMAM, KAYAL, MUNNAR]) scaleMap(m, 1.25);
 
+  // =====================================================================
+  // KAVALA — a junction town for Kallanum Policum (cops & robbers)
+  // A grid of roads; shops to loot; the police station with its jail in the middle-right;
+  // the thieves' kalappura (old barn) hideout in the bottom-left corner.
+  // =====================================================================
+  const KAVALA = (() => {
+    const shop = (x, y, w, h, sign) => ({ x, y, w, h, kind: "shop", sign });
+    const loot = [
+      { id: 1, x: 1030, y: 470, em: "💍", name: "Jewellery", ml: "ജ്വല്ലറി", value: 1500, big: true },
+      { id: 2, x: 1400, y: 470, em: "☕", name: "Chayakada", ml: "ചായക്കട", value: 200 },
+      { id: 3, x: 2150, y: 470, em: "🏦", name: "Bank", ml: "ബാങ്ക്", value: 2000, big: true },
+      { id: 4, x: 2550, y: 470, em: "💊", name: "Medicals", ml: "മെഡിക്കൽസ്", value: 400 },
+      { id: 5, x: 930, y: 610, em: "👕", name: "Textiles", ml: "തുണിക്കട", value: 600 },
+      { id: 6, x: 1480, y: 1212, em: "📺", name: "Electronics", ml: "ഇലക്ട്രോണിക്സ്", value: 1000, big: true },
+      { id: 7, x: 880, y: 1378, em: "🍬", name: "Pettikada", ml: "പെട്ടിക്കട", value: 250 },
+      { id: 8, x: 1430, y: 2066, em: "🐟", name: "Fish market", ml: "മീൻ ചന്ത", value: 300 },
+      { id: 9, x: 2450, y: 1388, em: "🛒", name: "Supermarket", ml: "സൂപ്പർമാർക്കറ്റ്", value: 700 },
+    ];
+    const rects = [
+      shop(900, 280, 260, 150, ["ജ്വല്ലറി", "JEWELLERY"]),
+      shop(1300, 300, 200, 130, ["ചായക്കട", "CHAYAKADA"]),
+      shop(2000, 260, 300, 170, ["ബാങ്ക്", "KAVALA BANK"]),
+      shop(2450, 300, 200, 130, ["മെഡിക്കൽസ്", "MEDICALS"]),
+      shop(800, 640, 260, 150, ["തുണിക്കട", "TEXTILES"]),
+      shop(1350, 1020, 260, 150, ["ഇലക്ട്രോണിക്സ്", "ELECTRONICS"]),
+      shop(800, 1400, 160, 110, ["പെട്ടിക്കട", "PETTIKADA"]),
+      shop(1300, 1900, 260, 130, ["മീൻ ചന്ത", "FISH MARKET"]),
+      shop(2300, 1420, 300, 160, ["സൂപ്പർമാർക്കറ്റ്", "SUPERMARKET"]),
+      // police station and the jail (a walled yard with one gate on the road side)
+      shop(2500, 640, 320, 170, ["പോലീസ് സ്റ്റേഷൻ", "POLICE STATION"]),
+      { x: 1980, y: 700, w: 340, h: 20, kind: "laterite" },
+      { x: 1980, y: 720, w: 20, h: 300, kind: "laterite" },
+      { x: 2300, y: 720, w: 20, h: 300, kind: "laterite" },
+      { x: 1980, y: 1000, w: 120, h: 20, kind: "laterite" },
+      { x: 2180, y: 1000, w: 140, h: 20, kind: "laterite" },
+      // the kalappura hideout: three walls, open to the road
+      { x: 100, y: 2220, w: 20, h: 340, kind: "laterite" },
+      { x: 480, y: 2220, w: 20, h: 340, kind: "laterite" },
+      { x: 100, y: 2540, w: 400, h: 20, kind: "laterite" },
+      // houses
+      shop(150, 150, 220, 160), shop(3200, 150, 240, 160), shop(150, 800, 220, 160), shop(3200, 800, 240, 170),
+      shop(150, 1500, 220, 160), shop(3220, 2260, 220, 150), shop(2600, 2260, 200, 140), shop(820, 2250, 200, 140),
+      { x: 2200, y: 2270, w: 180, h: 150, kind: "temple" },
+      // compound walls to dodge round
+      { x: 700, y: 900, w: 24, h: 220, kind: "laterite" }, { x: 1520, y: 640, w: 170, h: 24, kind: "laterite" },
+      { x: 2000, y: 1700, w: 24, h: 250, kind: "laterite" }, { x: 2650, y: 1820, w: 220, h: 24, kind: "laterite" },
+      { x: 330, y: 620, w: 24, h: 140, kind: "laterite" }, { x: 3300, y: 1120, w: 200, h: 24, kind: "laterite" },
+      { x: 900, y: 1720, w: 200, h: 24, kind: "laterite" }, { x: 3150, y: 320, w: 24, h: 150, kind: "laterite" },
+      { x: 400, y: 1820, w: 24, h: 200, kind: "laterite" }, { x: 2750, y: 1450, w: 24, h: 200, kind: "laterite" },
+      { x: 1600, y: 1420, w: 74, h: 46, kind: "auto", color: "#f4c430" }, { x: 1600, y: 1500, w: 74, h: 46, kind: "auto", color: "#2f9e5b" },
+      { x: 1200, y: 1960, w: 40, h: 40, kind: "crate" }, { x: 1180, y: 1910, w: 40, h: 40, kind: "crate" },
+      { x: 2650, y: 1650, w: 40, h: 40, kind: "crate" },
+    ];
+    const trees = [
+      ...coco([[300, 440], [470, 60], [760, 120], [1600, 120], [1640, 440], [1900, 100], [2800, 120], [2900, 440], [3400, 440], [3500, 60],
+        [100, 640], [480, 1180], [720, 1200], [1700, 860], [1900, 640], [2900, 1180], [3120, 640], [3550, 1180], [3540, 640],
+        [80, 1400], [520, 1420], [560, 2050], [720, 1480], [1700, 2050], [1900, 1420], [1900, 2050], [2950, 1420], [2950, 2050],
+        [80, 2580], [560, 2560], [720, 2560], [1700, 2560], [1900, 2560], [2950, 2560], [3550, 2560], [3100, 2200]]),
+      mango(1100, 1600), mango(2600, 1000), jack(450, 900), jack(2700, 2000), mango(3350, 600), jack(1500, 820),
+    ];
+    return {
+      id: "kavala", name: "Kavala", ml: "കവല", price: 0, police: true,
+      desc: "A junction town: shops, a bank, the police station and an old barn on the edge of town.",
+      world: { w: 3600, h: 2600 },
+      theme: { grass: "#5c9a48", outer: "#4f8a3f", sky: "#cfe9f3", fog: [1300, 3600], swatch: ["#5c9a48", "#86b85a", "#4b9cbf"] },
+      zones: [
+        { type: "paddy", shape: "rect", x: 3120, y: 1400, w: 440, h: 660 },
+        { type: "water", shape: "ellipse", cx: 1250, cy: 2400, rx: 230, ry: 120 },
+      ],
+      roads: [
+        { x: 0, y: 500, w: 3600, h: 80 }, { x: 0, y: 1250, w: 3600, h: 100 }, { x: 0, y: 2100, w: 3600, h: 80 },
+        { x: 600, y: 0, w: 80, h: 2600 }, { x: 1750, y: 0, w: 100, h: 2600 }, { x: 3000, y: 0, w: 80, h: 2600 },
+      ],
+      floors: [{ x: 120, y: 2220, w: 360, h: 320, kind: "redoxide" }, { x: 2000, y: 720, w: 300, h: 280, kind: "courtyard" }],
+      rects, trees,
+      props: [{ kind: "flag", x: 2470, y: 860 }, { kind: "npc", x: 1450, y: 450, o: "mundu", c: "#2a9d8f", a: 1.57 }, { kind: "npc", x: 1350, y: 2050, o: "lungi", c: "#e63946", a: 1.57 }],
+      spawns: [[640, 540], [1800, 540], [3040, 540], [640, 1300], [1800, 1300], [3040, 1300], [640, 2140], [1800, 2140], [3040, 2140], [300, 1300], [2400, 1300], [1200, 2140]],
+      labels: [[2650, 860, "Police station"], [2140, 860, "Jail"], [300, 2380, "Kalappura (hideout)"], [1250, 2400, "Kulam"], [3340, 1730, "Padam"], [1800, 1300, "Junction"]],
+      loot,
+      jail: { x: 2010, y: 730, w: 280, h: 260, door: [2140, 1040] },
+      hideout: { x: 120, y: 2225, w: 360, h: 320 },
+      pspawn: [[2500, 900], [2600, 950], [2700, 900], [2450, 1000], [2800, 1000], [2650, 1100]],
+      kspawn: [[250, 2330], [350, 2330], [250, 2450], [350, 2450], [300, 2390], [200, 2400], [400, 2400]],
+      pcars: [[2450, 1300, 0], [2700, 1300, 0]],
+      kcars: [[800, 2140, 0], [1050, 2140, 0]],
+    };
+  })();
+  const POLICE_MAPS = { kavala: KAVALA };
+  KAVALA.mangoTrees = KAVALA.trees.filter((t) => t.kind === "mango");
+  const POLICE = {
+    MATCH_MS: 5 * 60 * 1000, CATCH_R: 48, CAR_CATCH_R: 90, CAR_CATCH_SPEED: 170, RUNOVER_R: 60, STEAL_R: 80,
+    STEAL_SMALL: 2500, STEAL_BIG: 6000, RESTOCK_MS: 45000, ALARM_MS: 9000, DOOR_R: 60, FREE_SHIELD: 3500,
+    WHISTLE_R: 380, WHISTLE_MS: 2500, WHISTLE_CD: 15000, SLOW: 0.7, SPRINT: 1.45, SPRINT_MS: 1600, SPRINT_CD: 12000,
+    BAG_SPEED: 0.88, POLICE_SPEED: 1.06, TARGET_PER_THIEF: 1100, SEATS: 4, CAR_R: 95,
+  };
+
   const MAPS = { gramam: GRAMAM, kayal: KAYAL, munnar: MUNNAR };
   const RACE_MAPS = { circuit: CIRCUIT };
   const ADV_MAPS = { keralam: KERALAM };
@@ -770,7 +869,7 @@
     return out;
   }
   for (const m of MAP_LIST) m.decoys = makeDecoys(m);
-  const getMap = (id) => MAPS[id] || RACE_MAPS[id] || ADV_MAPS[id] || GRAMAM;
+  const getMap = (id) => MAPS[id] || RACE_MAPS[id] || ADV_MAPS[id] || POLICE_MAPS[id] || GRAMAM;
 
   // ---------------- helpers ----------------
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -1214,7 +1313,7 @@
     CARROM,
     LUDO,
     JOBS, FOODS, tiredSpeed, SNL,
-    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
+    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

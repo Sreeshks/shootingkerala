@@ -24,7 +24,7 @@ class Room {
     this.teamKills = { T: 0, M: 0 };
     this.code = code;
     this.mode = "shoot";
-    this.map = SK.MAPS[mapId] || SK.ADV_MAPS[mapId] || SK.getMap("gramam");
+    this.map = SK.MAPS[mapId] || SK.ADV_MAPS[mapId] || SK.POLICE_MAPS[mapId] || SK.getMap("gramam");
     this.botTarget = BOT_TARGET;
     this.bots = bots;
     this.isPublic = isPublic;

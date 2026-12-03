@@ -101,6 +101,46 @@ function jeep(color) {
   return g;
 }
 
+// police jeep: white with a blue band, a red-blue light bar and POLICE on the bonnet
+function pjeep(color) {
+  const g = jeep(color);
+  g.traverse((o) => { if (o.isMesh && o.material === mat("#5b6b3a")) o.material = mat("#f2f2ee"); else if (o.isMesh && o.material === mat("#4e5d31")) o.material = mat("#e8e8e2"); });
+  const band = box(65, 5, 45, "#2a4fa8"); band.position.set(0, 20, 0);
+  const red = box(6, 5, 12, "#e02020"), blue = box(6, 5, 12, "#2050e0");
+  red.position.set(-4, 64, -8); blue.position.set(-4, 64, 8);
+  red.userData.siren = "r"; blue.userData.siren = "b";
+  const word = new THREE.Mesh(new THREE.PlaneGeometry(30, 9), new THREE.MeshBasicMaterial({ map: wordTex("POLICE", "#2a4fa8", "#ffffff") }));
+  word.rotation.x = -Math.PI / 2; word.rotation.z = -Math.PI / 2; word.position.set(24, 40.5, 0);
+  g.add(band, red, blue, word);
+  return g;
+}
+// the thieves' getaway jeep: rusty maroon with a dented spare
+function kjeep(color) {
+  const g = jeep(color);
+  g.traverse((o) => { if (o.isMesh && o.material === mat("#5b6b3a")) o.material = mat("#6e2a22"); else if (o.isMesh && o.material === mat("#4e5d31")) o.material = mat("#5a221b"); });
+  const rust = box(20, 10, 45.5, "#8a5a2a"); rust.position.set(-20, 18, 0);
+  g.add(rust);
+  return g;
+}
+const wordCache = new Map();
+function wordTex(text, bg, fg) {
+  const key = text + bg + fg;
+  if (wordCache.has(key)) return wordCache.get(key);
+  const c = document.createElement("canvas"); c.width = 256; c.height = 72;
+  const g = c.getContext("2d"); g.fillStyle = bg; g.fillRect(0, 0, 256, 72);
+  g.fillStyle = fg; g.font = "800 50px sans-serif"; g.textAlign = "center"; g.fillText(text, 128, 54);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; wordCache.set(key, t); return t;
+}
+// extra people in the other three seats of a jeep
+const SEATS = [[-2, 30, 9], [-24, 30, -9], [-24, 30, 9]];
+export function seatRiders(g, n, colors = []) {
+  for (const r of g.userData.extra || []) g.remove(r);
+  g.userData.extra = [];
+  for (let i = 0; i < Math.min(3, n); i++) {
+    const r = rider(colors[i] || "#e63946"); r.scale.setScalar(0.85); r.position.set(...SEATS[i]); g.add(r); g.userData.extra.push(r);
+  }
+}
+
 function signTex(text) {
   const c = document.createElement("canvas"); c.width = 256; c.height = 48;
   const g = c.getContext("2d");
@@ -126,7 +166,7 @@ function bus(color) {
   return g;
 }
 
-const BUILDERS = { auto, bike, scooty, jeep, bus };
+const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep };
 
 export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);
@@ -134,5 +174,6 @@ export function buildVehicle(id, color, noRider = false) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   g.userData.wheels = [];
   g.traverse((o) => { if (o.userData && o.userData.wheel) g.userData.wheels.push(o); });
+  g.userData.sirens = []; g.traverse((o) => { if (o.userData && o.userData.siren) g.userData.sirens.push(o); });
   return g;
 }

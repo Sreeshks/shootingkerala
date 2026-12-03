@@ -16,8 +16,9 @@ const { CarromRoom } = require("./carrom.js");
 const { MonoRoom } = require("./mono.js");
 const { GottiRoom } = require("./gotti.js");
 const { KuttiRoom } = require("./kutti.js");
+const { PoliceRoom } = require("./police.js");
 const { VallamRoom } = require("./vallam.js");
-const ROOM_TYPES = { kutti: KuttiRoom, vallam: VallamRoom, gotti: GottiRoom, mono: MonoRoom, carrom: CarromRoom, onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
+const ROOM_TYPES = { police: PoliceRoom, kutti: KuttiRoom, vallam: VallamRoom, gotti: GottiRoom, mono: MonoRoom, carrom: CarromRoom, onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -61,7 +62,7 @@ io.on("connection", (socket) => {
 
     const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
     const Type = ROOM_TYPES[gameMode];
-    const mapId = gameMode === "kutti" ? "kutti" : gameMode === "vallam" ? "vallam" : gameMode === "gotti" ? "gotti" : gameMode === "mono" ? "mono" : gameMode === "carrom" ? "carrom" : gameMode === "onam" ? "onam" : gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
+    const mapId = gameMode === "police" ? "kavala" : gameMode === "kutti" ? "kutti" : gameMode === "vallam" ? "vallam" : gameMode === "gotti" ? "gotti" : gameMode === "mono" ? "mono" : gameMode === "carrom" ? "carrom" : gameMode === "onam" ? "onam" : gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
       room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: (gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "carrom" || gameMode === "gotti" || gameMode === "kutti") && !!msg.teams });
       rooms.set(room.code, room);

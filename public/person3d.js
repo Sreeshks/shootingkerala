@@ -46,6 +46,10 @@ export function buildPerson(outfitId, color, glasses) {
   // upper body
   const torso = shade(new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 30, 12), mat(o.top))); torso.position.y = 53;
   g.add(feet, torso);
+  if (o.stripes) {
+    // the cartoon kallan's striped banian
+    for (const y of [44, 52, 60, 68]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(12.9 - (y - 44) * 0.0, 12.9, 3.2, 12), mat(o.stripes)); st.position.y = y; st.scale.set(1.0 + (y - 44) * 0.004, 1, 1.0 + (y - 44) * 0.004); g.add(st); }
+  }
   if (o.belt) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.4, 4, 12), mat("#3a2a1a")); belt.position.y = 39; g.add(belt); }
   if (o.shawl) { const sh = new THREE.Mesh(new THREE.BoxGeometry(6, 36, 27), mat(o.shawl)); sh.position.set(0, 55, 0); sh.rotation.x = 0.55; g.add(sh); }
   else if (!o.crown) { const towel = new THREE.Mesh(new THREE.BoxGeometry(6, 34, 26.5), mat(color)); towel.position.set(0, 55, 0); towel.rotation.x = 0.55; g.add(towel); }
@@ -72,6 +76,7 @@ export function buildPerson(outfitId, color, glasses) {
     const peak = new THREE.Mesh(new THREE.BoxGeometry(8, 1.5, 16), mat("#1b1b1b")); peak.position.set(10, 85.5, 0);
     g.add(cap, peak);
   }
+  if (o.mask) { const mk = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 4.5, 14), mat("#111111")); mk.position.y = 80; g.add(mk); }
   if (o.headband) { const hb = new THREE.Mesh(new THREE.CylinderGeometry(11.2, 11.2, 5, 14), mat(color)); hb.position.y = 83; g.add(hb); }
   if (glasses) {
     const gl = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 16), mat("#111")); gl.position.set(9.4, 80, 0);
