@@ -38,7 +38,7 @@ export function buildPerson(outfitId, color, glasses) {
     const band2 = new THREE.Mesh(new THREE.CylinderGeometry(25.5, 26.5, 4, 16), mat("#e0b23a")); band2.position.y = 2;
     g.add(skirt, band1, band2);
   } else {
-    const lower = shade(new THREE.Mesh(new THREE.CylinderGeometry(11, 15, 38, 12), lowerMat)); lower.position.y = 19;
+    const lower = shade(new THREE.Mesh(new THREE.CylinderGeometry(o.long ? 12 : 11, o.long ? 17 : 15, 38, 12), lowerMat)); lower.position.y = 19;
     const border = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 15.6, outfitId === "kasavu" ? 8 : 4, 12), mat(o.border)); border.position.y = outfitId === "kasavu" ? 5 : 3;
     g.add(lower, border);
   }
@@ -48,7 +48,7 @@ export function buildPerson(outfitId, color, glasses) {
   g.add(feet, torso);
   if (o.stripes) {
     // the cartoon kallan's striped banian
-    for (const y of [44, 52, 60, 68]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(12.9 - (y - 44) * 0.0, 12.9, 3.2, 12), mat(o.stripes)); st.position.y = y; st.scale.set(1.0 + (y - 44) * 0.004, 1, 1.0 + (y - 44) * 0.004); g.add(st); }
+    for (const y of [43, 50, 57, 64]) { const rr = 11 + ((y - 38) / 30) * 2 + 0.35; const st = new THREE.Mesh(new THREE.CylinderGeometry(rr + 0.2, rr, 3, 14), mat(o.stripes)); st.position.y = y; g.add(st); }
   }
   if (o.belt) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.4, 4, 12), mat("#3a2a1a")); belt.position.y = 39; g.add(belt); }
   if (o.shawl) { const sh = new THREE.Mesh(new THREE.BoxGeometry(6, 36, 27), mat(o.shawl)); sh.position.set(0, 55, 0); sh.rotation.x = 0.55; g.add(sh); }
@@ -76,7 +76,16 @@ export function buildPerson(outfitId, color, glasses) {
     const peak = new THREE.Mesh(new THREE.BoxGeometry(8, 1.5, 16), mat("#1b1b1b")); peak.position.set(10, 85.5, 0);
     g.add(cap, peak);
   }
+  if (o.belly) { const b = shade(new THREE.Mesh(new THREE.SphereGeometry(13, 14, 12), mat(o.top))); b.scale.set(0.9, 0.85, 1); b.position.set(8, 46, 0); g.add(b); const nav = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), mat("#1b1b1b")); nav.position.set(19.5, 46, 0); g.add(nav); }
+  if (o.tail) { const t = new THREE.Mesh(new THREE.CylinderGeometry(2, 3, 34, 6), mat(o.top)); t.position.set(-16, 34, 0); t.rotation.z = -0.9; g.add(t); const tip = new THREE.Mesh(new THREE.SphereGeometry(3.2, 6, 6), mat("#1b1b1b")); tip.position.set(-30, 45, 0); g.add(tip); }
+  if (o.chain) { const ch = new THREE.Mesh(new THREE.TorusGeometry(9, 1.3, 6, 18), mat("#e0b23a")); ch.rotation.x = Math.PI / 2; ch.rotation.y = 0.5; ch.position.set(3, 64, 0); g.add(ch); }
+  if (o.garland) { for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), mat(i % 2 ? "#ffffff" : "#f08a24")); f.position.set(Math.cos(a) * 12 + 2, 58 + Math.sin(a) * 3 - (Math.cos(a) > 0 ? Math.cos(a) * 8 : 0), Math.sin(a) * 12); g.add(f); } }
   if (o.mask) { const mk = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 4.5, 14), mat("#111111")); mk.position.y = 80; g.add(mk); }
+  if (o.beard) { const bd = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 10), mat("#ffffff")); bd.scale.set(0.7, 1, 1); bd.position.set(6, 70, 0); g.add(bd); }
+  if (o.pompom) { const pp = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#ffffff")); pp.position.set(-4, 94, 0); g.add(pp); const rim = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.6, 3, 14), mat("#ffffff")); rim.position.y = 85.5; g.add(rim); }
+  if (o.toque) { const tq = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 22, 14), mat("#ffffff")); tq.position.y = 96; const puff = new THREE.Mesh(new THREE.SphereGeometry(12, 12, 8), mat("#ffffff")); puff.position.y = 108; g.add(tq, puff); }
+  if (o.headload) { const sack = shade(new THREE.Mesh(new THREE.SphereGeometry(15, 12, 10), mat("#b89a62"))); sack.scale.set(1.4, 0.7, 1.1); sack.position.y = 96; const tie = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 4, 8), mat("#6b4426")); tie.position.set(0, 104, 0); g.add(sack, tie); }
+  if (o.longHair) { const hr = shade(new THREE.Mesh(new THREE.BoxGeometry(8, 52, 22), mat("#111111"))); hr.position.set(-9, 58, 0); g.add(hr); }
   if (o.headband) { const hb = new THREE.Mesh(new THREE.CylinderGeometry(11.2, 11.2, 5, 14), mat(color)); hb.position.y = 83; g.add(hb); }
   if (glasses) {
     const gl = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 16), mat("#111")); gl.position.set(9.4, 80, 0);
@@ -113,6 +122,17 @@ export function buildGun(id, gunY = 58) {
       const sc = add(new THREE.CylinderGeometry(2.6, 2.6, 16, 10), metal, 32, gunY + 8); sc.rotation.z = Math.PI / 2; break;
     }
     case "thenga": { add(new THREE.SphereGeometry(8, 12, 10), mat("#6b4a1f"), 26, gunY + 2); break; }
+    case "manga": { const m = add(new THREE.SphereGeometry(6, 10, 8), mat("#8fbf3a"), 26, gunY + 2); m.scale.set(1.3, 1, 1); break; }
+    case "mutta": { const m = add(new THREE.SphereGeometry(5, 10, 8), mat("#fbf6ea"), 26, gunY + 2); m.scale.set(1, 1.3, 1); break; }
+    case "pazham": { const m = add(new THREE.CapsuleGeometry(3, 14, 4, 8), mat("#f2d43a"), 28, gunY + 2); m.rotation.z = 1.2; break; }
+    case "unakka": { const m = add(new THREE.BoxGeometry(22, 7, 2), mat("#a98552"), 30, gunY + 2); add(new THREE.ConeGeometry(5, 7, 4), mat("#8a6a3a"), 18, gunY + 2).rotation.z = Math.PI / 2; void m; break; }
+    case "choolu": { const st = add(new THREE.CylinderGeometry(1.4, 1.4, 44, 6), mat("#c9a86a"), 30, gunY + 6); st.rotation.z = -1.0; const br = add(new THREE.ConeGeometry(7, 22, 8), mat("#d8c27a"), 48, gunY - 6); br.rotation.z = -1.0 + Math.PI; break; }
+    case "chatti": { const pan = add(new THREE.CylinderGeometry(13, 9, 6, 16), mat("#1f1f1f"), 34, gunY + 6); pan.rotation.z = -0.5; add(new THREE.BoxGeometry(14, 3, 3), mat("#3a2a1a"), 20, gunY); break; }
+    case "vellam": { add(new THREE.BoxGeometry(20, 7, 5), mat("#2f9ae0"), 30, gunY + 2); add(new THREE.BoxGeometry(6, 9, 4), mat("#f08a24"), 24, gunY - 4); add(new THREE.CylinderGeometry(4, 4, 8, 10), mat("#f2c12e"), 31, gunY + 8); break; }
+    case "unniyappam": { add(new THREE.BoxGeometry(24, 9, 9), mat("#5a3a20"), 30, gunY + 2); for (let i = 0; i < 3; i++) add(new THREE.SphereGeometry(3.4, 8, 6), mat("#7a4a20"), 22 + i * 7, gunY + 8); break; }
+    case "padakkam": { for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(1.8, 1.8, 7, 6), mat(i % 2 ? "#d62839" : "#2f9e5b"), 22 + i * 4, gunY + 2 - i * 1.5).rotation.z = 0.3; break; }
+    case "kanthari": { const c = add(new THREE.ConeGeometry(4, 14, 8), mat("#d62839"), 28, gunY + 2); c.rotation.z = -Math.PI / 2; add(new THREE.CylinderGeometry(1, 1, 4, 5), mat("#2f9e5b"), 20, gunY + 2).rotation.z = Math.PI / 2; break; }
+    case "ammikkallu": { const k = add(new THREE.CylinderGeometry(7, 7, 22, 10), mat("#7b746b"), 30, gunY + 2); k.rotation.z = Math.PI / 2; break; }
     case "chakka": {
       const j = add(new THREE.IcosahedronGeometry(11, 1), mat("#8fae3a"), 28, gunY + 2); j.scale.set(1.3, 1, 1);
       break;
@@ -127,6 +147,20 @@ export function projectileMesh(kind) {
   if (kind === "chappal") { const m = new THREE.Mesh(new THREE.BoxGeometry(22, 2, 9), mat("#3d6bd6")); m.userData.spin = true; return m; }
   if (kind === "thenga") { const m = new THREE.Mesh(new THREE.SphereGeometry(8, 10, 8), mat("#6b4a1f")); m.userData.spin = true; return m; }
   if (kind === "chakka") { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(12, 1), mat("#8fae3a")); m.userData.spin = true; return m; }
+  const P = {
+    manga: () => { const m = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 8), mat("#8fbf3a")); m.scale.set(1.3, 1, 1); return m; },
+    mutta: () => { const m = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), mat("#fbf6ea")); m.scale.set(1, 1.3, 1); return m; },
+    pazham: () => new THREE.Mesh(new THREE.CapsuleGeometry(3, 14, 4, 8), mat("#f2d43a")),
+    unakka: () => new THREE.Mesh(new THREE.BoxGeometry(22, 7, 2), mat("#a98552")),
+    choolu: () => new THREE.Mesh(new THREE.ConeGeometry(8, 22, 8), mat("#d8c27a")),
+    chatti: () => new THREE.Mesh(new THREE.CylinderGeometry(13, 9, 6, 16), mat("#1f1f1f")),
+    vellam: () => new THREE.Mesh(new THREE.SphereGeometry(3.5, 8, 6), new THREE.MeshLambertMaterial({ color: "#6ec8ff", transparent: true, opacity: 0.8 })),
+    unniyappam: () => new THREE.Mesh(new THREE.SphereGeometry(4.5, 8, 6), mat("#7a4a20")),
+    padakkam: () => new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 9, 6), mat("#d62839")),
+    kanthari: () => new THREE.Mesh(new THREE.ConeGeometry(4.5, 15, 8), mat("#d62839")),
+    ammikkallu: () => new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 24, 10), mat("#7b746b")),
+  }[kind];
+  if (P) { const m = P(); m.userData.spin = kind !== "vellam"; return m; }
   return null;
 }
 

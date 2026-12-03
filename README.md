@@ -8,20 +8,31 @@
 
 Spend the coins you earn on the home screen's **🛒 Shop**. A 3D preview of your character turns as you browse.
 
-| Guns | Price | | Dress | Price |
+| Weapons | Price | | Dress | Price |
 |---|---|---|---|---|
 | 🔫 Pistol | free | | 🤍 Mundu & banian | free |
-| 🩴 Chappal (throw) | 50 | | 🟦 Lungi | 100 |
-| 🔫 SMG | 150 | | ⚽ Football jersey | 200 |
-| 💥 Shotgun (6 pellets) | 250 | | 👮 Kerala Police | 300 |
-| 🎯 Rifle | 400 | | 🎣 Fisherman | 300 |
-| 🥥 Thenga Bomb (explodes) | 500 | | ✨ Kasavu & neriyathu | 600 |
-| 🔭 Sniper | 700 | | 🎭 Kathakali | 1500 |
-| 🍈 Chakka Bomb (big blast) | 1000 | | 😎 Cooling glass | 80 |
+| 🥭 Pacha Manga (quick throws) | 30 | | 🟦 Lungi | 100 |
+| 🩴 Chappal (throw) | 50 | | 👗 Ammachi Nightie | 150 |
+| 🥚 Mutta Eru (egg splat) | 80 | | ⚽ Football jersey | 200 |
+| 🧹 Choolu (broom, knockback) | 100 | | 🧑‍🍳 Thattukada Chef | 250 |
+| 💦 Vellam Pistol (soaks, slows) | 120 | | 👮 Kerala Police | 300 |
+| 🔫 SMG | 150 | | 🎣 Fisherman | 300 |
+| 🐟 Unakka Meen (smelly, slows) | 180 | | 🧺 Chumattu Pani (headload) | 350 |
+| 🍌 Pazham Tholi (slip, slows) | 220 | | 💰 Gulf Returnee | 500 |
+| 💥 Shotgun (6 pellets) | 250 | | ✨ Kasavu & neriyathu | 600 |
+| 🟤 Unniyappam Gun (rapid) | 300 | | 💐 Kalyana Cherukkan | 700 |
+| 🍳 Cheenachatti (BONK, big knockback) | 350 | | 🎅 Christmas Papa | 800 |
+| 🎯 Rifle | 400 | | 🐯 Pulikali | 1000 |
+| 🥥 Thenga Bomb (explodes) | 500 | | 👻 Yakshi | 1200 |
+| 🧨 Mala Padakkam (5 crackers) | 600 | | 🎭 Kathakali | 1500 |
+| 🔭 Sniper | 700 | | 🔥 Theyyam | 1800 |
+| 🌶️ Kanthari Bomb (fire, slows) | 800 | | 😎 Cooling glass | 80 |
+| 🍈 Chakka Bomb (big blast) | 1000 | |  |  |
+| 🪨 Ammikkallu (heavy, flattens) | 1300 | |  |  |
 
 Have a **coupon code**? Type it in the shop for a discount.
 
-You carry your equipped gun plus the pistol. Switch with **Q**, or tap the weapon button on a phone. Everyone in the match sees your outfit.
+Thrown things fly in an arc of fun: the water gun, banana peel, dried fish and kanthari bomb slow people down, and the broom, kadai and ammikkallu knock them back. You carry your equipped weapon plus the pistol. Switch with **Q**, or tap the weapon button on a phone. Everyone in the match sees your outfit.
 
 ## 🕹 Game modes
 

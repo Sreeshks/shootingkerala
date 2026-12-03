@@ -305,7 +305,7 @@ function handleEvents(s) {
   for (const e of s.events) {
     if (curMode === "police" && policeEvent(e, s)) continue;
     switch (e.type) {
-      case "shot": fxFlash(e.x, e.y); sfx("shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break;
+      case "shot": { const W = WEAPONS[e.w] || {}; if (!W.thrown && !W.melee) fxFlash(e.x, e.y); sfx(W.thrown || W.melee ? "hop" : "shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break; }
       case "spark": fxSpark(e.x, e.y); break;
       case "boom": fxBoom(e.x, e.y, e.r); sfx("boom", e.x, e.y); break;
       case "blocked": fxRing(e.x, e.y); break;
@@ -1208,7 +1208,7 @@ class RaceCar {
 const bulletGeo = new THREE.BoxGeometry(34, 2.2, 2.2);
 const bulletMat = new THREE.MeshBasicMaterial({ color: "#fff2a8" });
 const bulletPool = [];
-const specialPool = { chappal: [], thenga: [], chakka: [] };
+const specialPool = {};
 function bulletMesh(i) { if (!bulletPool[i]) { bulletPool[i] = new THREE.Mesh(bulletGeo, bulletMat); scene.add(bulletPool[i]); } return bulletPool[i]; }
 
 const mangoMeshes = new Map();
@@ -1918,7 +1918,7 @@ function frame(nowP) {
     else {
       if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
       reconcile(mine);
-      const pos = curMode === "police" && mine.st != null ? { x: me.x, y: me.y } : SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : curMode === "police" ? policeSpeed(mine) : 1);
+      const pos = curMode === "police" && mine.st != null ? { x: me.x, y: me.y } : SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : curMode === "police" ? policeSpeed(mine) : mine.sl ? 0.6 : 1);
       me.x = pos.x; me.y = pos.y;
       if (curMode === "police" && mine.jl) { const j = MAP.jail; me.x = Math.max(j.x + 18, Math.min(j.x + j.w - 18, me.x)); me.y = Math.max(j.y + 18, Math.min(j.y + j.h - 18, me.y)); }
     }
@@ -1966,11 +1966,13 @@ function frame(nowP) {
   // bullets
   const since = (Date.now() - latest.recv) / 1000;
   let bi = 0;
-  const used = { chappal: 0, thenga: 0, chakka: 0 };
+  const used = {};
   for (const [x, y, a, k] of latest.bullets) {
     const w = WEAPONS[k] || WEAPONS.pistol;
     const px = x + Math.cos(a) * w.speed * since, pz = y + Math.sin(a) * w.speed * since;
-    if (used[k] != null) {
+    if (!(k in specialPool)) specialPool[k] = projectileMesh(k) ? [] : null;
+    if (specialPool[k]) {
+      used[k] = used[k] || 0;
       const pool = specialPool[k];
       if (!pool[used[k]]) { pool[used[k]] = projectileMesh(k); scene.add(pool[used[k]]); }
       const m = pool[used[k]++];
@@ -1981,7 +1983,7 @@ function frame(nowP) {
     }
   }
   for (let i = bi; i < bulletPool.length; i++) bulletPool[i].visible = false;
-  for (const k in specialPool) for (let i = used[k]; i < specialPool[k].length; i++) specialPool[k][i].visible = false;
+  for (const k in specialPool) if (specialPool[k]) for (let i = used[k] || 0; i < specialPool[k].length; i++) specialPool[k][i].visible = false;
 
   // mangoes
   const live = new Set();
@@ -2017,7 +2019,7 @@ function updateHud(s) {
   $("#hpTxt").textContent = curMode === "adventure" ? `⚡ ${bar}` : bar;
   const ammo = $("#ammoTxt");
   const wpn = WEAPONS[mine.w] || WEAPONS.pistol;
-  ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : `${mine.am} / ${wpn.mag}`;
+  ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : wpn.melee ? "Close range" : `${mine.am} / ${wpn.mag}`;
   $("#gunName").textContent = `${wpn.emoji} ${wpn.name}`;
   const nextW = WEAPONS[mine.w2];
   $("#swapBtn").textContent = nextW ? nextW.emoji : "";

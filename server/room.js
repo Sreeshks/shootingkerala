@@ -99,7 +99,7 @@ class Room {
       tm = (team === "T" || team === "M") && n[team] < C.MAX_PLAYERS / 2 ? team : n.T <= n.M ? "T" : "M";
     }
     if (bot) {
-      weapon = pick(["pistol", "pistol", "pistol", "chappal"]);
+      weapon = pick(["pistol", "pistol", "pistol", "chappal", "manga", "mutta", "unakka", "pazham"]);
       outfit = pick(Object.keys(SK.OUTFITS));
       glasses = Math.random() < 0.3;
     }
@@ -194,7 +194,7 @@ class Room {
   // move, switch, reload and shoot for one living player
   updatePlayer(p, dt, now) {
     if (p.bot) this.think(p, dt, now);
-    const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, this.speedFor ? this.speedFor(p) : 1);
+    const pos = SK.step(this.map, p.x, p.y, p.input.mx, p.input.my, dt, (this.speedFor ? this.speedFor(p) : 1) * (now < (p.slowUntil || 0) ? 0.6 : 1));
     p.x = pos.x; p.y = pos.y; p.a = p.input.a;
 
     if (p.input.sw && p.loadout.length > 1) {
@@ -228,7 +228,7 @@ class Room {
       this.bullets.push({
         id: this.nextId++, owner: p.id, x: ox, y: oy,
         vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
-        left: w.range * (w.pellets ? rand(0.8, 1) : 1), dmg: w.dmg, kind: w.id, boom: w.boom || 0,
+        left: w.range * (w.pellets ? rand(0.8, 1) : 1), dmg: w.dmg, kind: w.id, boom: w.boom || 0, slow: w.slow || 0, knock: w.knock || 0,
       });
     }
     this.emit({ type: "shot", id: p.id, w: w.id, x: Math.round(ox), y: Math.round(oy) });
@@ -278,7 +278,7 @@ class Room {
       if (!p.alive || p.id === b.owner) continue;
       const d = Math.hypot(p.x - x, p.y - y);
       if (d > b.boom + C.PLAYER_R || !SK.lineClear(this.map, x, y, p.x, p.y)) continue;
-      this.damage(p, { owner: b.owner, dmg: Math.round(b.dmg * (1 - 0.5 * Math.min(1, d / b.boom))) }, now);
+      this.damage(p, { owner: b.owner, dmg: Math.round(b.dmg * (1 - 0.5 * Math.min(1, d / b.boom))), slow: b.slow, knock: b.knock, vx: p.x - x, vy: p.y - y }, now);
     }
   }
 
@@ -288,6 +288,9 @@ class Room {
     if (this.teams && shooter && shooter.team && shooter.team === victim.team) return;
     if (now < victim.shieldUntil) { this.emit({ type: "blocked", x: Math.round(victim.x), y: Math.round(victim.y) }); return; }
     victim.hp -= b.dmg;
+    // funny weapons: soaked / slipped / smelly people walk slower, and the broom and kadai knock you back
+    if (b.slow) victim.slowUntil = now + b.slow;
+    if (b.knock) { const l = Math.hypot(b.vx || 0, b.vy || 0) || 1; const pos = SK.resolveCircle(this.map, victim.x + ((b.vx || 0) / l) * b.knock, victim.y + ((b.vy || 0) / l) * b.knock, C.PLAYER_R); victim.x = pos.x; victim.y = pos.y; }
     this.emit({ type: "hit", id: victim.id, by: b.owner, x: Math.round(victim.x), y: Math.round(victim.y), dmg: b.dmg });
     if (victim.hp <= 0) this.kill(this.players.get(b.owner), victim, now);
   }
@@ -473,7 +476,7 @@ class Room {
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
         sq: p.lastSeq || 0, jp: p.jumpAt && now - p.jumpAt < 700 ? now - p.jumpAt : undefined,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
-        w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses ? 1 : 0,
+        sl: now < (p.slowUntil || 0) ? 1 : 0, w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses ? 1 : 0,
       })),
       bullets: this.bullets.map((b) => [Math.round(b.x), Math.round(b.y), +Math.atan2(b.vy, b.vx).toFixed(2), b.kind]),
       pickups: this.pickups.map((m) => [m.id, m.x, m.y, m.kind]),
