@@ -279,6 +279,47 @@ $("#copyBtn").onclick = () => {
 };
 
 // ---------------- network ----------------
+// ---------------- nearby chat (Adventure) ----------------
+const CHAT_QUICK = ["ഹായ് 👋", "എന്താ വിശേഷം?", "ചായ കുടിക്കാം? ☕", "എവിടെ പോവാ?", "വാ, ഒരുമിച്ച് പോകാം 🚗", "നന്ദി 🙏", "ഹഹ 😂", "പോടാ 😄", "പിന്നെ കാണാം 👋"];
+let chatOpen = false, chatNearAt = 0;
+const chatIn = $("#chatIn");
+$("#chatQuick").innerHTML = CHAT_QUICK.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+function openChat() {
+  if (curMode !== "adventure" || !inGame) return;
+  chatOpen = true; keys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $("#chatBox").classList.remove("hidden");
+  setTimeout(() => chatIn.focus(), 0);
+}
+function closeChat() { chatOpen = false; $("#chatBox").classList.add("hidden"); chatIn.blur(); chatIn.value = ""; }
+function sendChat(text) { text = String(text || "").trim(); if (text) socket.emit("chat", text.slice(0, 90)); closeChat(); }
+$("#chatBox").addEventListener("submit", (e) => { e.preventDefault(); sendChat(chatIn.value); });
+chatIn.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") closeChat(); });
+$("#chatQuick").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) sendChat(b.dataset.q); });
+$("#chatBtn").addEventListener("click", (e) => { e.stopPropagation(); if (chatOpen) closeChat(); else openChat(); });
+$("#chatClose").addEventListener("click", () => closeChat());
+socket.on("chat", (m) => {
+  if (!inGame || curMode !== "adventure") return;
+  const log = $("#chatLog"), row = document.createElement("div");
+  row.className = "chat-row" + (m.id === myId ? " me" : "");
+  row.innerHTML = `<b>${esc(m.n)}${m.b ? " 🤖" : ""}</b> ${esc(m.t)}`;
+  log.appendChild(row);
+  while (log.children.length > 6) log.firstChild.remove();
+  setTimeout(() => row.classList.add("old"), 14000);
+  const av = avatars.get(m.id); if (av) av.say(m.t);
+  if (m.id !== myId) sfx("note", null, null, 72);
+});
+// a little nudge when someone is close enough to talk to
+function chatNearby(nowP) {
+  if (nowP - chatNearAt < 500) return;
+  chatNearAt = nowP;
+  const el = $("#chatNear");
+  let best = null, bd = 700;
+  if (!chatOpen && latest) for (const p of latest.players) { if (p.id === myId || !p.al) continue; const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = p; } }
+  el.classList.toggle("hidden", !best);
+  if (best) el.innerHTML = isTouch ? `💬 ${esc(best.n)} is nearby · tap 💬 to talk` : `💬 ${esc(best.n)}${best.b ? " 🤖" : ""} is nearby · ${k("Enter")} to talk`;
+}
+
 socket.on("snap", (s) => {
   if (!inGame) return;
   const now = Date.now();
@@ -1124,8 +1165,32 @@ class Avatar {
     }
     this.labelTex.needsUpdate = true;
   }
+  // a speech bubble over the head for a few seconds
+  say(text) {
+    if (!this.bubble) {
+      this.bubbleCv = document.createElement("canvas"); this.bubbleCv.width = 512; this.bubbleCv.height = 150;
+      this.bubbleTex = canvasTex(this.bubbleCv);
+      this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.bubbleTex, depthWrite: false, transparent: true }));
+      this.bubble.scale.set(170, 50, 1); this.bubble.position.y = 168; this.bubble.renderOrder = 11; this.root.add(this.bubble);
+    }
+    const g = this.bubbleCv.getContext("2d"), W = 512, H = 150;
+    g.clearRect(0, 0, W, H);
+    g.font = "700 34px 'Baloo Chettan 2', sans-serif";
+    const words = text.split(" "), lines = [""];
+    for (const w of words) { const t = (lines[lines.length - 1] + " " + w).trim(); if (g.measureText(t).width > W - 50 && lines[lines.length - 1]) { if (lines.length === 2) { lines[1] += "…"; break; } lines.push(w); } else lines[lines.length - 1] = t; }
+    const bw = Math.min(W - 10, Math.max(...lines.map((l) => g.measureText(l).width)) + 40), bh = lines.length * 42 + 22, x0 = (W - bw) / 2;
+    g.fillStyle = "rgba(255,253,244,0.96)"; g.strokeStyle = "#2b1d12"; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(x0, 4, bw, bh, 18); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(W / 2 - 12, bh + 2); g.lineTo(W / 2, bh + 22); g.lineTo(W / 2 + 12, bh + 2); g.fill();
+    g.fillStyle = "#2b1d12"; g.textAlign = "center";
+    lines.forEach((l, i) => g.fillText(l, W / 2, 46 + i * 42));
+    this.bubbleTex.needsUpdate = true;
+    this.bubbleUntil = performance.now() + 6000;
+  }
+
   update(p, dt, isMe, leader, nowP) {
     this.root.visible = !!p.al;
+    if (this.bubble) this.bubble.visible = performance.now() < this.bubbleUntil;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
     this.root.position.set(p.x, swim ? -46 : SK.heightAt(MAP, p.x, p.y) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
@@ -1328,6 +1393,8 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 
 addEventListener("keydown", (e) => {
   if (!inGame) return;
+  if (chatOpen) return;
+  if (curMode === "adventure" && (e.code === "Enter" || e.code === "KeyT") && $("#storeUi").classList.contains("hidden")) { e.preventDefault(); openChat(); return; }
   if (BOARD[curMode]) {
     if (e.repeat) return; // holding a key down doesn't count as many taps
     const bg = BOARD[curMode];
@@ -1997,6 +2064,7 @@ function frame(nowP) {
   for (const [id, m] of mangoMeshes) if (!live.has(id)) { scene.remove(m); mangoMeshes.delete(id); }
 
   if (polFx) updatePoliceFx(nowP);
+  if (curMode === "adventure") chatNearby(nowP);
   updateFx(nowP);
   updateCamera(dt);
   renderer.render(scene, camera);

@@ -841,3 +841,25 @@ body.mode-police.driving #stickL, body.mode-police.driving #jumpBtn, body.mode-p
 body.mode-police.driving.touch #carBtn { right: 30px; bottom: 140px; }
 body.mode-police.driving #resetBtn, body.mode-police.riding .race-btn, body.mode-police.riding .speedo { display: none !important; }
 body.mode-police.touch .pl-ui { top: 64px; transform: translateX(-50%) scale(0.85); transform-origin: top center; }
+
+/* ---------- nearby chat (Adventure) ---------- */
+.chat-ui { display: none; }
+body.mode-adventure .chat-ui { display: block; position: absolute; left: 14px; bottom: 150px; width: min(380px, 44vw); pointer-events: none; z-index: 6; }
+.chat-log { display: grid; gap: 3px; }
+.chat-row { background: rgba(0,0,0,0.5); color: #fff; border-radius: 10px; padding: 3px 10px; font-size: 0.9rem; width: fit-content; max-width: 100%; transition: opacity 1s; overflow-wrap: anywhere; }
+.chat-row b { color: #ffe7a0; margin-right: 4px; }
+.chat-row.me b { color: #a8f0b4; }
+.chat-row.old { opacity: 0; }
+.chat-near { margin-top: 6px; background: rgba(43,29,18,0.75); color: var(--cream); border-radius: 99px; padding: 3px 12px; font-size: 0.85rem; font-weight: 700; width: fit-content; }
+.chat-box { margin-top: 6px; pointer-events: auto; background: rgba(251,243,223,0.97); border-radius: 14px; padding: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); display: grid; gap: 6px; }
+.chat-line { display: flex; gap: 6px; }
+.chat-line input { flex: 1; min-width: 0; border: 2px solid var(--gold); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 1rem; }
+.chat-line button { border: 0; border-radius: 10px; padding: 0 12px; font-weight: 800; background: var(--laterite); color: #fff; }
+.chat-line button#chatClose { background: #8a7a62; padding: 0 9px; }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-quick button { border: 1.5px solid var(--gold); background: #fff; border-radius: 99px; padding: 2px 9px; font-size: 0.85rem; }
+.chat-btn { display: none; }
+body.mode-adventure.touch .chat-btn { display: block; position: fixed; right: 14px; top: 120px; width: 50px; height: 50px; border-radius: 50%; border: 3px solid #fff; background: rgba(43,29,18,0.75); font-size: 1.4rem; pointer-events: auto; }
+body.mode-adventure.touch .chat-ui { bottom: auto; top: 56px; left: 50%; transform: translateX(-50%); width: min(420px, 70vw); }
+body.mode-adventure.touch .chat-log { justify-items: center; }
+body.mode-adventure.driving .chat-near { display: none; }

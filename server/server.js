@@ -100,6 +100,18 @@ io.on("connection", (socket) => {
   socket.on("input", (inp) => { if (!room) return; if (delay) setTimeout(() => room && room.setInput(socket.id, inp), delay); else room.setInput(socket.id, inp); });
   socket.on("buy", (item, cb) => { if (typeof cb !== "function") return; cb(room && room.buy ? room.buy(socket.id, item) : { ok: false }); });
   socket.on("loadout", (lo) => { if (room && room.setLoadout) room.setLoadout(socket.id, lo); });
+  // nearby chat (Adventure): at most one message every 0.8 s and 5 per 10 s
+  let chatTimes = [];
+  socket.on("chat", (raw) => {
+    if (!room || typeof room.chat !== "function") return;
+    const now = Date.now();
+    chatTimes = chatTimes.filter((t) => now - t < 10000);
+    if (chatTimes.length >= 5 || (chatTimes.length && now - chatTimes[chatTimes.length - 1] < 800)) return;
+    const text = String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 90);
+    if (!text) return;
+    chatTimes.push(now);
+    room.chat(socket.id, text, (id, msg) => io.to(id).emit("chat", msg));
+  });
   socket.on("ping2", (t, cb) => { if (typeof cb === "function") cb(t); });
 
   socket.on("leave", () => leave());

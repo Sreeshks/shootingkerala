@@ -27,6 +27,23 @@ const ADV = {
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
+const CHAT_R = 1300;
+const BOT_LINES = {
+  hi: ["ഹായ്! 👋", "നമസ്കാരം 🙏", "ഹലോ, എന്താ വിശേഷം?", "ആഹാ, ആരാ ഇത്! 😄"],
+  chaya: ["ചായ ഞാൻ വാങ്ങിത്തരാം ☕", "ഒരു കട്ടൻ ആയാലോ? ☕", "ചായക്കട അടുത്ത് തന്നെ ഉണ്ട്"],
+  where: ["Munnar-ലേക്ക് പോവാ 🏔️", "കടയിലേക്ക്, പഴംപൊരി വാങ്ങാൻ 😋", "ബീച്ചിലേക്ക് 🌊", "എങ്ങോട്ടുമില്ല, ചുമ്മാ കറങ്ങുന്നു"],
+  thanks: ["സാരമില്ല 😊", "ഓ, അതൊന്നും വേണ്ട 🙏"],
+  bye: ["ശരി, പിന്നെ കാണാം 👋", "പോയിട്ട് വാ!"],
+  any: ["ഹഹ 😂", "സത്യം 👍", "ശരിയാ", "അത് കൊള്ളാല്ലോ!", "പോടാ 😄", "എനിക്കറിയില്ല 🤷", "വാ, ഒരുമിച്ച് പോകാം 🚗"],
+};
+function botReply(text) {
+  const t = text.toLowerCase();
+  const k = /\b(hi|hello|hai|hey|namaskaram)\b|ഹായ്|ഹലോ|നമസ്/.test(t) ? "hi" : /chaya|chai|tea|ചായ/.test(t) ? "chaya"
+    : /evide|where|എവിടെ|എങ്ങോട്ട്/.test(t) ? "where" : /thanks|thank|nanni|നന്ദി/.test(t) ? "thanks" : /bye|poyi|പോട്ടെ|കാണാം/.test(t) ? "bye" : "any";
+  const L = BOT_LINES[k];
+  return L[(Math.random() * L.length) | 0];
+}
+
 class AdventureRoom extends Room {
   constructor(code, opts) {
     super(code, { ...opts, mapId: "keralam" });
@@ -409,6 +426,20 @@ class AdventureRoom extends Room {
       districts: [...dm.values()].sort((a, b) => b.points - a.points),
     };
     this.emit({ type: "match_end", results: this.results });
+  }
+
+  // nearby chat: everyone within earshot hears it; a bot close by may answer
+  chat(id, text, send, fromBot) {
+    const p = this.players.get(id);
+    if (!p) return;
+    const msg = { id, n: p.name, d: p.district, b: p.bot ? 1 : 0, t: text };
+    for (const q of this.players.values()) if (!q.bot && Math.hypot(q.x - p.x, q.y - p.y) <= CHAT_R) send(q.id, msg);
+    if (fromBot) return;
+    let bot = null, bd = 520;
+    for (const q of this.players.values()) { if (!q.bot) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bot = q; } }
+    if (!bot || Math.random() > 0.7) return;
+    const reply = botReply(text);
+    setTimeout(() => { if (this.players.has(bot.id)) this.chat(bot.id, reply, send, true); }, 1100 + Math.random() * 1400);
   }
 
   snapshot() {

@@ -215,6 +215,15 @@
     </div>
 
     <!-- hide & seek HUD -->
+    <div class="chat-ui" id="chatUi">
+      <div class="chat-log" id="chatLog" aria-live="polite"></div>
+      <div class="chat-near hidden" id="chatNear"></div>
+      <form class="chat-box hidden" id="chatBox" autocomplete="off">
+        <div class="chat-line"><input id="chatIn" maxlength="90" placeholder="Say something to people nearby…" enterkeyhint="send"><button type="submit">Send</button><button type="button" id="chatClose" aria-label="Close">✕</button></div>
+        <div class="chat-quick" id="chatQuick"></div>
+      </form>
+      <button class="chat-btn" id="chatBtn" type="button" aria-label="Chat">💬</button>
+    </div>
     <div class="pl-ui" id="plUi">
       <div class="pl-top"><b class="pl-role" id="plRole"></b><span class="pl-loot"><span id="plLootTxt"></span><i><b id="plLootBar"></b></i></span><span class="pl-count" id="plCount"></span></div>
       <div class="pl-state" id="plState"></div>
