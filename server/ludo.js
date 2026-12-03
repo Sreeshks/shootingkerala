@@ -49,10 +49,10 @@ class LudoRoom {
   addPlayer({ id, name, district, bot = false, outfit = "mundu", glasses = false, team = null }) {
     const seat = this.freeSeat(this.teams && (team === "T" || team === "M") ? team : null);
     if (seat == null) return null;
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
       id, name, district, bot, seat, team: this.teams ? TEAM_OF[seat] : null,
-      color: LUDO.SEATS[seat].color, outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
+      color: LUDO.SEATS[seat].color, outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
       tk: [-1, -1, -1, -1], done: false, place: 0, coins: 0, points: 0, caps: 0,
       wantRoll: false, wantPick: -1, joinedAt: Date.now(),
     };
@@ -273,7 +273,7 @@ class LudoRoom {
       turn: this.turn, state: this.state, d: this.d, legal: this.state === "pick" ? this.legal : [],
       turnLeft: this.turn ? Math.max(0, this.turnEndsAt - now) : 0, animLeft: Math.max(0, this.animEndsAt - now),
       startIn: this.startAt ? Math.max(0, this.startAt - now) : 0, nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
-      players: this.seated().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined, st: p.seat, tk: p.tk, dn: p.done ? 1 : 0, pl: p.place, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: this.seated().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined, st: p.seat, tk: p.tk, dn: p.done ? 1 : 0, pl: p.place, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses || 0 })),
       events: this.events,
     };
     if (this.phase === "results") snap.results = this.results;

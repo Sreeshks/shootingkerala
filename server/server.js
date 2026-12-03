@@ -90,7 +90,7 @@ io.on("connection", (socket) => {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
-    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, outfit: msg.outfit, glasses: !!msg.glasses, team: msg.team });
+    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, outfit: msg.outfit, glasses: SK.cleanExtras(msg.glasses), team: msg.team });
     socket.join(room.code);
     reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode, teams: !!room.teams, team: (room.players.get(socket.id) || {}).team || null });
   });

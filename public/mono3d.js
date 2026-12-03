@@ -95,7 +95,7 @@ export function createMono({ renderer, sfx, pushFeed, announce, socket, isTouch 
     const key = `${p.o}|${p.gl}|${p.c}`;
     if (o && o.key === key) return o;
     if (o) board.remove(o.root);
-    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, !!p.gl);
+    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, p.gl);
     fig.scale.setScalar(0.42); fig.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     root.add(fig);
     const ring = new THREE.Mesh(new THREE.RingGeometry(10, 14, 24), new THREE.MeshBasicMaterial({ color: p.c, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5; root.add(ring);

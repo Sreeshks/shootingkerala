@@ -49,11 +49,11 @@ class SnakesRoom {
       const n = this.teamCounts();
       tm = (team === "T" || team === "M") && n[team] < SNL.MAX / 2 ? team : n.T <= n.M ? "T" : "M";
     }
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
       id, name, district, bot, team: tm,
       color: tm ? TEAM_COLORS[tm][this.teamCounts()[tm] % 3] : COLORS[this.colorIdx++ % COLORS.length],
-      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
       pos: 0, done: false, place: 0, coins: 0, points: 0, rolls: 0, ladders: 0, snakes: 0,
       wantRoll: false, joinedAt: Date.now(),
     };
@@ -241,7 +241,7 @@ class SnakesRoom {
       t: now, code: this.code, mode: "snakes", map: "board", phase: this.phase, teams: this.teams,
       turn: this.turn, turnLeft: this.turn ? Math.max(0, this.turnEndsAt - now) : 0, animLeft: Math.max(0, this.animEndsAt - now),
       startIn: this.startAt ? Math.max(0, this.startAt - now) : 0, nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
-      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined, pos: p.pos, dn: p.done ? 1 : 0, pl: p.place, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, tm: p.team || undefined, pos: p.pos, dn: p.done ? 1 : 0, pl: p.place, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses || 0 })),
       order: this.order,
       events: this.events,
     };

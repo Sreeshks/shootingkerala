@@ -66,7 +66,35 @@
     theyyam:   { id: "theyyam",   name: "Theyyam",         ml: "തെയ്യം",       emoji: "🔥", price: 1800, top: "#d62e1f", bottom: "#d62e1f", border: "#f2c12e", face: "#e8481f", crown: true, skirt: true, desc: "Blazing red face and the big headdress of North Malabar" },
     kathakali: { id: "kathakali", name: "Kathakali",       ml: "കഥകളി",        emoji: "🎭", price: 1500, top: "#c8302a", bottom: "#fbf6e6", border: "#c8302a", face: "#2f9e4a", crown: true, skirt: true, desc: "Green face paint, big crown and the full skirt" },
   };
-  const EXTRAS = { glasses: { id: "glasses", name: "Cooling glass", ml: "കൂളിങ് ഗ്ലാസ്", emoji: "😎", price: 80, desc: "Looks cool on every outfit" } };
+  // accessories: one per slot, any number of slots. Sent and stored as "id,id,id" in the old glasses field.
+  const EXTRAS = {
+    thorthu:    { id: "thorthu",    slot: "head", name: "Thorthu Kettu",   ml: "തോർത്ത്",      emoji: "🧣", price: 60,  desc: "A towel tied round the head, ready for work" },
+    glasses:    { id: "glasses",    slot: "eyes", name: "Cooling glass",   ml: "കൂളിങ് ഗ്ലാസ്", emoji: "😎", price: 80,  desc: "Looks cool on every outfit" },
+    mesha:      { id: "mesha",      slot: "mouth", name: "Kattamesha",     ml: "കട്ടമീശ",      emoji: "🥸", price: 90,  desc: "A huge twirly moustache. Instant respect" },
+    mullappoo:  { id: "mullappoo",  slot: "hair", name: "Mullappoo",       ml: "മുല്ലപ്പൂ",      emoji: "🌼", price: 100, desc: "A string of jasmine pinned in the hair" },
+    panayola:   { id: "panayola",   slot: "head", name: "Panayola Thoppi", ml: "പനയോലത്തൊപ്പി", emoji: "👒", price: 120, desc: "Palm-leaf hat from the paddy fields" },
+    chiratta:   { id: "chiratta",   slot: "head", name: "Chiratta Helmet", ml: "ചിരട്ട ഹെൽമെറ്റ്", emoji: "🥥", price: 150, desc: "Half a coconut shell. Safety first" },
+    rudraksham: { id: "rudraksham", slot: "neck", name: "Rudraksha Mala",  ml: "രുദ്രാക്ഷമാല",   emoji: "📿", price: 150, desc: "Big brown beads round the neck" },
+    kuda:       { id: "kuda",       slot: "head", name: "Kuda Thoppi",     ml: "കുടത്തൊപ്പി",    emoji: "☂️", price: 250, desc: "An umbrella hat. Rain or sun, hands free" },
+    thatha:     { id: "thatha",     slot: "shoulderL", name: "Thatha",     ml: "തത്ത",          emoji: "🦜", price: 350, desc: "A green parrot on your left shoulder" },
+    kozhi:      { id: "kozhi",      slot: "shoulderR", name: "Kozhi",      ml: "കോഴി",          emoji: "🐓", price: 400, desc: "A hen on your right shoulder. Very loyal" },
+  };
+  // "glasses,kozhi" (or the old true/false) -> clean list, one per slot
+  function cleanExtras(v) {
+    if (v === true || v === 1) return "glasses";
+    if (typeof v !== "string") return "";
+    const used = new Set(), out = [];
+    for (const id of v.split(",").slice(0, 12)) { const x = EXTRAS[id.trim()]; if (x && !used.has(x.slot)) { used.add(x.slot); out.push(x.id); } }
+    return out.join(",");
+  }
+  const parseExtras = (v) => cleanExtras(v).split(",").filter(Boolean);
+  // bots dress up a little too
+  function botExtras() {
+    const ids = Object.keys(EXTRAS), out = [];
+    if (Math.random() < 0.3) out.push("glasses");
+    if (Math.random() < 0.45) out.push(ids[(Math.random() * ids.length) | 0]);
+    return cleanExtras(out.join(","));
+  }
 
   const DISTRICTS = [
     "Thiruvananthapuram", "Kollam", "Pathanamthitta", "Alappuzha", "Kottayam", "Idukki", "Ernakulam",
@@ -1333,7 +1361,7 @@
     CARROM,
     LUDO,
     JOBS, FOODS, tiredSpeed, SNL,
-    C, WEAPONS, OUTFITS, EXTRAS, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
+    C, WEAPONS, OUTFITS, EXTRAS, cleanExtras, parseExtras, botExtras, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
 

@@ -87,10 +87,26 @@ export function buildPerson(outfitId, color, glasses) {
   if (o.headload) { const sack = shade(new THREE.Mesh(new THREE.SphereGeometry(15, 12, 10), mat("#b89a62"))); sack.scale.set(1.4, 0.7, 1.1); sack.position.y = 96; const tie = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 4, 8), mat("#6b4426")); tie.position.set(0, 104, 0); g.add(sack, tie); }
   if (o.longHair) { const hr = shade(new THREE.Mesh(new THREE.BoxGeometry(8, 52, 22), mat("#111111"))); hr.position.set(-9, 58, 0); g.add(hr); }
   if (o.headband) { const hb = new THREE.Mesh(new THREE.CylinderGeometry(11.2, 11.2, 5, 14), mat(color)); hb.position.y = 83; g.add(hb); }
-  if (glasses) {
-    const gl = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 16), mat("#111")); gl.position.set(9.4, 80, 0);
-    g.add(gl);
-  }
+  // accessories from the Extras tab (the old glasses flag may be true, or a list like "glasses,kozhi")
+  const ex = new Set(SK.parseExtras(glasses));
+  const hatY = o.toque ? 118 : o.crown ? 110 : o.headload ? 104 : o.cap ? 92 : 86;
+  const put = (geo, c, x, y, z = 0) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(x, y, z); g.add(m); return m; };
+  if (ex.has("glasses")) { put(new THREE.BoxGeometry(2, 4, 16), "#111", 9.4, 80); }
+  if (ex.has("mesha")) { for (const s of [-1, 1]) { const m = put(new THREE.CapsuleGeometry(1.8, 9, 4, 8), "#1b1410", 10.2, 74.5, s * 5.5); m.rotation.x = s * 1.25; const tip = put(new THREE.SphereGeometry(1.9, 6, 5), "#1b1410", 9.8, 77, s * 11); void tip; } }
+  if (ex.has("thorthu")) { put(new THREE.CylinderGeometry(11.3, 11.3, 5, 14), "#f4f1e6", 0, 84); put(new THREE.CylinderGeometry(11.5, 11.5, 1.4, 14), "#d62839", 0, 82); const k = put(new THREE.BoxGeometry(5, 8, 6), "#f4f1e6", -12, 84); k.rotation.z = 0.5; }
+  if (ex.has("panayola")) { put(new THREE.ConeGeometry(24, 14, 14), "#d8b56a", 0, hatY + 6); put(new THREE.CylinderGeometry(24.5, 24.5, 1.2, 14), "#a8853a", 0, hatY - 0.5); }
+  if (ex.has("chiratta")) { put(new THREE.SphereGeometry(11.6, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#6b4a1f", -0.5, hatY - 4); for (const z of [-3, 3]) put(new THREE.SphereGeometry(1.3, 6, 5), "#2b1d12", 6, hatY + 4, z); }
+  if (ex.has("kuda")) { put(new THREE.SphereGeometry(26, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), "#d62839", 0, hatY + 6); put(new THREE.SphereGeometry(26.3, 16, 6, 0, Math.PI * 2, Math.PI / 4, Math.PI / 30), "#f2c12e", 0, hatY + 6); put(new THREE.CylinderGeometry(1, 1, 16, 6), "#2b2b2b", 0, hatY + 2); put(new THREE.CylinderGeometry(11.3, 11.3, 2, 14), "#2b2b2b", 0, hatY - 4); }
+  if (ex.has("mullappoo")) { for (let i = 0; i < 9; i++) { const a = -1.2 + (i / 8) * 2.4; put(new THREE.SphereGeometry(2.1, 6, 5), "#fffdf2", -10.5 + Math.abs(a) * 1.5, 82 - Math.abs(a) * 4, Math.sin(a) * 9); } }
+  if (ex.has("rudraksham")) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; put(new THREE.SphereGeometry(2.2, 6, 5), "#5a2a12", Math.cos(a) * 11 + 2, 64 - (Math.cos(a) > 0 ? Math.cos(a) * 9 : 0), Math.sin(a) * 11); } }
+  const bird = (z, body, head, beak, extra) => {
+    put(new THREE.SphereGeometry(6, 10, 8), body, -1, 74, z).scale.set(1.25, 1, 1);
+    put(new THREE.SphereGeometry(3.8, 10, 8), head, 5, 80, z);
+    const bk = put(new THREE.ConeGeometry(1.6, 4, 6), beak, 9.5, 79.5, z); bk.rotation.z = -Math.PI / 2;
+    const tail = put(new THREE.ConeGeometry(2.6, 10, 6), extra || body, -9, 76, z); tail.rotation.z = Math.PI / 2 + 0.5;
+  };
+  if (ex.has("kozhi")) { bird(16, "#f4f1e6", "#f4f1e6", "#f08a24", "#3a2a1a"); put(new THREE.BoxGeometry(4, 4, 1.5), "#d62839", 5, 84.5, 16); }
+  if (ex.has("thatha")) bird(-16, "#3fae4a", "#3fae4a", "#d62839", "#2f7fd0");
   // arms reaching forward
   const armGeo = new THREE.CylinderGeometry(3.6, 3.2, 26, 8); armGeo.rotateZ(Math.PI / 2); armGeo.translate(13, 0, 0);
   const armMat = o.id === "police" ? mat(o.top) : skin;

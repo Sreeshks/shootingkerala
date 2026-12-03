@@ -83,7 +83,7 @@ export function createKutti({ renderer, sfx, pushFeed, announce, socket, isTouch
     const key = `${p.o}|${p.gl}|${p.c}`;
     if (o && o.key === key) return o;
     if (o) scene.remove(o.root);
-    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, !!p.gl);
+    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, p.gl);
     fig.scale.setScalar(FIG); root.add(fig);
     const kol = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 70, 8), lambert("#a8743f")); stick.position.y = -30; kol.add(stick);
     kol.position.set(8, 72, 14); kol.rotation.z = 0.4; fig.add(kol); kol.visible = false;

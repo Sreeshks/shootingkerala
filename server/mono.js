@@ -61,9 +61,9 @@ class MonoRoom {
     const used = new Set([...this.players.values()].map((p) => p.seat));
     const seat = [0, 1, 2, 3, 4, 5].find((s) => !used.has(s));
     if (seat == null) return null;
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
-      id, name, district, bot, seat, color: COLORS[seat], outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
+      id, name, district, bot, seat, color: COLORS[seat], outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
       pos: 0, cash: MONO.START_CASH, jail: false, jailTurns: 0, out: false, place: 0, coins: 0, points: 0,
       want: {}, joinedAt: Date.now(),
     };
@@ -333,7 +333,7 @@ class MonoRoom {
       gameLeft: this.phase === "playing" ? Math.max(0, this.endsAt - now) : 0,
       startIn: this.startAt ? Math.max(0, this.startAt - now) : 0, nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
       own: this.own.map((o, i) => (o.owner ? [i, o.owner, o.houses] : null)).filter(Boolean),
-      players: this.list().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, st: p.seat, pos: p.pos, cash: p.cash, jl: p.jail ? 1 : 0, out: p.out ? 1 : 0, pl: p.place, co: p.coins, nw: this.worth(p), o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: this.list().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, st: p.seat, pos: p.pos, cash: p.cash, jl: p.jail ? 1 : 0, out: p.out ? 1 : 0, pl: p.place, co: p.coins, nw: this.worth(p), o: p.outfit, gl: p.glasses || 0 })),
       events: this.events,
     };
     if (this.phase === "results") snap.results = this.results;

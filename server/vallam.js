@@ -32,8 +32,8 @@ class VallamRoom {
 
   addPlayer({ id, name, district, bot = false, outfit = "mundu", glasses = false }) {
     if (this.players.size >= this.cap) return null;
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
-    const p = { id, name, district, bot, boat: 0, outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses, taps: new Map(), extra: new Set(), pf: 0, gd: 0, ms: 0, combo: 0, best: 0, coins: 0, skill: rand(0.5, 0.75), joinedAt: Date.now() };
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
+    const p = { id, name, district, bot, boat: 0, outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses), taps: new Map(), extra: new Set(), pf: 0, gd: 0, ms: 0, combo: 0, best: 0, coins: 0, skill: rand(0.5, 0.75), joinedAt: Date.now() };
     this.players.set(id, p);
     this.assignBoats();
     if (!bot) this.emit({ type: "joined", name, district });
@@ -172,7 +172,7 @@ class VallamRoom {
       t: now, code: this.code, mode: "vallam", map: "vallam", phase: this.phase,
       start: this.raceStart || 0, startIn: this.startAt ? Math.max(0, this.startAt - now) : 0, nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
       boats: this.boats.map((b) => [b.i, +b.pos.toFixed(1), +b.v.toFixed(2), b.fin ? 1 : 0, b.place, +b.sync.toFixed(2)]),
-      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, b: p.bot ? 1 : 0, bt: p.boat, pf: p.pf, gd: p.gd, ms: p.ms, cb: p.combo, co: p.coins, o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, b: p.bot ? 1 : 0, bt: p.boat, pf: p.pf, gd: p.gd, ms: p.ms, cb: p.combo, co: p.coins, o: p.outfit, gl: p.glasses || 0 })),
       events: this.events,
     };
     if (this.phase === "results") snap.results = this.results;

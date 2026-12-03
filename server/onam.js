@@ -41,10 +41,10 @@ class OnamRoom {
   emit(ev) { this.events.push(ev); }
 
   addPlayer({ id, name, district, bot = false, outfit = "mundu", glasses = false }) {
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
       id, name, district, bot, color: COLORS[this.colorIdx++ % COLORS.length],
-      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
       score: 0, coins: 0, gain: 0, input: {}, joinedAt: Date.now(),
       tapCount: null, allow: 3, side: null, out: false, chair: -1, sitAt: 0, early: false, hits: 0, lastSwing: 0, pottu: null, dist: null,
       bt: { rate: rand(5.5, 8.5), next: 0, react: 0 },
@@ -287,7 +287,7 @@ class OnamRoom {
       round: this.round + 1, rounds: this.order, startIn: this.startAt ? Math.max(0, this.startAt - now) : 0,
       left: this.gstate === "intro" || this.gstate === "result" ? Math.max(0, this.stateEnds - now) : this.gameEnds ? Math.max(0, this.gameEnds - now) : 0,
       nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
-      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, o: p.outfit, gl: p.glasses ? 1 : 0, sc: p.score, co: p.coins, g: p.gain, sd: p.side || undefined, out: p.out ? 1 : 0, ch: p.chair, h: p.hits, st: this.game === "pottu" ? p.start : undefined, pl: p.pottu ? 1 : 0 })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, o: p.outfit, gl: p.glasses || 0, sc: p.score, co: p.coins, g: p.gain, sd: p.side || undefined, out: p.out ? 1 : 0, ch: p.chair, h: p.hits, st: this.game === "pottu" ? p.start : undefined, pl: p.pottu ? 1 : 0 })),
       events: this.events,
     };
     if (this.game === "vadam") snap.rope = +this.rope.toFixed(3);

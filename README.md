@@ -26,9 +26,11 @@ Spend the coins you earn on the home screen's **🛒 Shop**. A 3D preview of you
 | 🥥 Thenga Bomb (explodes) | 500 | | 👻 Yakshi | 1200 |
 | 🧨 Mala Padakkam (5 crackers) | 600 | | 🎭 Kathakali | 1500 |
 | 🔭 Sniper | 700 | | 🔥 Theyyam | 1800 |
-| 🌶️ Kanthari Bomb (fire, slows) | 800 | | 😎 Cooling glass | 80 |
+| 🌶️ Kanthari Bomb (fire, slows) | 800 | | | |
 | 🍈 Chakka Bomb (big blast) | 1000 | |  |  |
 | 🪨 Ammikkallu (heavy, flattens) | 1300 | |  |  |
+
+**Extras** (one per spot, wear as many spots as you like): 🧣 Thorthu kettu 60 · 😎 Cooling glass 80 · 🥸 Kattamesha 90 · 🌼 Mullappoo 100 · 👒 Panayola thoppi 120 · 🥥 Chiratta helmet 150 · 📿 Rudraksha mala 150 · ☂️ Kuda thoppi 250 · 🦜 Thatha on the shoulder 350 · 🐓 Kozhi on the shoulder 400. Bots dress up too.
 
 Have a **coupon code**? Type it in the shop for a discount.
 

@@ -13,15 +13,19 @@ const store = {
 const owned = {
   w: new Set(store.get("owned-w", ["pistol"])),
   o: new Set(store.get("owned-o", ["mundu"])),
-  g: store.get("owned-g", false),
+  // accessories: older saves only had the cooling glass as true/false
+  x: new Set(store.get("owned-x", store.get("owned-g", false) ? ["glasses"] : [])),
 };
 owned.w.add("pistol"); owned.o.add("mundu");
 const eq = {
   w: owned.w.has(store.get("eq-w", "pistol")) ? store.get("eq-w", "pistol") : "pistol",
   o: owned.o.has(store.get("eq-o", "mundu")) ? store.get("eq-o", "mundu") : "mundu",
-  g: owned.g && store.get("eq-g", false),
+  x: SK.parseExtras(store.get("eq-x", store.get("eq-g", false) ? "glasses" : "")).filter((id) => owned.x.has(id)),
 };
-let tab = "guns", confirming = null, previewW = null;
+let tab = "guns", confirming = null, previewW = null, previewX = null;
+// wearing something takes off whatever was in that slot
+function wear(id) { const slot = SK.EXTRAS[id].slot; eq.x = eq.x.filter((x) => SK.EXTRAS[x].slot !== slot); eq.x.push(id); }
+const extrasStr = (list) => SK.cleanExtras(list.join(","));
 
 // coupon codes: percent off every item in the shop
 const COUPONS = { SREESH: 100 };
@@ -34,12 +38,12 @@ function priceTag(item) {
   return off() ? `<s>🪙 ${item.price}</s> ${c ? "🪙 " + c : "FREE"}` : `🪙 ${item.price}`;
 }
 
-export function loadout() { return { weapon: eq.w, outfit: eq.o, glasses: eq.g }; }
+export function loadout() { return { weapon: eq.w, outfit: eq.o, glasses: extrasStr(eq.x) }; }
 const wallet = () => store.get("wallet", 0);
 function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w) w.textContent = v; $("#shopWallet").textContent = v; }
 function save() {
-  store.set("owned-w", [...owned.w]); store.set("owned-o", [...owned.o]); store.set("owned-g", owned.g);
-  store.set("eq-w", eq.w); store.set("eq-o", eq.o); store.set("eq-g", eq.g);
+  store.set("owned-w", [...owned.w]); store.set("owned-o", [...owned.o]); store.set("owned-x", [...owned.x]);
+  store.set("eq-w", eq.w); store.set("eq-o", eq.o); store.set("eq-x", extrasStr(eq.x));
   window.dispatchEvent(new Event("loadout-change"));
 }
 
@@ -48,11 +52,11 @@ function bar(label, v) { return `<span class="sbar"><em>${label}</em><i style="-
 
 function card(kind, item) {
   const id = item.id;
-  const has = kind === "w" ? owned.w.has(id) : kind === "o" ? owned.o.has(id) : owned.g;
-  const on = kind === "w" ? eq.w === id : kind === "o" ? eq.o === id : eq.g;
+  const has = kind === "w" ? owned.w.has(id) : kind === "o" ? owned.o.has(id) : owned.x.has(id);
+  const on = kind === "w" ? eq.w === id : kind === "o" ? eq.o === id : eq.x.includes(id);
   let btn;
   if (has) btn = kind === "g"
-    ? `<button class="sbtn ${on ? "on" : ""}" data-act="toggle-g">${on ? "Wearing ✓ · Take off" : "Wear"}</button>`
+    ? `<button class="sbtn ${on ? "on" : ""}" data-act="toggle-g" data-id="${id}">${on ? "Wearing ✓ · Take off" : "Wear"}</button>`
     : `<button class="sbtn ${on ? "on" : ""}" data-act="equip" data-kind="${kind}" data-id="${id}" ${on ? "disabled" : ""}>${on ? "Equipped ✓" : "Equip"}</button>`;
   else if (confirming === kind + id) btn = `<button class="sbtn buy confirm" data-act="buy" data-kind="${kind}" data-id="${id}">${cost(item) ? `Spend ${cost(item)} coins?` : "Get it free?"}</button>`;
   else if (wallet() >= cost(item)) btn = `<button class="sbtn buy" data-act="buy" data-kind="${kind}" data-id="${id}">Buy · ${priceTag(item)}</button>`;
@@ -76,38 +80,39 @@ function render() {
   const byPrice = (a, b) => a.price - b.price;
   const list = tab === "guns" ? Object.values(SK.WEAPONS).sort(byPrice).map((w) => card("w", w))
     : tab === "dress" ? Object.values(SK.OUTFITS).filter((o) => !o.hidden).sort(byPrice).map((o) => card("o", o))
-      : Object.values(SK.EXTRAS).map((x) => card("g", x));
+      : Object.values(SK.EXTRAS).sort(byPrice).map((x) => card("g", x));
   $("#shopList").innerHTML = list.join("");
-  $("#shopEquipped").innerHTML = `Wearing <b>${esc(SK.OUTFITS[eq.o].name)}</b>${eq.g ? " + 😎" : ""} · Carrying <b>${SK.WEAPONS[eq.w].emoji} ${esc(SK.WEAPONS[eq.w].name)}</b>${eq.w !== "pistol" ? " + 🔫 Pistol" : ""}`;
+  $("#shopEquipped").innerHTML = `Wearing <b>${esc(SK.OUTFITS[eq.o].name)}</b>${eq.x.map((x) => " " + SK.EXTRAS[x].emoji).join("")} · Carrying <b>${SK.WEAPONS[eq.w].emoji} ${esc(SK.WEAPONS[eq.w].name)}</b>${eq.w !== "pistol" ? " + 🔫 Pistol" : ""}`;
   rebuildPreview();
 }
 
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-stab]");
-  if (t) { tab = t.dataset.stab; confirming = null; previewW = null; render(); return; }
+  if (t) { tab = t.dataset.stab; confirming = null; previewW = null; previewX = null; render(); return; }
   const b = e.target.closest("[data-act]");
   if (!b || !$("#shop") || $("#shop").classList.contains("hidden")) return;
   const { act, kind, id } = b.dataset;
   if (act === "buy") {
-    const item = kind === "w" ? SK.WEAPONS[id] : kind === "o" ? SK.OUTFITS[id] : SK.EXTRAS.glasses;
+    const item = kind === "w" ? SK.WEAPONS[id] : kind === "o" ? SK.OUTFITS[id] : SK.EXTRAS[id];
     if (wallet() < cost(item)) return;
     if (confirming !== kind + id) { confirming = kind + id; render(); return; }
     setWallet(wallet() - cost(item));
     if (kind === "w") { owned.w.add(id); eq.w = id; }
     else if (kind === "o") { owned.o.add(id); eq.o = id; }
-    else { owned.g = true; eq.g = true; }
+    else { owned.x.add(id); wear(id); }
     confirming = null; save(); render();
     flash(`${item.emoji} ${item.name} is yours!`);
   } else if (act === "equip") {
     if (kind === "w") eq.w = id; else eq.o = id;
     save(); render();
-  } else if (act === "toggle-g") { eq.g = !eq.g; save(); render(); }
+  } else if (act === "toggle-g") { if (eq.x.includes(id)) eq.x = eq.x.filter((x) => x !== id); else wear(id); save(); render(); }
 });
 document.addEventListener("mouseover", (e) => {
   const c = e.target.closest && e.target.closest("[data-preview]");
   if (!c || $("#shop").classList.contains("hidden")) return;
   const [kind, id] = c.dataset.preview.split(":");
   const want = kind === "w" ? id : null;
+  if (kind === "g") { if (previewX !== id) { previewX = id; rebuildPreview(); } return; }
   if (kind === "o" && previewO !== id) { previewO = id; rebuildPreview(); }
   else if (want !== previewW) { previewW = want; rebuildPreview(); }
 });
@@ -142,7 +147,8 @@ function rebuildPreview() {
   if (figure) scene.remove(figure);
   figure = new THREE.Group();
   const color = "#e63946";
-  figure.add(buildPerson(previewO || eq.o, color, eq.g));
+  const tryOn = previewX && !eq.x.includes(previewX) ? (() => { const keep = eq.x.filter((x) => SK.EXTRAS[x].slot !== SK.EXTRAS[previewX].slot); return [...keep, previewX]; })() : eq.x;
+  figure.add(buildPerson(previewO || eq.o, color, extrasStr(tryOn)));
   figure.add(buildGun(previewW || eq.w));
   figure.rotation.y = spin;
   scene.add(figure);
@@ -158,7 +164,7 @@ function loop() {
 export function openShop() {
   $("#shop").classList.remove("hidden");
   setupPreview();
-  previewO = null; previewW = null; confirming = null;
+  previewO = null; previewW = null; previewX = null; confirming = null;
   render();
   cancelAnimationFrame(raf); loop();
 }

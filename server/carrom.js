@@ -43,10 +43,10 @@ class CarromRoom {
     if (this.teams && (team === "T" || team === "M")) seats = seats.filter((s) => (team === "T") === (s % 2 === 0)).concat(seats);
     const seat = seats.find((s) => !used.has(s));
     if (seat == null) return null;
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
       id, name, district, bot, seat, color: COLORS[this.colorOf(seat) === "w" ? 0 : 1], side: this.colorOf(seat), team: this.teams ? (seat % 2 === 0 ? "T" : "M") : null,
-      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses, coins: 0, points: 0, pocketed: 0, fouls: 0,
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses), coins: 0, points: 0, pocketed: 0, fouls: 0,
       aim: [0, -Math.PI / 2, 0], shot: null, joinedAt: Date.now(),
     };
     this.players.set(id, p);
@@ -282,7 +282,7 @@ class CarromRoom {
       aim: turnP ? turnP.aim.map((v) => +v.toFixed(3)) : null,
       queen: this.queen ? { by: this.queen.by, pending: this.queen.pending } : null,
       pieces: this.pieces.map((q) => [q.id, +q.x.toFixed(2), +q.y.toFixed(2), q.in ? 1 : 0]),
-      players: [...this.players.values()].sort((a, b) => a.seat - b.seat).map((p) => ({ id: p.id, n: p.name, d: p.district, b: p.bot ? 1 : 0, st: p.seat, sd: p.side, tm: p.team || undefined, pk: p.pocketed, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: [...this.players.values()].sort((a, b) => a.seat - b.seat).map((p) => ({ id: p.id, n: p.name, d: p.district, b: p.bot ? 1 : 0, st: p.seat, sd: p.side, tm: p.team || undefined, pk: p.pocketed, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses || 0 })),
       events: this.events,
     };
     if (this.phase === "results") snap.results = this.results;

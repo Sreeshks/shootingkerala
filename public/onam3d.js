@@ -127,7 +127,7 @@ export function createOnam({ renderer, sfx, pushFeed, announce, socket, isTouch,
     const key = `${p.o}|${p.gl}|${p.c}`;
     if (o && o.key === key) return o;
     if (o) scene.remove(o.root);
-    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, !!p.gl);
+    const root = new THREE.Group(), fig = buildPerson(p.o, p.c, p.gl);
     fig.scale.setScalar(0.9); fig.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     root.add(fig);
     const label = labelSprite(p.n, p.id === myId ? "#7ff3ff" : "#ffffff"); label.position.y = 108; root.add(label);

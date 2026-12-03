@@ -181,7 +181,7 @@ export function createSnakes({ renderer, sfx, pushFeed, announce, socket, isTouc
     if (o && o.key === key) return o;
     if (o) scene.remove(o.root);
     const root = new THREE.Group();
-    const fig = buildPerson(p.o, p.c, !!p.gl); fig.scale.setScalar(0.62); root.add(fig);
+    const fig = buildPerson(p.o, p.c, p.gl); fig.scale.setScalar(0.62); root.add(fig);
     fig.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     const ring = new THREE.Mesh(new THREE.RingGeometry(15, 21, 28), new THREE.MeshBasicMaterial({ color: p.c, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.6; root.add(ring);

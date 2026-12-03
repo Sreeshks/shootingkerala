@@ -163,7 +163,7 @@ $("#howBtn").onclick = () => toggleHelp();
 // ---------------- lobby: what you're wearing ----------------
 function lobbyBuild() {
   const lo = loadout(), o = SK.OUTFITS[lo.outfit] || SK.OUTFITS.mundu, w = WEAPONS[lo.weapon] || WEAPONS.pistol;
-  $("#lbLoadout").textContent = `${o.emoji} ${o.name} · ${w.emoji} ${w.name}${lo.glasses ? " · 😎" : ""}`;
+  $("#lbLoadout").textContent = `${o.emoji} ${o.name} · ${w.emoji} ${w.name}${SK.parseExtras(lo.glasses).map((x) => " " + SK.EXTRAS[x].emoji).join("")}`;
   $("#lbAvatar").textContent = o.emoji;
 }
 window.addEventListener("loadout-change", lobbyBuild);
@@ -1081,8 +1081,8 @@ class Avatar {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    this.outfit = p.o || "mundu"; this.gl = !!p.gl;
-    const person = buildPerson(this.outfit, p.c, !!p.gl);
+    this.outfit = p.o || "mundu"; this.gl = p.gl || 0;
+    const person = buildPerson(this.outfit, p.c, p.gl);
     this.body.add(person);
     this.band = person.userData.band;
     this.gunId = p.w || "pistol";
@@ -1951,7 +1951,7 @@ function frame(nowP) {
     seen.add(p.id);
     let av = avatars.get(p.id);
     if (p.cr) p.al = 0; // inside a vehicle
-    if (av && (av.outfit !== (p.o || "mundu") || av.gl !== !!p.gl)) { av.dispose(); av = null; }
+    if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0))) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
   }
@@ -2119,7 +2119,7 @@ $("#stClose").onclick = closeStore;
 $("#stDress").onclick = () => openShop();
 $("#storeUi").addEventListener("click", (e) => { if (e.target.id === "storeUi") closeStore(); });
 window.addEventListener("loadout-change", () => {
-  if (inGame && curMode === "adventure") { const lo = loadout(); socket.emit("loadout", { outfit: lo.outfit, glasses: !!lo.glasses }); renderStore(); }
+  if (inGame && curMode === "adventure") { const lo = loadout(); socket.emit("loadout", { outfit: lo.outfit, glasses: lo.glasses }); renderStore(); }
 });
 $("#jhQuit").onclick = () => { socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: view.yaw, jq: 1 }); };
 

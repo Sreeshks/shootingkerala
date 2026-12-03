@@ -43,11 +43,11 @@ class GottiRoom {
     if (this.players.size >= this.cap) return null;
     let tm = null;
     if (this.teams) { const n = this.teamCounts(); tm = (team === "T" || team === "M") && n[team] < 3 ? team : n.T <= n.M ? "T" : "M"; }
-    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = Math.random() < 0.3; }
+    if (bot) { outfit = pick(Object.keys(SK.OUTFITS)); glasses = SK.botExtras(); }
     const p = {
       id, name, district, bot, team: tm, seat: 0, order: this.nextId++,
       color: tm ? TEAM_COLORS[tm][this.teamCounts()[tm] % 3] : COLORS[this.players.size % COLORS.length],
-      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: !!glasses,
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
       got: 0, coins: 0, points: 0, aim: [0, -Math.PI / 2, 0], shot: null, joinedAt: Date.now(),
     };
     this.players.set(id, p);
@@ -231,7 +231,7 @@ class GottiRoom {
       startIn: this.startAt ? Math.max(0, this.startAt - now) : 0, nextIn: this.phase === "results" ? Math.max(0, this.phaseEndsAt - now) : 0,
       aim: turnP ? turnP.aim.map((v) => +v.toFixed(3)) : null,
       pot: this.pot.map((m) => [m.id, +m.x.toFixed(2), +m.y.toFixed(2)]),
-      players: this.list().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, st: p.seat, tm: p.team || undefined, got: p.got, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses ? 1 : 0 })),
+      players: this.list().map((p) => ({ id: p.id, n: p.name, d: p.district, c: p.color, b: p.bot ? 1 : 0, st: p.seat, tm: p.team || undefined, got: p.got, co: p.coins, pt: p.points, o: p.outfit, gl: p.glasses || 0 })),
       events: this.events,
     };
     if (this.phase === "results") snap.results = this.results;
