@@ -131,13 +131,16 @@ function wordTex(text, bg, fg) {
   g.fillStyle = fg; g.font = "800 50px sans-serif"; g.textAlign = "center"; g.fillText(text, 128, 54);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; wordCache.set(key, t); return t;
 }
-// extra people in the other three seats of a jeep
-const SEATS = [[-2, 30, 9], [-24, 30, -9], [-24, 30, 9]];
-export function seatRiders(g, n, colors = []) {
+// passengers: where they sit on each kind of vehicle (bus riders are inside, behind the glass)
+const JEEP = [[-2, 30, 9], [-24, 30, -9], [-24, 30, 9]];
+const SEATS = { jeep: JEEP, pjeep: JEEP, kjeep: JEEP, auto: [[-12, 34, -8], [-12, 34, 8]], bike: [[-19, 28, 0]], scooty: [[-18, 31, 0]], bus: [] };
+const SEAT_SCALE = { auto: 0.8, bike: 1, scooty: 1 };
+export function seatRiders(g, n, colors = [], veh = "jeep") {
   for (const r of g.userData.extra || []) g.remove(r);
   g.userData.extra = [];
-  for (let i = 0; i < Math.min(3, n); i++) {
-    const r = rider(colors[i] || "#e63946"); r.scale.setScalar(0.85); r.position.set(...SEATS[i]); g.add(r); g.userData.extra.push(r);
+  const seats = SEATS[veh] || JEEP;
+  for (let i = 0; i < Math.min(seats.length, n); i++) {
+    const r = rider(colors[i] || "#e63946"); r.scale.setScalar(SEAT_SCALE[veh] || 0.85); r.position.set(...seats[i]); g.add(r); g.userData.extra.push(r);
   }
 }
 

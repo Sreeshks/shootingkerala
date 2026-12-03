@@ -1708,7 +1708,7 @@ function renderCars(dt, myCarId) {
       o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 };
       scene.add(o.mesh); advCars.set(c.id, o);
     }
-    if (o.n !== c.n) { o.n = c.n; seatRiders(o.mesh, c.n, Array(3).fill(c.team === "p" ? "#2a4fa8" : "#e63946")); }
+    if (o.n !== c.n) { o.n = c.n; seatRiders(o.mesh, c.n, c.team ? Array(7).fill(c.team === "p" ? "#2a4fa8" : "#e63946") : ["#2a9d8f", "#f4a261", "#8338ec", "#e9c46a", "#457b9d", "#ff006e", "#06d6a0"], c.veh); }
     for (const sr of o.mesh.userData.sirens) sr.visible = Math.floor(performance.now() / 220) % 2 === (sr.userData.siren === "r" ? 0 : 1) || !c.used;
     o.mesh.position.set(x, SK.heightAt(MAP, x, y), y);
     o.mesh.visible = Math.hypot(x - me.x, y - me.y) < 1700;
@@ -1741,12 +1741,12 @@ function carPrompt() {
     }
   }
   let near = null, nd = 90;
-  for (const c of latest.cars) { if (c[6]) continue; const d = Math.hypot(c[2] - me.x, c[3] - me.y); if (d < nd) { nd = d; near = c; } }
+  for (const c of latest.cars) { const V = VEHICLES[c[1]] || {}; if ((c[6] ? 1 : 0) + (c[8] || 0) >= (V.seats || 1)) continue; const d = Math.hypot(c[2] - me.x, c[3] - me.y); if (d < nd) { nd = d; near = c; } }
   const v = near && VEHICLES[near[1]];
   $("#carTip").classList.toggle("hidden", !v);
-  if (v) $("#carTip").innerHTML = `Press ${k("E")} to drive ${v.emoji} ${v.name}`;
+  if (v) $("#carTip").innerHTML = near[6] ? `Press ${k("E")} to ride in the ${v.emoji} ${v.name} (${1 + (near[8] || 0)}/${v.seats} aboard)` : `Press ${k("E")} to drive the ${v.emoji} ${v.name} · ${v.seats} seat${v.seats > 1 ? "s" : ""}`;
   $("#carBtn").classList.toggle("hidden", !v);
-  if (v) $("#carBtn").textContent = `${v.emoji} Get in`;
+  if (v) $("#carBtn").textContent = near[6] ? `${v.emoji} Ride` : `${v.emoji} Drive`;
 }
 function driveFrame(nowP, dt, mine) {
   const inp = readRaceInput();
@@ -1779,7 +1779,7 @@ function driveFrame(nowP, dt, mine) {
   $("#rSpeed").textContent = Math.round(Math.abs(myDrive.s) * 0.2);
   $("#carTip").classList.remove("hidden");
   const V = VEHICLES[myDrive.veh] || VEHICLES.jeep;
-  $("#carTip").innerHTML = riding ? `Riding in the ${V.emoji} ${V.name} · ${k("E")} to get out` : `Driving ${V.emoji}${curMode === "police" && car ? ` · ${1 + car[8]}/4 aboard` : ""} · ${k("E")} to get out`;
+  $("#carTip").innerHTML = riding ? `Riding in the ${V.emoji} ${V.name} · ${k("E")} to get out` : `Driving ${V.emoji}${car && V.seats > 1 ? ` · ${1 + (car[8] || 0)}/${V.seats} aboard` : ""} · ${k("E")} to get out`;
   $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = "🚶 Get out";
   // other people + all vehicles
   for (const p0 of interpPlayers()) {

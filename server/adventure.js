@@ -62,30 +62,40 @@ class AdventureRoom extends Room {
       const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
       const x = x0 - Math.sin(h) * 75 * side, y = y0 + Math.cos(h) * 75 * side;
       if (SK.inWater(this.map, x, y)) continue;
-      this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, driver: null });
+      this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, driver: null, pax: [] });
     }
   }
 
   removePlayer(id) {
-    for (const c of this.cars || []) if (c.driver === id) { c.driver = null; c.s = 0; }
+    const p = this.players.get(id);
+    if (p && p.car) this.toggleCar(p);
     super.removePlayer(id);
   }
 
+  seatsOf(c) { return (SK.VEHICLES[c.veh] || {}).seats || 1; }
+
+  // one driver, the rest ride along; when the driver gets out a passenger takes the wheel
   toggleCar(p) {
     if (p.car) {
       const c = this.cars.find((q) => q.id === p.car);
       p.car = null;
       if (c) {
-        c.driver = null; c.s = c.vx = c.vy = 0;
-        const pos = SK.resolveCircle(this.map, c.x - Math.sin(c.h) * 55, c.y + Math.cos(c.h) * 55, C.PLAYER_R);
+        let seat = 0;
+        if (c.driver === p.id) { c.driver = c.pax.length ? c.pax.shift() : null; c.csAt = 0; c.rs = (c.rs || 0) + 1; if (!c.driver) c.s = c.vx = c.vy = 0; }
+        else { seat = c.pax.indexOf(p.id) + 1; c.pax = c.pax.filter((x) => x !== p.id); }
+        const side = seat % 2 ? 1 : -1, back = -seat * 12;
+        const pos = SK.resolveCircle(this.map, c.x + Math.cos(c.h) * back - Math.sin(c.h) * 55 * side, c.y + Math.sin(c.h) * back + Math.cos(c.h) * 55 * side, C.PLAYER_R);
         p.x = pos.x; p.y = pos.y;
       }
       this.emit({ type: "car_out", id: p.id });
       return;
     }
     let best = null, bd = 90;
-    for (const c of this.cars) { if (c.driver) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
-    if (best) { best.driver = p.id; best.csAt = 0; p.car = best.id; this.emit({ type: "car_in", id: p.id, veh: best.veh }); }
+    for (const c of this.cars) { if ((c.driver ? 1 : 0) + c.pax.length >= this.seatsOf(c)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
+    if (!best) return;
+    p.car = best.id;
+    if (!best.driver) { best.driver = p.id; best.csAt = 0; } else best.pax.push(p.id);
+    this.emit({ type: "car_in", id: p.id, veh: best.veh, driver: best.driver === p.id ? 1 : 0 });
   }
 
   // the driver's own screen moves the car; accept it if the move is physically possible
@@ -215,6 +225,7 @@ class AdventureRoom extends Room {
     for (const p of this.players.values()) {
       if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
       const c = p.car && this.cars.find((q) => q.id === p.car);
+      if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
       if (c) {
         if (p.input.cs) this.acceptCarState(p, c, p.input.cs, now);
         // no word from the driver for a moment (lag): keep it rolling on the server
@@ -448,8 +459,8 @@ class AdventureRoom extends Room {
     const byId = this.players;
     for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; } }
     snap.places = this.map.landmarks.length;
-    for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; p.s = Math.round((this.cars.find((c) => c.id === q.car) || {}).s || 0); } }
-    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0]);
+    for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
+    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length]);
     return snap;
   }
 

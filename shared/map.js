@@ -310,13 +310,13 @@
   // RACE — vehicles and the Kerala Circuit track
   // =====================================================================
   const VEHICLES = {
-    auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, desc: "Balanced and easy to drive" },
-    bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, desc: "Fastest top speed, slides in corners" },
-    scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, desc: "Quickest start, low top speed" },
-    jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, desc: "Grips corners like it's on a Munnar ghat" },
-    pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, desc: "Four seats, siren on top" },
-    kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, desc: "Four seats, the getaway car" },
-    bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, desc: "Slow, but pushes everyone out of the way" },
+    auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, seats: 3, desc: "Balanced and easy to drive" },
+    bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, seats: 2, desc: "Fastest top speed, slides in corners" },
+    scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, seats: 2, desc: "Quickest start, low top speed" },
+    jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Grips corners like it's on a Munnar ghat" },
+    pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Four seats, siren on top" },
+    kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, seats: 4, desc: "Four seats, the getaway car" },
+    bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, seats: 8, desc: "Slow, but pushes everyone out of the way" },
   };
   const RACE = { LAPS: 3, COUNTDOWN_MS: 5000, AFTER_FIRST_MS: 30000, MAX_MS: 6 * 60 * 1000, COINS: [50, 30, 20], FINISH_COINS: 10, OFFTRACK: 0.55, WATER: 0.3 };
 
