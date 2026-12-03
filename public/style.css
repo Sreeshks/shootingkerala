@@ -642,7 +642,7 @@ body.touch .job-hud { left: 50%; transform: translateX(-50%); top: 70px; width: 
 body.touch .tired-tip { bottom: auto; top: 160px; font-size: 0.85rem; }
 
 /* ---------- Paambum Koniyum ---------- */
-body.board-game #hud > :not(.top-left):not(.top-center):not(.announce):not(.sn-ui):not(.on-ui):not(#dmgLayer) { display: none !important; }
+body.board-game #hud > :not(.top-left):not(.top-center):not(.announce):not(.sn-ui):not(.on-ui):not(.vl-ui):not(#dmgLayer) { display: none !important; }
 body.board-game #mapBtn, body.board-game #timer, body.board-game #teamScore { display: none !important; }
 .sn-ui { position: absolute; inset: 0; pointer-events: none; }
 .sn-turn-wrap { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); min-width: 260px; text-align: center; background: rgba(43, 29, 18, 0.78); color: var(--cream); border-radius: 14px; padding: 6px 16px 8px; transition: background 0.3s, transform 0.3s; }
@@ -764,3 +764,37 @@ body.mono-ui .sn-dice { display: none; }
 body.mono-ui .sn-roll { left: auto; right: 24px; transform: none; }
 body.mono-ui .sn-roll.ready { animation: mnPulse 1.1s ease-in-out infinite; }
 @keyframes mnPulse { 50% { transform: scale(1.07); } }
+
+/* ---------- Vallamkali ---------- */
+.vl-ui { position: absolute; inset: 0; pointer-events: none; }
+.vl-top { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); background: rgba(43, 29, 18, 0.8); color: var(--cream); border-radius: 12px; padding: 6px 16px; font-weight: 800; font-size: 1.1rem; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.vl-top i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; }
+.vl-track { position: absolute; right: 14px; top: 14px; width: 240px; padding: 8px 10px; display: grid; gap: 4px; }
+.vl-lane { position: relative; height: 22px; border-radius: 6px; background: linear-gradient(90deg, rgba(47,127,208,0.15), rgba(47,127,208,0.3)); border-right: 3px solid var(--gold); }
+.vl-lane.me { outline: 2px solid var(--laterite); }
+.vl-lane span { position: absolute; top: 1px; transform: translateX(-50%); font-size: 0.9rem; padding: 0 3px; border-radius: 6px; transition: left 0.25s linear; }
+.vl-lane small { position: absolute; left: 4px; top: 3px; font-size: 0.66rem; font-weight: 800; color: var(--ink); opacity: 0.75; pointer-events: none; }
+.vl-side { position: absolute; left: 14px; bottom: 24px; display: grid; gap: 4px; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+.vl-side small { font-weight: 800; font-size: 0.95rem; }
+.vl-crew { display: flex; flex-wrap: wrap; gap: 4px; max-width: 34vw; }
+.vl-crew span { background: rgba(0,0,0,0.45); border-radius: 99px; padding: 2px 9px; font-size: 0.8rem; font-weight: 700; }
+.vl-crew span.me { background: var(--laterite); }
+/* the big round row button with its beat ring */
+.vl-btn { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 150px; height: 150px; border-radius: 50%; border: 5px solid #fff; background: radial-gradient(circle at 40% 35%, #e0683f, #b4472e 60%, #7a2a18); color: #fff; font-weight: 800; font-size: 1.25rem; pointer-events: auto; box-shadow: 0 8px 0 rgba(0,0,0,0.3); touch-action: manipulation; -webkit-user-select: none; user-select: none; opacity: 0.7; }
+.vl-btn.ready { opacity: 1; }
+.vl-btn.beat { box-shadow: 0 0 0 10px rgba(255, 231, 160, 0.55), 0 8px 0 rgba(0,0,0,0.3); }
+.vl-btn.bump { animation: vlBump 0.14s ease-out; }
+@keyframes vlBump { 50% { transform: translateX(-50%) scale(0.92); } }
+.vl-ring { position: absolute; left: 50%; bottom: 101px; width: 150px; height: 150px; border-radius: 50%; border: 5px solid var(--gold-lt); transform: translate(-50%, 50%) scale(2); opacity: 0; pointer-events: none; }
+.vl-judge { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); font-size: 1.6rem; font-weight: 800; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.55); opacity: 0; white-space: nowrap; }
+.vl-judge.pop { animation: vlPop 0.6s ease-out forwards; }
+.vl-judge.good { color: #b9f58a; } .vl-judge.ok { color: #ffe7a0; } .vl-judge.bad { color: #ffb0a0; }
+@keyframes vlPop { 0% { opacity: 0; transform: translateX(-50%) scale(0.6); } 20% { opacity: 1; transform: translateX(-50%) scale(1.15); } 100% { opacity: 0; transform: translateX(-50%) translateY(-24px); } }
+.vl-msg { position: absolute; left: 50%; top: 30%; transform: translateX(-50%) translateY(-6px); font-size: 1.7rem; font-weight: 800; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.5); opacity: 0; transition: opacity 0.25s, transform 0.25s; white-space: nowrap; }
+.vl-msg.show { opacity: 1; transform: translateX(-50%); }
+.vl-msg.good { color: #b9f58a; }
+body.touch .vl-btn { width: 120px; height: 120px; bottom: 14px; font-size: 1.05rem; }
+body.touch .vl-ring { width: 120px; height: 120px; bottom: 74px; }
+body.touch .vl-judge { bottom: 150px; }
+body.touch .vl-top { top: 8px; font-size: 0.9rem; }
+body.touch .vl-track { width: 190px; top: 50px; }

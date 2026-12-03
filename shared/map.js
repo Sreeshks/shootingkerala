@@ -1161,7 +1161,34 @@
     return { RING, LINE, ARENA, R, SR, MAX_V, DT, SLIDE, pot, step, run, seatAngle, linePos, outside, TURN_MS: 20000 };
   })();
 
+  // ---- Vallamkali: a rhythm boat race; the beat schedule is shared so phones judge taps the same way ----
+  const VALLAM = (() => {
+    const BOATS = [
+      { name: "Karichal Chundan", ml: "കാരിച്ചാൽ ചുണ്ടൻ", color: "#d62839" },
+      { name: "Kavalam Chundan", ml: "കാവാലം ചുണ്ടൻ", color: "#2f9e5b" },
+      { name: "Nadubhagam Chundan", ml: "നടുഭാഗം ചുണ്ടൻ", color: "#f2c12e" },
+      { name: "Payippad Chundan", ml: "പായിപ്പാട് ചുണ്ടൻ", color: "#2f7fd0" },
+    ];
+    // the drum speeds up in three stages
+    const STAGES = [{ beats: 26, ms: 760 }, { beats: 34, ms: 620 }, { beats: 9999, ms: 520 }];
+    const beatAt = (i) => { let t = 0; for (const st of STAGES) { const n = Math.min(i, st.beats); t += n * st.ms; i -= n; if (i <= 0) break; } return t; };
+    const stageOf = (i) => (i < STAGES[0].beats ? 0 : i < STAGES[0].beats + STAGES[1].beats ? 1 : 2);
+    // nearest beat to a moment (ms since the start)
+    const beatNear = (t) => {
+      let i = 0, base = 0;
+      for (const st of STAGES) {
+        const end = base + st.beats * st.ms;
+        if (t < end - st.ms / 2 || st.beats > 1000) { const k = Math.max(0, Math.round((t - base) / st.ms)); return i + Math.min(k, st.beats); }
+        base = end; i += st.beats;
+      }
+      return i;
+    };
+    const quality = (dt) => { const a = Math.abs(dt); return a < 80 ? 1 : a < 170 ? 0.6 : 0; };
+    return { BOATS, STAGES, beatAt, beatNear, stageOf, quality, LEN: 1000, STROKE: 5.6, DRAG: 0.55, PROCESS_MS: 320, COUNT_MS: 3500, MAX_MS: 95000 };
+  })();
+
   const SK = {
+    VALLAM,
     GOTTI,
     MONO,
     CARROM,

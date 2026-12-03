@@ -12,6 +12,7 @@ import { createOnam } from "./onam3d.js";
 import { createCarrom } from "./carrom3d.js";
 import { createMono } from "./mono3d.js";
 import { createGotti } from "./gotti3d.js";
+import { createVallam } from "./vallam3d.js";
 
 const SK = window.SK;
 const { C, WEAPONS, DISTRICTS, VEHICLES } = SK;
@@ -60,13 +61,14 @@ const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
 let gameMode = store.get("mode", "shoot");
-if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti"].includes(gameMode)) gameMode = "shoot";
+if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore a big Kerala, from Bekal Fort to Kovalam. Take jobs in the towns: draw water, deliver chaya, pluck coconuts, fish. Walking makes you tired, so stop for chaya and pazhampori at the shops. Top points shine on the giant LED boards. 20-minute sessions.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
+  vallam: "Snake-boat race on the Punnamada backwaters! Four chundan vallams, each with a crew. Tap THUZHA on every chenda beat: the better your crew keeps the rhythm together, the faster your boat. The drum speeds up as the race goes on. First to the Nehru Trophy pavilion wins.",
   gotti: "Gotti kali in the courtyard sand: 13 glass marbles in a chalk ring. Slide along your line, pull back your shooter and flick. Every gotti you knock out of the ring is yours, and you shoot again from where yours stopped (up to 3 in a row). Three rounds, most gotti wins. Solo or teams.",
   mono: "Kerala Kachavadam: roll two dice and go round Kerala. Buy places from Kasaragod to MG Road, collect rent, build houses and hotels. Lottery and Panchayat cards, the police station and ₹200 every time you pass Start. Last one standing, or the richest after 18 minutes, wins.",
   carrom: "Carrom on a real board. Slide the striker along your line, pull back and flick. Pocket all your coins (White or Black) and take the queen 👑 on the way: cover it with your next coin. 1 vs 1, or 2 vs 2 with your partner sitting opposite.",
@@ -82,6 +84,7 @@ const GAMES = [
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
   { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
   { id: "hide", em: "🙈", name: "Hide & Seek", ml: "ഒളിച്ചുകളി", pl: "2–10", acc: "#f3d98a", cat: "Action" },
+  { id: "vallam", em: "🚣", name: "Vallamkali", ml: "വള്ളംകളി", pl: "2–8 · crews", acc: "#bfe0e6", cat: "Action" },
   { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–10", acc: "#cfe3b0", cat: "Action" },
   { id: "snakes", em: "🐍", name: "Paambum Koniyum", ml: "പാമ്പും കോണിയും", pl: "2–6 · teams", acc: "#cfe3b0", cat: "Board" },
   { id: "ludo", em: "🎲", name: "Ludo", ml: "ലുഡോ", pl: "2–4 · teams", acc: "#f6c3a6", cat: "Board" },
@@ -107,10 +110,10 @@ function renderModes() {
   $("#modeEm").textContent = G.em; $("#modeMl").textContent = G.ml; $("#modePl").textContent = "👥 " + G.pl;
   const active = document.querySelector(`.g-card[data-mode="${gameMode}"]`);
   if (active && active.scrollIntoView && document.readyState === "complete") active.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali" };
+  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali", vallam: "🚣 Vallamkali" };
   $("#modeTitle").textContent = G.name;
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
-  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti");
+  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti" || gameMode === "vallam");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
   $("#createBtn").textContent = "👥 Create room";
@@ -187,7 +190,7 @@ function startGame(res) {
   $("#lockHint").classList.add("hidden");
   $("#teamScore").classList.toggle("hidden", !teamMode);
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "board-game", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "board-game", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
   $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
   myDg = null; if (curMode === "hide") renderDgBar();
@@ -214,7 +217,7 @@ function startGame(res) {
   pushFeed(`You joined room <b>${esc(roomCode)}</b>. Share the code with friends!`, "info");
   audioInit();
   if (curMode === "race") engineStart();
-  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = curMode === "carrom" || curMode === "gotti" ? `Pull back from the striker and let go to shoot · ${k("H")} for help` : curMode === "onam" ? `${k("Space")} is your action key · ${k("H")} for help` : BOARD[curMode] ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
+  if (!isTouch) { const tip = document.createElement("div"); tip.className = "key-tip"; tip.innerHTML = curMode === "vallam" ? `${k("Space")} on every drum beat · ${k("H")} for help` : curMode === "carrom" || curMode === "gotti" ? `Pull back from the striker and let go to shoot · ${k("H")} for help` : curMode === "onam" ? `${k("Space")} is your action key · ${k("H")} for help` : BOARD[curMode] ? `Press ${k("Space")} to roll the dice · ${k("H")} for help` : `Press ${k("H")} for controls${curMode !== "race" ? ` · ${k("Space")} to jump` : ""}`; $("#hud").appendChild(tip); setTimeout(() => tip.remove(), 7200); }
 }
 
 function bankCoins() {
@@ -245,7 +248,7 @@ function exitGame() {
   const bg = boardGame();
   if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
   if (night) { setNight(false); if (ZB) ZB.clear(); buildWorld(homeMap(), gameMode === "hide"); }
-  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "board-game", "hider", "seeker");
+  document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "board-game", "hider", "seeker");
   ["#blind", "#countdown", "#wrongWay", "#endIn"].forEach((x) => $(x).classList.add("hidden"));
 }
 $("#leaveBtn").onclick = exitGame;
@@ -1312,6 +1315,7 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 addEventListener("keydown", (e) => {
   if (!inGame) return;
   if (BOARD[curMode]) {
+    if (e.repeat) return; // holding a key down doesn't count as many taps
     const bg = BOARD[curMode];
     if (e.code === "Space" || e.code === "Enter" || e.code === "KeyR") { e.preventDefault(); audioInit(); bg.roll(); }
     if (bg.key) bg.key(e.code, true);
@@ -1523,6 +1527,19 @@ function sfx(kind, x, y, arg) {
     o.type = "sine"; o.frequency.setValueAtTime(1400, t); o.frequency.linearRampToValueAtTime(2100, t + 0.18); o.frequency.linearRampToValueAtTime(1500, t + 0.4);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.9, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.5);
+    return;
+  }
+  if (kind === "drum") {
+    // a chenda thump: a falling low tone with a slap of noise
+    const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(150, t0); o.frequency.exponentialRampToValueAtTime(55, t0 + 0.16);
+    g.gain.setValueAtTime(0.5, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+    o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + 0.24);
+    const buf = actx.createBuffer(1, actx.sampleRate * 0.05, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    const n = actx.createBufferSource(), f = actx.createBiquadFilter(), ng = actx.createGain();
+    n.buffer = buf; f.type = "bandpass"; f.frequency.value = 1800; ng.gain.value = 0.25;
+    n.connect(f).connect(ng).connect(actx.destination); n.start(t0);
     return;
   }
   if (kind === "groan") {
@@ -1835,7 +1852,7 @@ function easeVis(dt) { const k = Math.max(0, 1 - dt * 12); visOff.x *= k; visOff
 
 let lastFrame = performance.now(), lastSend = 0, idleT = 0;
 const BG_DEPS = { renderer, sfx, pushFeed: (h, c) => pushFeed(h, c), announce: (a, b) => queueAnnounce(a, b), socket, isTouch };
-const BOARD = { snakes: createSnakes(BG_DEPS), ludo: createLudo(BG_DEPS), onam: createOnam({ ...BG_DEPS, serverNow: () => Date.now() + (clockOffset || 0) }), carrom: createCarrom(BG_DEPS), mono: createMono(BG_DEPS), gotti: createGotti(BG_DEPS) };
+const BOARD = { snakes: createSnakes(BG_DEPS), ludo: createLudo(BG_DEPS), onam: createOnam({ ...BG_DEPS, serverNow: () => Date.now() + (clockOffset || 0) }), carrom: createCarrom(BG_DEPS), mono: createMono(BG_DEPS), gotti: createGotti(BG_DEPS), vallam: createVallam({ ...BG_DEPS, serverNow: () => Date.now() + (clockOffset || 0) }) };
 const boardGame = () => BOARD[curMode] || null;
 function frame(nowP) {
   requestAnimationFrame(frame);
@@ -2109,6 +2126,7 @@ function helpFor(mode) {
     zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
     adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    vallam: [["Row (thuzha)", k("Space") + " or click, on every drum beat"], ["Timing", "Tap when the shrinking ring meets the circle"], ["Together", "When your whole crew is on time, the boat surges"], ["Don't splash", "Extra taps between beats spoil the stroke"], ["Sound on/off", k("N")]],
     gotti: [["Slide on your line", "Drag along the dotted line, or " + k("A") + k("D")], ["Shoot", "Press on your gotti, pull back, let go (further = harder)"], ["Win a gotti", "Knock it out of the ring, then shoot again from where yours stopped"], ["Match", "3 rounds, most gotti wins"], ["Sound on/off", k("N")]],
     mono: [["Roll the dice", k("Space") + " or the 🎲 button"], ["Buy / skip a place", "The buttons, or " + k("B") + " / " + k("S")], ["Build houses", "Before rolling, tap a place in the build list"], ["See a square", "Click it on the board"], ["Police station", "Roll doubles, pay ₹50, or wait 3 turns"], ["Sound on/off", k("N")]],
     carrom: [["Slide the striker", "Drag along your line, or " + k("A") + k("D")], ["Shoot", "Press on the striker, pull back, let go (further = harder)"], ["Your coins", "Pocket one: shoot again"], ["Queen 👑", "Pocket it, then cover it with one of your coins"], ["Foul", "Striker in the pocket: one of your coins comes back"], ["Sound on/off", k("N")]],
@@ -2122,6 +2140,7 @@ function helpFor(mode) {
     zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
     adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    vallam: [["Row", "Tap THUZHA (or anywhere) on every drum beat"], ["Timing", "When the ring meets the circle"], ["Together", "Your whole crew on time = faster"]],
     gotti: [["Slide", "Drag along the dotted line"], ["Shoot", "Touch your gotti, pull back, let go"], ["Win", "Knock gotti out of the ring"]],
     mono: [["Roll", "🎲 Roll"], ["Buy / skip", "The buttons that show up"], ["Build", "Tap a place in the build list before rolling"], ["See a square", "Tap it on the board"]],
     carrom: [["Slide the striker", "Drag along your line"], ["Shoot", "Touch the striker, pull back, let go"], ["Queen 👑", "Pocket it, then cover it with your coin"]],
@@ -2130,7 +2149,7 @@ function helpFor(mode) {
     snakes: [["Roll the dice", "Tap 🎲 Roll"], ["Ladder / snake", "Up the ladder, down the snake"], ["Win", "Land exactly on 100"], ["Team mode", "Once home, you roll for your teammate"]],
     race: [["Steer", "◀ ▶ buttons"], ["Gas", "GAS"], ["Brake / reverse", "BRAKE"], ["Back on the track", "↺ button"], ["Positions", "🏆"]],
   }[mode] || [];
-  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala", onam: "Onam Games", carrom: "Carrom", mono: "Kachavadam", gotti: "Gotti Kali" }[mode];
+  const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala", onam: "Onam Games", carrom: "Carrom", mono: "Kachavadam", gotti: "Gotti Kali", vallam: "Vallamkali" }[mode];
   $("#helpTitle").textContent = `Controls · ${name}`;
   $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
 }
