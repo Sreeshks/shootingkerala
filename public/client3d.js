@@ -1025,7 +1025,7 @@ function drawLed(force) {
   const g = ledCv.getContext("2d"), w = 1024, h = 600;
   g.fillStyle = "#050506"; g.fillRect(0, 0, w, h);
   g.fillStyle = "#ff8a1f"; g.font = "800 54px 'Baloo Chettan 2', sans-serif"; g.textAlign = "center";
-  g.fillText("🏆 VEDI KERALA · LIVE POINTS", w / 2, 70);
+  g.fillText("🏆 KALIMUTTAM · LIVE POINTS", w / 2, 70);
   g.fillStyle = "#ff8a1f"; g.fillRect(40, 92, w - 80, 4);
   top.forEach((p, i) => {
     const y = 160 + i * 74;

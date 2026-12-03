@@ -1,8 +1,8 @@
-# 🌴 Vedi Kerala (വെടി കേരള)
+# 🌴 Kalimuttam (കളിമുറ്റം)
 
-A multiplayer **3D third-person** shooting game (PUBG-style camera) set in Kerala. Join a room with friends, take each other down, climb the live leaderboard, and put **your district** on top.
+**Kalimuttam** means "the courtyard where everyone plays". It's a collection of multiplayer 3D games set in Kerala, all in the browser on phone or laptop: shooting, zombies, racing, hide & seek, an open Kerala adventure, and courtyard games like Paambum Koniyum, Ludo, Carrom, Gotti, Kachavadam and the Onam games. Make a room, share the code with friends (or play with bots), earn coins, dress up your character, and put **your district** on top.
 
-> Phase 1 is done: core multiplayer in 3D. The gun shop and outfits come in Phase 2.
+(It started life as *Vedi Kerala*, the shooting game that is still the first card in the lobby.)
 
 ## 🛒 Shop (Kada)
 

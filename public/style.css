@@ -537,9 +537,9 @@ body:not(.home-shoot) .lobby .team-only { display: none; }
 /* roomy screens: bigger cards */
 @media (min-width: 1100px) and (min-height: 700px) {
   .lb-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-  .g-card { min-height: 96px; grid-template-columns: 58px 1fr; padding: 12px 14px; }
-  .g-card .g-em { width: 58px; height: 58px; font-size: 2rem; border-radius: 14px; }
-  .g-card b { font-size: 1.1rem; }
+  .g-card { min-height: 96px; grid-template-columns: 50px 1fr; padding: 12px; column-gap: 9px; }
+  .g-card .g-em { width: 50px; height: 50px; font-size: 1.75rem; border-radius: 13px; }
+  .g-card b { font-size: 1rem; }
 }
 /* laptops with short screens, tablets */
 @media (max-width: 1000px) {

@@ -1,7 +1,7 @@
 {
-  "name": "vedi-kerala",
+  "name": "kalimuttam",
   "version": "0.1.0",
-  "description": "Vedi Kerala: multiplayer 3D Kerala shooter, racing and hide & seek.",
+  "description": "Kalimuttam (\u0d15\u0d33\u0d3f\u0d2e\u0d41\u0d31\u0d4d\u0d31\u0d02): a courtyard of multiplayer 3D Kerala games to play with friends.",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
