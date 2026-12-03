@@ -798,3 +798,22 @@ body.touch .vl-ring { width: 120px; height: 120px; bottom: 74px; }
 body.touch .vl-judge { bottom: 150px; }
 body.touch .vl-top { top: 8px; font-size: 0.9rem; }
 body.touch .vl-track { width: 190px; top: 50px; }
+
+/* ---------- Kuttiyum Kolum ---------- */
+.kk-btn { display: none; }
+body.kk-batting .kk-btn { display: block; }
+.kk-board { position: absolute; right: 14px; top: 14px; width: 230px; padding: 8px 10px; display: grid; gap: 3px; }
+.kk-inn { font-size: 0.72rem; font-weight: 800; color: var(--ink); opacity: 0.7; }
+.kk-teams { display: flex; justify-content: space-around; font-weight: 800; }
+.kk-row { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 6px; align-items: center; font-size: 0.82rem; padding: 2px 4px; border-radius: 6px; color: var(--ink); }
+.kk-row i { width: 12px; height: 12px; border-radius: 50%; }
+.kk-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kk-row em { font-style: normal; font-weight: 800; min-width: 28px; text-align: right; }
+.kk-row.me { background: rgba(180, 71, 46, 0.14); }
+.kk-row.bat { outline: 2px solid var(--gold); }
+/* the power meter beside the button: pop when it's high */
+.kk-meter { position: absolute; left: calc(50% + 100px); bottom: 30px; width: 22px; height: 140px; border-radius: 11px; border: 3px solid #fff; background: linear-gradient(to top, #c0392b, #f2c12e 55%, #2f9e5b 85%); box-shadow: 0 4px 0 rgba(0,0,0,0.3); opacity: 0; transition: opacity 0.2s; --m: 0; }
+.kk-meter.on { opacity: 1; }
+.kk-meter i { position: absolute; left: -8px; right: -8px; height: 6px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #2b1d12; bottom: calc(var(--m) * 100% - 3px); }
+body.touch .kk-meter { left: calc(50% + 78px); bottom: 14px; height: 116px; }
+body.touch .kk-board { width: 180px; top: 50px; font-size: 0.9em; }

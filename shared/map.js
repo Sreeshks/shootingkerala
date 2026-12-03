@@ -1162,6 +1162,26 @@
   })();
 
   // ---- Vallamkali: a rhythm boat race; the beat schedule is shared so phones judge taps the same way ----
+  // ---------- Kuttiyum Kolum (gilli-danda) ----------
+  // The kutti lies across a little pit. Pop it up with the kol when the power meter is high, then
+  // strike it while it hangs in the air. Field faces +z from the pit at the origin.
+  const KUTTI = (() => {
+    const POP_MS = 1200;
+    const meter = (t) => { const u = (((t % POP_MS) + POP_MS) % POP_MS) / (POP_MS / 2); return u < 1 ? u : 2 - u; };
+    const air = (popQ) => 520 + 420 * popQ;          // ms the kutti spends in the air after the pop
+    const sweet = (popQ) => air(popQ) * 0.55;         // best moment to strike
+    const hitQ = (dt) => { const a = Math.abs(dt); return a < 75 ? 1 : a < 165 ? 0.65 : 0.3; };
+    const dist = (popQ, q) => (380 + 1150 * q) * (0.7 + 0.3 * popQ);
+    const flight = (d) => 800 + d * 0.8;
+    const height = (d) => 120 + d * 0.3;
+    const AIM = 0.85;
+    const land = (aim, dt, d) => { const a = Math.max(-1.1, Math.min(1.1, aim + Math.max(-300, Math.min(300, dt)) * 0.0012)); return [Math.sin(a) * d, Math.cos(a) * d]; };
+    const at = (lx, lz, d, u) => [lx * u, 22 + height(d) * 4 * u * (1 - u), lz * u];
+    // fielders spread over the field in a fan, near and deep
+    const spot = (k, n) => { const a = n <= 1 ? 0 : -0.75 + (1.5 * k) / (n - 1), r = [700, 1150, 900, 1400, 550, 1250, 1000][k % 7]; return [Math.sin(a) * r, Math.cos(a) * r]; };
+    return { POP_MS, meter, air, sweet, hitQ, dist, flight, height, land, at, spot, AIM, KOL: 55, CATCH_R: 65, RUN: 340, HITS: 3, FIELD_R: 1900, TURN_MS: 10000, PROCESS_MS: 300 };
+  })();
+
   const VALLAM = (() => {
     const BOATS = [
       { name: "Karichal Chundan", ml: "കാരിച്ചാൽ ചുണ്ടൻ", color: "#d62839" },
@@ -1188,7 +1208,7 @@
   })();
 
   const SK = {
-    VALLAM,
+    KUTTI, VALLAM,
     GOTTI,
     MONO,
     CARROM,
