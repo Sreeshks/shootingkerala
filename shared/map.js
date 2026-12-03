@@ -1101,7 +1101,68 @@
     return { S, GROUPS, cell, START_CASH: 1500, SALARY: 200, JAIL_FEE: 50, DICE_MS: 1250, HOP_MS: 170, PAUSE_MS: 500, TURN_MS: 15000, GAME_MS: 18 * 60 * 1000 };
   })();
 
+  // ---- Gotti kali (marbles): a chalk ring in the courtyard; same idea as the carrom engine ----
+  // Only + - * / and Math.sqrt inside the simulation, so the server and every phone agree.
+  const GOTTI = (() => {
+    const RING = 160, LINE = 300, ARENA = 500, R = 10, SR = 12, MAX_V = 1500, DT = 1 / 240, SLIDE = 0.38;
+    // the marbles in the ring: a cross, like the classic "ringer" game
+    const pot = () => {
+      const ps = [{ id: 0, x: 0, y: 0 }];
+      let id = 1;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let k = 1; k <= 3; k++) ps.push({ id: id++, x: dx * k * 26, y: dy * k * 26 });
+      return ps.map((p) => ({ ...p, k: "m", vx: 0, vy: 0, r: R, m: 1, in: false }));
+    };
+    const step = (ps, onEvent) => {
+      let moving = false;
+      for (const p of ps) {
+        const sp2 = p.vx * p.vx + p.vy * p.vy;
+        if (sp2 === 0) continue;
+        const sp = Math.sqrt(sp2);
+        let ns = (sp - 520 * DT) * (1 - 0.9 * DT);
+        if (ns < 2) { p.vx = 0; p.vy = 0; continue; }
+        p.vx = (p.vx / sp) * ns; p.vy = (p.vy / sp) * ns;
+        p.x += p.vx * DT; p.y += p.vy * DT;
+        moving = true;
+      }
+      for (let i = 0; i < ps.length; i++) {
+        const a = ps[i];
+        for (let j = i + 1; j < ps.length; j++) {
+          const b = ps[j], dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r;
+          if (dx > rr || dx < -rr || dy > rr || dy < -rr) continue;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr || d2 === 0) continue;
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ia = 1 / a.m, ib = 1 / b.m, over = rr - d;
+          a.x -= nx * over * ia / (ia + ib); a.y -= ny * over * ia / (ia + ib);
+          b.x += nx * over * ib / (ia + ib); b.y += ny * over * ib / (ia + ib);
+          const vrel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (vrel <= 0) continue;
+          const J = (1.9 * vrel) / (ia + ib);
+          a.vx -= J * ia * nx; a.vy -= J * ia * ny; b.vx += J * ib * nx; b.vy += J * ib * ny;
+          if (onEvent) onEvent("hit", a, b, vrel);
+        }
+      }
+      // the low courtyard wall stops anything rolling too far
+      for (const p of ps) {
+        const d2 = p.x * p.x + p.y * p.y, lim = ARENA - p.r;
+        if (d2 > lim * lim) {
+          const d = Math.sqrt(d2), nx = p.x / d, ny = p.y / d;
+          p.x = nx * lim; p.y = ny * lim;
+          const vn = p.vx * nx + p.vy * ny;
+          if (vn > 0) { p.vx -= 1.5 * vn * nx; p.vy -= 1.5 * vn * ny; if (onEvent) onEvent("wall", p, null, vn); }
+        }
+      }
+      return moving;
+    };
+    const run = (ps, onEvent, max = 240 * 10) => { let n = 0; while (n < max && step(ps, onEvent)) n++; return n; };
+    // where a seat shoots from: its spot on the outer line, slid along it a little (sx -1..1)
+    const seatAngle = (seat) => Math.PI / 2 + (seat * Math.PI) / 3;
+    const linePos = (seat, sx) => { const a = seatAngle(seat) + sx * SLIDE; return [Math.cos(a) * LINE, Math.sin(a) * LINE]; };
+    const outside = (p) => p.x * p.x + p.y * p.y > RING * RING;
+    return { RING, LINE, ARENA, R, SR, MAX_V, DT, SLIDE, pot, step, run, seatAngle, linePos, outside, TURN_MS: 20000 };
+  })();
+
   const SK = {
+    GOTTI,
     MONO,
     CARROM,
     LUDO,
