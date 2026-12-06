@@ -203,8 +203,11 @@
     <div class="end-in hidden" id="endIn"></div>
 
     <!-- adventure HUD -->
+    <div class="compass hidden" id="compass">N · 0m</div>
     <div class="adv-hud" id="advItems"></div>
     <div class="jail-hud hidden" id="jailHud"><b id="jailTitle">🔒 Central Jail · 60s</b><div class="jail-acts"><button type="button" id="jailFineBtn">💸 Pay ₹100 Fine (F)</button><button type="button" id="jailWorkBtn">⛏️ Do Jail Work (E · -15s)</button></div></div>
+    <div class="jail-hud hidden" id="portalHud"><b id="phTitle">🎮 Game</b><small id="phMeta"></small><div class="jail-acts"><button type="button" id="phJoinBtn">✅ Join (E)</button><button type="button" id="phStartBtn">🚀 Start Now</button></div></div>
+    <button type="button" class="back-adv hidden" id="backAdvBtn">🗺️ Back to Adventure (Same Place)</button>
     <div class="region-banner" id="regionBanner"></div>
     <div class="car-tip hidden" id="carTip"></div>
     <div class="tired-tip hidden" id="tiredTip"></div>
@@ -383,9 +386,9 @@
   <!-- full map -->
   <div id="fullmap" class="overlay hidden">
     <div class="fm-card kasavu">
-      <div class="fm-head"><b id="fmName">Map</b><span id="fmMl" lang="ml"></span><button id="fmClose">Close</button></div>
-      <div class="fm-wrap"><canvas id="fmBase"></canvas><canvas id="fmLive"></canvas></div>
-      <p class="muted small">➤ You · 👑 Leader · 🥭 Mango · press M or tap outside to close</p>
+      <div class="fm-head"><b id="fmName">Map</b><span id="fmMl" lang="ml"></span><div class="fm-zoom"><button type="button" id="fmOut" title="Zoom out">−</button><button type="button" id="fmReset" title="Reset zoom">1x</button><button type="button" id="fmIn" title="Zoom in">+</button></div><button id="fmClose">Close</button></div>
+      <div class="fm-wrap" id="fmWrap"><div class="fm-stage" id="fmStage"><canvas id="fmBase"></canvas><canvas id="fmLive"></canvas></div></div>
+      <p class="muted small">➤ You · 👑 Leader · ✈️ Airport · Scroll / + − to zoom · Drag to pan · M to close</p>
     </div>
   </div>
 

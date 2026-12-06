@@ -254,9 +254,30 @@ function exitGame() {
   if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
   if (night) { setNight(false); if (ZB) ZB.clear(); buildWorld(homeMap(), gameMode === "hide"); }
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "mode-police", "driving", "riding", "board-game", "hider", "seeker");
-  ["#blind", "#countdown", "#wrongWay", "#endIn", "#gtaGuns", "#gtaWheel", "#jailHud"].forEach((x) => $(x).classList.add("hidden"));
+  ["#blind", "#countdown", "#wrongWay", "#endIn", "#gtaGuns", "#gtaWheel", "#jailHud", "#portalHud", "#backAdvBtn", "#compass"].forEach((x) => $(x).classList.add("hidden"));
 }
-$("#leaveBtn").onclick = exitGame;
+let advReturn = null;
+function switchRoom(joinPayload, cb) {
+  socket.emit("leave");
+  exitGame();
+  setTimeout(() => {
+    socket.emit("join", joinPayload, (res) => {
+      if (!res || !res.ok) { setErr(res ? res.error : "Couldn't switch room."); if (cb) cb(false); return; }
+      startGame(res);
+      if (cb) cb(true);
+    });
+  }, 60);
+}
+function returnToAdventure() {
+  if (!advReturn) return;
+  const ret = advReturn; advReturn = null;
+  switchRoom({
+    mode: "join", code: ret.code, gameMode: "adventure", vehicle, ...loadout(),
+    name: ret.name, district: ret.district, returnToken: ret.token, map: "keralam",
+  });
+}
+$("#leaveBtn").onclick = () => { if (advReturn && curMode !== "adventure") returnToAdventure(); else exitGame(); };
+$("#backAdvBtn").onclick = returnToAdventure;
 function toggleMap() {
   if (!inGame) return;
   if (!MapUI.isFullOpen() && document.pointerLockElement) document.exitPointerLock();
@@ -264,7 +285,7 @@ function toggleMap() {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
     landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
-    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : [])] : null,
+    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : [])] : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
@@ -298,6 +319,14 @@ chatIn.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "
 $("#chatQuick").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) sendChat(b.dataset.q); });
 $("#chatBtn").addEventListener("click", (e) => { e.stopPropagation(); if (chatOpen) closeChat(); else openChat(); });
 $("#chatClose").addEventListener("click", () => closeChat());
+socket.on("portal_go", (g) => {
+  if (!inGame) return;
+  advReturn = { code: g.returnCode, token: g.returnToken, name: nameIn.value.trim() || "Player", district: districtIn.value };
+  switchRoom({
+    mode: "join", code: g.code, gameMode: g.mode, vehicle, ...loadout(),
+    name: advReturn.name, district: advReturn.district, map: g.map,
+  });
+});
 socket.on("chat", (m) => {
   if (!inGame || curMode !== "adventure") return;
   const log = $("#chatLog"), row = document.createElement("div");
@@ -392,6 +421,30 @@ function handleEvents(s) {
       case "dishes": if (e.id === myId) { dmgText(me.x, me.y, `🍽️ +${e.coins} 🪙`, "heal"); sfx("coin"); } break;
       case "flew":
         if (e.id === myId) { queueAnnounce(`✈️ Landed at ${esc(e.name)}!`, `${esc(e.ml)} (${esc(e.code)})`); sfx("kill"); }
+        break;
+      case "dog_bite":
+        if (e.id === myId) { hurtFlash(); sfx("hit"); dmgText(e.x, e.y, "🐕 കടി! -12⚡", "mine"); }
+        break;
+      case "dog_scared":
+        if (e.id === myId) { sfx("coin"); dmgText(e.x, e.y, "🐕💨 ഓടിച്ചു! +3🪙", "heal"); }
+        break;
+      case "refuel":
+        if (e.id === myId) { sfx("coin"); dmgText(e.x, e.y, "⛽ Full Tank!", "heal"); }
+        break;
+      case "house_bought":
+        if (e.id === myId) { queueAnnounce(`🏡 Bought ${esc(e.name)}!`, `${esc(e.ml)} · Home saved!`); sfx("kill"); }
+        break;
+      case "train_go":
+        if (e.id === myId) { queueAnnounce(`🚆 Arrived at ${esc(e.name)}!`, esc(e.ml)); sfx("bell", null, null, 0.25); }
+        break;
+      case "taxi_start":
+        if (e.id === myId) { queueAnnounce(`🚕 Taxi Fare: ${e.name}`, `Drop off for +${e.pay} 🪙 · Follow the cyan GPS beam!`); sfx("coin"); }
+        break;
+      case "taxi_done":
+        if (e.id === myId) { queueAnnounce(`🚕 Dropped off at ${e.name}!`, `Earned +${e.pay} 🪙`); sfx("kill"); dmgText(me.x, me.y, `+${e.pay} 🪙`, "heal"); }
+        break;
+      case "fished":
+        if (e.id === myId) { dmgText(me.x, me.y, `🎣 ${e.fish} +${e.coins}🪙`, "heal"); sfx("coin"); }
         break;
       case "discover":
         if (e.id === myId) { queueAnnounce(`📍 ${esc(e.name)} discovered!`, `${esc(e.ml)} · +20 coins · ${e.count}/${e.total} places`); sfx("kill"); pushFeed(`📍 You discovered <b>${esc(e.name)}</b>`, "me"); }
@@ -752,7 +805,23 @@ function buildWorld(map, decoys = false) {
     add(mesh); solids.push(mesh);
   }
   // decorative props
-  world.npcs = [];
+  world.npcs = []; world.fallsFx = []; world.seaWave = null; world.birds = [];
+  for (const m of critterMeshes.values()) scene.remove(m); critterMeshes.clear();
+  if (map.zoo) {
+    for (const a of map.zoo.animals || []) {
+      const m = buildZooAnimal(a.kind);
+      m.position.set(a.x, 0, a.y); m.rotation.y = Math.random() * Math.PI * 2;
+      add(m);
+    }
+  }
+  if (map.adventure) {
+    for (let i = 0; i < 18; i++) {
+      const b = buildBird(i % 3 === 0 ? "#222" : i % 3 === 1 ? "#f4f4f0" : "#6b4426");
+      b.userData.keep = true;
+      add(b);
+      world.birds.push({ mesh: b, ox: (Math.random() - 0.5) * 2600, oz: (Math.random() - 0.5) * 2600, h: 220 + Math.random() * 280, sp: 0.4 + Math.random() * 0.5, ph: Math.random() * 6.28 });
+    }
+  }
   for (const p of map.props || []) {
     if (p.kind === "pillar") { const m = add(shadow(new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 110, 10), wood))); m.position.set(p.x, 55, p.y); }
     if (p.kind === "thulasi") { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(26, 30, 26), lambert("#c8a24a")))); m.position.set(p.x, 15, p.y); const l = add(new THREE.Mesh(new THREE.IcosahedronGeometry(10, 0), lambert("#3f9443"))); l.position.set(p.x, 38, p.y); }
@@ -763,9 +832,18 @@ function buildWorld(map, decoys = false) {
       const fl = add(new THREE.Mesh(new THREE.PlaneGeometry(60, 36), lambert("#e07b2e", { side: THREE.DoubleSide }))); fl.position.set(p.x + 30, 150, p.y);
     }
     if (p.kind === "falls") {
-      const f = add(new THREE.Mesh(new THREE.PlaneGeometry(p.w, 140), new THREE.MeshLambertMaterial({ color: "#eef8ff", transparent: true, opacity: 0.85, side: THREE.DoubleSide })));
-      f.position.set(p.x, 60, p.y);
-      const cliff = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 120, 150, 40), lambert("#6f6a62")))); cliff.position.set(p.x, 75, p.y - 30);
+      // Realistic multi-tiered Kerala waterfall (Athirappilly) with rocks, moss, cascading water & mist
+      const cliff = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 150, 220, 64), lambert("#5e5850")))); cliff.position.set(p.x, 110, p.y - 36);
+      const ledge = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 170, 24, 72), lambert("#3d7a36")))); ledge.position.set(p.x, 222, p.y - 36);
+      for (const ox of [-p.w * 0.45, p.w * 0.45]) {
+        const rk = add(shadow(new THREE.Mesh(new THREE.DodecahedronGeometry(42, 0), lambert("#6e685f", { flatShading: true }))));
+        rk.position.set(p.x + ox, 32, p.y - 4);
+      }
+      const stream = add(new THREE.Mesh(new THREE.PlaneGeometry(p.w, 220), new THREE.MeshBasicMaterial({ color: "#dff6ff", transparent: true, opacity: 0.88, side: THREE.DoubleSide })));
+      stream.position.set(p.x, 110, p.y); stream.userData.keep = true;
+      const foam = add(new THREE.Mesh(new THREE.CylinderGeometry(p.w * 0.45, p.w * 0.55, 16, 18), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.65 })));
+      foam.position.set(p.x, 8, p.y + 18); foam.userData.keep = true;
+      world.fallsFx.push({ stream, foam, x: p.x, y: p.y });
     }
     if (p.kind === "cheenavala") add(buildNet(p));
     if (p.kind === "npc") {
@@ -812,6 +890,44 @@ function buildWorld(map, decoys = false) {
   for (const ap of map.airports || []) {
     const sp = add(textSprite([[`✈️ ${ap.name}`, 28, "#ffffff"], [ap.ml, 22, "#ffe066"]], 512, 110));
     sp.scale.set(360, 78, 1); sp.position.set(ap.x + 260, 240, ap.y);
+    if (ap.runway) {
+      const rw = ap.runway, lMat = new THREE.MeshBasicMaterial({ color: "#ffe066", fog: false });
+      for (let ry = rw.y + 60; ry <= rw.y + rw.h - 60; ry += 180) {
+        for (const rx of [rw.x + 10, rw.x + rw.w - 10]) {
+          const lt = add(new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), lMat)); lt.position.set(rx, 4, ry);
+        }
+      }
+    }
+  }
+  for (const pm of map.pumps || []) {
+    const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(110, 12, 80), lambert("#d62839")))); roof.position.set(pm.x, 76, pm.y);
+    const band = add(new THREE.Mesh(new THREE.BoxGeometry(112, 5, 82), lambert("#f2c12e"))); band.position.set(pm.x, 72, pm.y);
+    for (const [ox, oz] of [[-42, -30], [42, -30], [-42, 30], [42, 30]]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 72, 8), lambert("#eee"))); p.position.set(pm.x + ox, 36, pm.y + oz); }
+    for (const ox of [-20, 20]) { const d = add(new THREE.Mesh(new THREE.BoxGeometry(14, 34, 14), lambert("#2a4fa8"))); d.position.set(pm.x + ox, 17, pm.y); }
+  }
+  world.train = null;
+  if (map.railway && map.railway.length > 1) {
+    const tg = new THREE.Group();
+    const eng = new THREE.Mesh(new THREE.BoxGeometry(150, 52, 48), lambert("#f4f1e6")); eng.position.set(0, 30, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(152, 12, 50), lambert("#2a4fa8")); stripe.position.set(0, 28, 0);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(28, 42, 8), lambert("#2a4fa8")); nose.rotation.z = -Math.PI / 2; nose.position.set(92, 26, 0);
+    const c1 = new THREE.Mesh(new THREE.BoxGeometry(140, 48, 46), lambert("#e8ecf0")); c1.position.set(-165, 28, 0);
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(142, 10, 48), lambert("#2a4fa8")); s1.position.set(-165, 28, 0);
+    tg.add(eng, stripe, nose, c1, s1);
+    tg.userData.keep = true; add(tg); world.train = tg;
+  }
+  if (!world.gpsBeam) {
+    const gb = new THREE.Group();
+    const bm = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 1400, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#00e5ff", transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    bm.position.y = 700; gb.add(bm); gb.visible = false; scene.add(gb); world.gpsBeam = gb;
+  }
+  for (const pt of map.portals || []) {
+    const ring = add(new THREE.Mesh(new THREE.RingGeometry(pt.r - 12, pt.r, 40), new THREE.MeshBasicMaterial({ color: pt.color, side: THREE.DoubleSide })));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(pt.x, 2.5, pt.y);
+    const disc = add(new THREE.Mesh(new THREE.CircleGeometry(pt.r - 12, 40), new THREE.MeshBasicMaterial({ color: pt.color, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })));
+    disc.rotation.x = -Math.PI / 2; disc.position.set(pt.x, 2, pt.y);
+    const sp = add(textSprite([[`${pt.emoji} ${pt.name}`, 30, "#ffffff"], [`${pt.ml} · Press E to Join`, 22, "#ffe066"]], 440, 104));
+    sp.scale.set(250, 60, 1); sp.position.set(pt.x, 125, pt.y);
   }
   if (map.jail && !map.police) {
     const J = map.jail, bar = new THREE.CylinderGeometry(2, 2, 70, 6);
@@ -1482,6 +1598,9 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR") wantReload = true;
   if (e.code === "KeyQ") { if (curMode === "police") wantAbility = true; else wantSwap = true; }
   if (e.code === "KeyE") pressE();
+  if (e.code === "KeyX" && curMode === "adventure") { audioInit(); sfx("horn"); }
+  if (e.code === "KeyB" && curMode === "adventure") socket.emit("taxi", (r) => { if (r && r.ok && r.cancelled) pushFeed("🚕 Taxi ride cancelled", "info"); });
+  if (e.code === "KeyK" && curMode === "adventure") socket.emit("fish", (r) => { if (r && !r.ok && r.why === "water") pushFeed("🎣 Go near the sea, lake, or a boat to fish!", "info"); });
   if (e.code === "KeyG" && (curMode === "shoot" || curMode === "zombie" || curMode === "adventure")) { e.preventDefault(); toggleGtaWheel(); return; }
   if (curMode !== "hide" && /^Digit[1-9]$/.test(e.code) && (curMode === "shoot" || curMode === "zombie" || curMode === "adventure")) {
     const ownedW = store.get("owned-w", ["pistol"]);
@@ -1576,6 +1695,13 @@ $("#swapBtn").onclick = () => (wantSwap = true);
 $("#carBtn").onclick = () => pressE();
 let wantAbility = false, lastFireDown = false;
 function pressE() {
+  if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
+  if (curMode === "adventure" && actKind === "house" && actStore) {
+    wallet = store.get("wallet", 0);
+    if (wallet < actStore.price) { pushFeed(`Need ${actStore.price} 🪙 to buy ${actStore.name}!`, "info"); return; }
+    socket.emit("buy_house", actStore.id, (r) => { if (r && r.ok) { store.set("wallet", wallet - actStore.price); } });
+    return;
+  }
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
   wantE = true;
 }
@@ -1689,6 +1815,15 @@ function sfx(kind, x, y, arg) {
     o.type = "sine"; o.frequency.setValueAtTime(1400, t); o.frequency.linearRampToValueAtTime(2100, t + 0.18); o.frequency.linearRampToValueAtTime(1500, t + 0.4);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.9, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.5);
+    return;
+  }
+  if (kind === "horn") {
+    for (const f of [340, 425]) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sawtooth"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3);
+    }
     return;
   }
   if (kind === "drum") {
@@ -1812,6 +1947,22 @@ function carPrompt() {
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
   if (MAP.adventure) {
+    const hs = nearest(MAP.forSale, 160);
+    if (hs) {
+      actKind = "house"; actStore = hs;
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
+      $("#carTip").innerHTML = `Press ${k("E")} to buy 🏡 ${hs.name} (${hs.price} 🪙)`;
+      $("#carBtn").textContent = `🏡 Buy (${hs.price}🪙)`;
+      return;
+    }
+    const rsn = nearest(MAP.stations, 180);
+    if (rsn) {
+      actKind = "store"; actStore = { ...rsn, kind: "station" };
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
+      $("#carTip").innerHTML = `Press ${k("E")} for Kerala Express Train 🚆`;
+      $("#carBtn").textContent = "🚆 Train";
+      return;
+    }
     const st = nearest(MAP.jobs, 80), sto = !st && nearest(MAP.stores, 130);
     if (st) {
       const J = SK.JOBS[st.kind];
@@ -1857,7 +2008,8 @@ function driveFrame(nowP, dt, mine) {
       Object.assign(myDrive, { x: car[2], y: car[3], h: car[4], s: car[5], alt: car[10] || 0, vx: Math.cos(car[4]) * car[5], vy: Math.sin(car[4]) * car[5], sw: 0, veh: car[1], id: car[0], rs: car[7], ready: true });
     } else {
       const n = Math.max(1, Math.ceil(realDt / (1 / 60)));
-      for (let i = 0; i < n; i++) SK.driveStep(MAP, myDrive, inp.th, inp.st, realDt / n);
+      const boost = (keys.has("ShiftLeft") || keys.has("ShiftRight")) && inp.th > 0 ? 1.4 : 1;
+      for (let i = 0; i < n; i++) SK.driveStep(MAP, myDrive, inp.th * boost, inp.st, realDt / n);
     }
     me.x = myDrive.x; me.y = myDrive.y;
   }
@@ -1865,11 +2017,13 @@ function driveFrame(nowP, dt, mine) {
     socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: riding ? 0 : inp.th, st: riding ? 0 : inp.st, e: wantE, fire: false, cs: myDrive.ready && !riding ? [Math.round(myDrive.x * 10) / 10, Math.round(myDrive.y * 10) / 10, +myDrive.h.toFixed(3), Math.round(myDrive.s), Math.round(myDrive.alt || 0)] : undefined });
     wantE = false; lastSend = nowP;
   }
-  if (curMode === "police") updatePoliceHud(mine); else { updateAdvHud(mine); updateWeatherFx(dt); }
+  if (curMode === "police") updatePoliceHud(mine); else { updateAdvHud(mine); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); }
   $("#rSpeed").textContent = Math.round(Math.abs(myDrive.s) * 0.2);
   $("#carTip").classList.remove("hidden");
   const V = VEHICLES[myDrive.veh] || VEHICLES.jeep;
-  $("#carTip").innerHTML = mine.ar ? "🚔 Under Arrest! Police are driving you to Central Jail…" : riding ? `Riding in the ${V.emoji} ${V.name} · ${k("E")} to get out` : `Driving ${V.emoji}${car && V.seats > 1 ? ` · ${1 + (car[8] || 0)}/${V.seats} aboard` : ""} · ${k("E")} to get out`;
+  const fuelTxt = car && car[11] != null ? ` · ⛽ ${car[11]}%` : "";
+  const boatTip = (myDrive.veh === "boat" || myDrive.veh === "houseboat") ? ` · ${k("K")} fish` : "";
+  $("#carTip").innerHTML = mine.ar ? "🚔 Under Arrest! Police are driving you to Central Jail…" : riding ? `Riding in the ${V.emoji} ${V.name} · ${k("E")} to get out` : `Driving ${V.emoji}${fuelTxt} · ${k("Shift")} boost · ${k("B")} taxi · ${k("X")} horn${boatTip} · ${k("E")} exit`;
   $("#carBtn").classList.toggle("hidden", !!mine.ar); $("#carBtn").textContent = "🚶 Get out";
   // other people + all vehicles
   for (const p0 of interpPlayers()) {
@@ -2154,7 +2308,7 @@ function frame(nowP) {
   for (const [id, m] of mangoMeshes) if (!live.has(id)) { scene.remove(m); mangoMeshes.delete(id); }
 
   if (polFx) updatePoliceFx(nowP);
-  if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); }
+  if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); }
   updateFx(nowP);
   updateCamera(dt);
   renderer.render(scene, camera);
@@ -2164,6 +2318,8 @@ function frame(nowP) {
 // ---------------- HUD ----------------
 function updateHud(s) {
   const mine = s.players.find((p) => p.id === myId);
+  $("#leaveBtn").textContent = advReturn && curMode !== "adventure" ? "🗺️ Back to Adventure" : "Leave";
+  $("#backAdvBtn").classList.toggle("hidden", !(advReturn && curMode !== "adventure" && s.phase === "results"));
   if (!mine) return;
   const secs = Math.ceil(s.timeLeft / 1000);
   const live = s.phase === "playing" || s.phase === "seeking" || s.phase === "hiding";
@@ -2238,7 +2394,7 @@ function openStore(sto) {
   if (document.pointerLockElement) document.exitPointerLock();
   keys.clear(); mouseDown = false;
   bankCoins();
-  $("#stTitle").innerHTML = sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
+  $("#stTitle").innerHTML = sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : sto.kind === "station" ? `${esc(sto.name)} <span lang="ml">തീവണ്ടി</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
   $("#stDressRow").classList.toggle("hidden", sto.kind !== "kada");
   $("#stMsg").textContent = "";
   renderStore();
@@ -2252,6 +2408,16 @@ function renderStore() {
   const en = mine ? mine.en ?? 100 : 100;
   $("#stWallet").textContent = wallet;
   $("#stEn").style.width = `${en}%`; $("#stEnTxt").textContent = Math.round(en);
+  if (storeAt.kind === "station") {
+    const FARE = 10;
+    $("#stFoods").innerHTML = (MAP.stations || []).filter((s) => s.id !== storeAt.id).map((s) => `
+      <button class="food" data-train="${s.id}" ${wallet < FARE ? "data-poor" : ""}>
+        <span class="fem">🚆</span><b>${esc(s.name)}</b><span lang="ml">${esc(s.ml)}</span>
+        <small>Kerala Express</small><em>${FARE} 🪙</em>
+      </button>`).join("");
+    $("#stMine").innerHTML = `<span class="mine on">🚆 Kerala Railway · ${wallet >= FARE ? "Ready to board" : `Need ${FARE} 🪙`}</span>`;
+    return;
+  }
   if (storeAt.kind === "airport") {
     const TICKET = 80;
     $("#stFoods").innerHTML = (MAP.airports || []).filter((a) => a.id !== storeAt.airportId).map((a) => `
@@ -2293,6 +2459,18 @@ document.addEventListener("click", (e) => {
         setTimeout(() => renderStore(), 150);
       });
     }, 2000);
+    return;
+  }
+  const tBtn = e.target.closest("[data-train]");
+  if (tBtn) {
+    const FARE = 10;
+    wallet = store.get("wallet", 0);
+    if (wallet < FARE) { $("#stMsg").textContent = `Need ${FARE} 🪙 for a train ticket!`; return; }
+    socket.emit("train_go", tBtn.dataset.train, (res) => {
+      if (!res || !res.ok) { $("#stMsg").textContent = "Come closer to the railway station."; return; }
+      wallet = store.get("wallet", 0) - FARE; store.set("wallet", wallet);
+      closeStore();
+    });
     return;
   }
   const fBtn = e.target.closest("[data-fly]");
@@ -2345,7 +2523,97 @@ function updateJobHud(mine) {
   jobBeam.children[0].material.opacity = 0.22 + Math.sin(performance.now() / 260) * 0.1;
 }
 
+function buildZooAnimal(kind) {
+  if (kind === "elephant") return buildAana();
+  const g = new THREE.Group();
+  if (kind === "peacock") {
+    const body = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), lambert("#1a5fb4")); body.scale.set(1.4, 1, 0.9); body.position.y = 14;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 12, 8), lambert("#1a5fb4")); neck.position.set(7, 22, 0);
+    const tail = new THREE.Mesh(new THREE.CircleGeometry(18, 12, 0, Math.PI), lambert("#2e9e5b", { side: THREE.DoubleSide })); tail.position.set(-10, 20, 0); tail.rotation.y = Math.PI / 2;
+    g.add(body, neck, tail); return g;
+  }
+  const col = kind === "lion" ? "#d49b38" : kind === "tiger" ? "#e87624" : "#b88450";
+  const body = new THREE.Mesh(new THREE.BoxGeometry(30, 14, 14), lambert(col)); body.position.y = 18;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(12, 11, 11), lambert(col)); head.position.set(18, 25, 0);
+  g.add(body, head);
+  for (const [lx, lz] of [[10, -5], [10, 5], [-10, -5], [-10, 5]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(4, 14, 4), lambert(col)); leg.position.set(lx, 7, lz); g.add(leg);
+  }
+  if (kind === "lion") { const mane = new THREE.Mesh(new THREE.SphereGeometry(9, 10, 8), lambert("#5a3214")); mane.position.set(14, 25, 0); g.add(mane); }
+  if (kind === "tiger") { for (const sx of [-6, 0, 6]) { const st = new THREE.Mesh(new THREE.BoxGeometry(2.5, 14.5, 14.5), lambert("#1c1c1c")); st.position.set(sx, 18, 0); g.add(st); } }
+  if (kind === "deer") { for (const az of [-3, 3]) { const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 10, 6), lambert("#5a3a1e")); ant.position.set(18, 34, az); g.add(ant); } }
+  return g;
+}
+function buildBird(col) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(3, 12, 6), lambert(col)); body.rotation.z = -Math.PI / 2;
+  const wL = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 14), lambert(col)); wL.position.set(0, 1, -7); wL.userData.wing = 1;
+  const wR = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 14), lambert(col)); wR.position.set(0, 1, 7); wR.userData.wing = -1;
+  g.add(body, wL, wR);
+  return g;
+}
+function buildCritter(kind) {
+  const g = new THREE.Group();
+  const isCow = kind === "cow";
+  const col = isCow ? "#f4f1e6" : "#a86832";
+  const body = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 34 : 20, isCow ? 18 : 10, isCow ? 16 : 9), lambert(col)); body.position.y = isCow ? 18 : 11;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 12 : 9, isCow ? 11 : 8, isCow ? 11 : 8), lambert(isCow ? "#5a3a22" : col)); head.position.set(isCow ? 20 : 12, isCow ? 24 : 16, 0);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 2), lambert(col)); tail.position.set(isCow ? -20 : -12, isCow ? 22 : 14, 0); tail.rotation.z = 0.5;
+  g.add(body, head, tail);
+  for (const [lx, lz] of [[isCow ? 11 : 7, isCow ? -5 : -3], [isCow ? 11 : 7, isCow ? 5 : 3], [isCow ? -11 : -7, isCow ? -5 : -3], [isCow ? -11 : -7, isCow ? 5 : 3]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 4 : 2.5, isCow ? 12 : 8, isCow ? 4 : 2.5), lambert(col)); leg.position.set(lx, isCow ? 6 : 4, lz); g.add(leg);
+  }
+  return g;
+}
+const critterMeshes = new Map();
+function renderCritters(nowP) {
+  const live = new Set();
+  for (const [id, kind, x, y, a, scared] of (latest && latest.critters) || []) {
+    live.add(id);
+    let m = critterMeshes.get(id);
+    if (!m) { m = buildCritter(kind); scene.add(m); critterMeshes.set(id, m); }
+    m.position.set(x, SK.heightAt(MAP, x, y) + (scared ? Math.abs(Math.sin(nowP / 70)) * 6 : 0), y);
+    m.rotation.y = -a;
+  }
+  for (const [id, m] of critterMeshes) if (!live.has(id)) { scene.remove(m); critterMeshes.delete(id); }
+}
+
 function animateNpcs(nowP) {
+  for (const b of world.birds || []) {
+    const t = nowP / 1000 * b.sp + b.ph;
+    const bx = me.x + b.ox + Math.cos(t) * 420, bz = me.y + b.oz + Math.sin(t) * 420;
+    b.mesh.position.set(bx, SK.heightAt(MAP, bx, bz) + b.h + Math.sin(t * 2) * 18, bz);
+    b.mesh.rotation.y = -t - Math.PI / 2;
+    const flap = Math.sin(nowP / 90 + b.ph) * 0.55;
+    for (const c of b.mesh.children) if (c.userData.wing) c.rotation.x = flap * c.userData.wing;
+  }
+  for (const f of world.fallsFx || []) {
+    if (Math.hypot(f.x - me.x, f.y - me.y) > 4500) continue;
+    const s = 0.85 + Math.sin(nowP / 110) * 0.08;
+    f.stream.material.opacity = 0.78 + Math.sin(nowP / 95) * 0.14;
+    f.foam.scale.set(s, 1 + Math.sin(nowP / 140) * 0.25, s);
+  }
+  if (MAP.coastX) {
+    if (!world.seaWave) {
+      const g = new THREE.PlaneGeometry(55, 2400, 1, 24);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.42, depthWrite: false });
+      world.seaWave = new THREE.Mesh(g, m);
+      world.seaWave.userData.keep = true;
+      worldGroup.add(world.seaWave);
+    }
+    const cy = Math.max(1200, Math.min(MAP.world.h - 1200, me.y));
+    const swell = Math.sin(nowP / 520) * 18;
+    const pos = world.seaWave.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const lz = pos.getZ(i);
+      const baseX = i % 2 === 0 ? -24 : 24;
+      pos.setX(i, MAP.coastX(cy + lz) + baseX + swell);
+    }
+    pos.needsUpdate = true;
+    world.seaWave.position.set(0, 4.2, cy);
+    world.seaWave.material.opacity = 0.28 + Math.max(0, Math.sin(nowP / 520)) * 0.28;
+  }
   for (const n of world.npcs || []) {
     if (Math.hypot(n.x - me.x, n.y - me.y) > 2200) continue;
     const baseY = SK.heightAt(MAP, n.x, n.y);
@@ -2411,13 +2679,51 @@ $("#gtaWheel").addEventListener("click", (e) => {
 });
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
+  if (world.train && latest && latest.tr) {
+    const [tx, ty, th] = latest.tr;
+    world.train.position.set(tx, SK.heightAt(MAP, tx, ty), ty);
+    world.train.rotation.y = -th;
+  }
+  if (world.gpsBeam) {
+    const wp = (latest && latest.tx) ? { x: latest.tx[0], y: latest.tx[1] } : window.advWaypoint;
+    world.gpsBeam.visible = !!wp;
+    if (wp) {
+      world.gpsBeam.position.set(wp.x, SK.heightAt(MAP, wp.x, wp.y), wp.y);
+      if (window.advWaypoint && !latest?.tx && Math.hypot(me.x - wp.x, me.y - wp.y) < 160) window.advWaypoint = null;
+    }
+  }
   const w = (latest && latest.w) || "clear";
+  const tod = (latest && latest.tod != null) ? latest.tod : 0.28;
+  const isNight = tod > 0.82 || tod < 0.12;
+  const isSunset = (tod >= 0.68 && tod <= 0.82) || (tod >= 0.12 && tod <= 0.18);
   const airBoost = (myDrive.alt || 0) > 80 ? 2500 : 0;
+  const baseSky = isNight ? "#0d1a33" : isSunset ? "#efb07a" : "#cfe9f3";
   const cfg = {
-    clear: { sky: "#cfe9f3", near: 3500 + airBoost, far: 7500 + airBoost },
-    rain:  { sky: "#7e96a8", near: 2200 + airBoost, far: 5400 + airBoost },
-    mist:  { sky: "#dce9ed", near: 1400 + airBoost, far: 4200 + airBoost },
-  }[w] || { sky: "#cfe9f3", near: 3500, far: 7500 };
+    clear: { sky: baseSky, near: (isNight ? 2400 : 3500) + airBoost, far: (isNight ? 5800 : 7500) + airBoost },
+    rain:  { sky: isNight ? "#0a1326" : "#7e96a8", near: 2200 + airBoost, far: 5400 + airBoost },
+    mist:  { sky: isNight ? "#111f38" : "#dce9ed", near: 1400 + airBoost, far: 4200 + airBoost },
+  }[w] || { sky: baseSky, near: 3500, far: 7500 };
+  hemi.intensity = isNight ? 0.32 : isSunset ? 0.85 : 1.15;
+  sun.intensity = isNight ? 0.35 : isSunset ? 1.45 : 2.0;
+  // Monsoon lightning & thunder during rain
+  if (w === "rain") {
+    if (!updateWeatherFx.lAt) updateWeatherFx.lAt = performance.now() + 6000 + Math.random() * 12000;
+    const nowP = performance.now();
+    if (nowP > updateWeatherFx.lAt) {
+      updateWeatherFx.lAt = nowP + 8000 + Math.random() * 15000;
+      updateWeatherFx.flashUntil = nowP + 160;
+      sfx("boom", me.x, me.y);
+    }
+    if (nowP < (updateWeatherFx.flashUntil || 0)) { hemi.intensity = 3.2; scene.background.set("#e8f2ff"); }
+  }
+  // Thrissur Pooram nighttime fireworks
+  if (isNight && MAP.landmarks) {
+    const rd = MAP.landmarks.find((l) => l.id === "round");
+    if (rd && Math.hypot(rd.x - me.x, rd.y - me.y) < 4200 && performance.now() > (updateWeatherFx.fwAt || 0)) {
+      updateWeatherFx.fwAt = performance.now() + 2200 + Math.random() * 1800;
+      fxBoom(rd.x + (Math.random() - 0.5) * 400, rd.y + (Math.random() - 0.5) * 400, 120);
+    }
+  }
   scene.background.lerp(new THREE.Color(cfg.sky), Math.min(1, dt * 1.5));
   scene.fog.color.copy(scene.background);
   scene.fog.near += (cfg.near - scene.fog.near) * Math.min(1, dt * 1.5);
@@ -2443,6 +2749,8 @@ function updateWeatherFx(dt) {
 }
 $("#jailFineBtn").onclick = () => socket.emit("jail", "fine", (r) => { if (r && !r.ok && r.why === "coins") pushFeed("Need ₹100 coins to pay the fine!", "info"); });
 $("#jailWorkBtn").onclick = () => socket.emit("jail", "work", () => {});
+$("#phJoinBtn").onclick = () => socket.emit("portal_join", false, () => {});
+$("#phStartBtn").onclick = () => socket.emit("portal_join", true, () => {});
 
 function updateAdvHud(mine) {
   if (storeAt && Math.hypot(storeAt.x - me.x, storeAt.y - me.y) > 220) closeStore();
@@ -2456,11 +2764,25 @@ function updateAdvHud(mine) {
   const it = mine.it || [0, 0, 0, 0];
   const wIcon = { clear: "☀️ വെയിൽ", rain: "🌧️ മഴ", mist: "🌫️ തണുപ്പ്" }[latest.w || "clear"] || "☀️";
   $("#advItems").innerHTML = `${wIcon} · 🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0} places${mine.wn ? " · 🚨 <b>WANTED</b>" : ""}`;
+  // Top compass bar + distance to Taxi / GPS Waypoint
+  const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+  const di = Math.round((((view.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
+  const tgt = latest.tx ? { x: latest.tx[0], y: latest.tx[1], lbl: `🚕 ${latest.tx[2]}` } : window.advWaypoint ? { x: window.advWaypoint.x, y: window.advWaypoint.y, lbl: "📍 GPS" } : null;
+  $("#compass").classList.remove("hidden");
+  $("#compass").textContent = tgt ? `🧭 ${dirs[di]} · ${tgt.lbl} (${Math.round(Math.hypot(tgt.x - me.x, tgt.y - me.y) / 40)}m)` : `🧭 ${dirs[di]} · Kerala 5 km`;
   const jailed = (mine.jl || 0) > 0;
   $("#jailHud").classList.toggle("hidden", !jailed);
   if (jailed) {
     $("#jailTitle").textContent = `🔒 Central Jail · ${mine.jl}s left`;
     $("#jailFineBtn").disabled = (mine.co || 0) < 100;
+  }
+  const pt = latest && latest.portal;
+  $("#portalHud").classList.toggle("hidden", !pt);
+  if (pt) {
+    const info = (MAP.portals || []).find((q) => q.game === pt.g) || { emoji: "🎮", name: pt.g };
+    $("#phTitle").textContent = `${info.emoji} ${info.name} Counter`;
+    $("#phMeta").textContent = `${pt.in} in ring · ${pt.r}/${pt.in} ready${pt.me ? " (You are ready ✅)" : ""}`;
+    $("#phJoinBtn").textContent = pt.me ? "✅ Ready!" : "✅ Join (E)";
   }
   const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.u0 || me.x - MAP.coastX(me.y) >= r.u0));
   const name = reg ? reg.name : "";
@@ -2733,6 +3055,15 @@ function drawLocalMinimap() {
       const a = Math.atan2(ly - 40, lx - 90), ex = 90 + Math.cos(a) * 80, ey = 40 + Math.sin(a) * 50;
       mmx.save(); mmx.translate(Math.max(8, Math.min(172, ex)), Math.max(8, Math.min(112, ey))); mmx.rotate(a);
       mmx.fillStyle = "#ffd34a"; mmx.beginPath(); mmx.moveTo(8, 0); mmx.lineTo(-6, -6); mmx.lineTo(-6, 6); mmx.closePath(); mmx.fill(); mmx.restore();
+    }
+  }
+  if (window.advWaypoint) {
+    const wp = window.advWaypoint, lx = (wp.x - x0) * k, ly = (wp.y - y0) * k;
+    if (lx > 0 && lx < 180 && ly > 0 && ly < 120) { mmx.font = "14px serif"; mmx.fillText("📍", lx, ly + 5); }
+    else {
+      const a = Math.atan2(ly - 60, lx - 90), ex = 90 + Math.cos(a) * 80, ey = 60 + Math.sin(a) * 50;
+      mmx.save(); mmx.translate(Math.max(8, Math.min(172, ex)), Math.max(8, Math.min(112, ey))); mmx.rotate(a);
+      mmx.fillStyle = "#00e5ff"; mmx.beginPath(); mmx.moveTo(8, 0); mmx.lineTo(-6, -6); mmx.lineTo(-6, 6); mmx.closePath(); mmx.fill(); mmx.restore();
     }
   }
   mmx.save(); mmx.translate((me.x - x0) * k, (me.y - y0) * k); mmx.rotate(view.yaw);

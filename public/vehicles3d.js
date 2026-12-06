@@ -137,6 +137,7 @@ const SEATS = {
   jeep: JEEP, pjeep: JEEP, kjeep: JEEP,
   auto: [[-12, 34, -8], [-12, 34, 8]], bike: [[-19, 28, 0]], scooty: [[-18, 31, 0]], bus: [],
   boat: [[-6, 18, 10], [-26, 18, -10], [-26, 18, 10]],
+  houseboat: [[-8, 22, 12], [-28, 22, -12], [-28, 22, 12]],
   plane: [],
   heli: [[8, 22, 10], [-14, 22, -10], [-14, 22, 10]],
 };
@@ -237,7 +238,23 @@ function heli(color) {
   return g;
 }
 
-const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep, boat, plane, heli };
+function houseboat(color) {
+  const g = new THREE.Group();
+  const hull = box(128, 16, 52, "#5c3a1e"); hull.position.set(0, 8, 0);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(26, 36, 4), mat("#5c3a1e"));
+  bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(1, 1, 0.5); bow.position.set(80, 11, 0);
+  const deck = box(114, 4, 46, "#8a5a32"); deck.position.set(-2, 17, 0);
+  const cabin = box(72, 26, 38, "#c8a264"); cabin.position.set(-14, 32, 0);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(23, 23, 82, 10, 1, false, 0, Math.PI), mat("#a67c46"));
+  roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI / 2; roof.position.set(-14, 45, 0);
+  const stripe = box(120, 4, 53, color); stripe.position.set(0, 12, 0);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#ffe066")); lamp.position.set(60, 26, 0);
+  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(34, 18, 0);
+  g.add(hull, bow, deck, cabin, roof, stripe, lamp, driver);
+  return g;
+}
+
+const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep, boat, houseboat, plane, heli };
 
 export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);

@@ -73,7 +73,19 @@
 
   // ---------------- full map view ----------------
   let fmMap = null, fmOpen = false, fmState = null, fmRaf = 0;
-  const base = () => $("#fmBase"), live = () => $("#fmLive");
+  let fmZoom = 1, fmPanX = 0, fmPanY = 0, fmDrag = null;
+  const base = () => $("#fmBase"), live = () => $("#fmLive"), stage = () => $("#fmStage");
+
+  function applyFmTransform() {
+    const st = stage(); if (!st) return;
+    st.style.transform = `translate(${fmPanX}px, ${fmPanY}px) scale(${fmZoom})`;
+    const rb = $("#fmReset"); if (rb) rb.textContent = `${fmZoom.toFixed(1).replace(/\.0$/, "")}x`;
+  }
+  function setFmZoom(z) {
+    fmZoom = Math.max(1, Math.min(10, z));
+    if (fmZoom === 1) { fmPanX = 0; fmPanY = 0; }
+    applyFmTransform();
+  }
 
   function sizeFull(map) {
     const maxW = Math.min(innerWidth - 40, 1100), maxH = innerHeight - 130;
@@ -83,6 +95,7 @@
 
   function openFull(map, getState) {
     fmMap = map; fmState = getState; fmOpen = true;
+    fmZoom = 1; fmPanX = 0; fmPanY = 0; applyFmTransform();
     const { w, h } = sizeFull(map);
     for (const c of [base(), live()]) { c.width = w; c.height = h; c.style.width = w + "px"; c.style.height = h + "px"; }
     MapDraw.drawOverview(map, base(), { labels: true });
@@ -123,6 +136,12 @@
     }
     if (st.me) {
       const t = performance.now() / 400;
+      if (window.advWaypoint) {
+        const wx = window.advWaypoint.x * sx, wy = window.advWaypoint.y * sy;
+        g.save(); g.setLineDash([5, 5]); g.strokeStyle = "#00e5ff"; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(st.me.x * sx, st.me.y * sy); g.lineTo(wx, wy); g.stroke(); g.restore();
+        g.font = "16px serif"; g.textAlign = "center"; g.fillText("📍", wx, wy + 5);
+      }
       g.strokeStyle = `rgba(255,255,255,${0.4 + Math.sin(t) * 0.3})`; g.lineWidth = 2;
       g.beginPath(); g.arc(st.me.x * sx, st.me.y * sy, 14 + Math.sin(t) * 3, 0, Math.PI * 2); g.stroke();
       g.save(); g.translate(st.me.x * sx, st.me.y * sy); g.rotate(st.me.a);
@@ -132,7 +151,39 @@
     }
   }
 
-  document.addEventListener("click", (e) => { if (e.target.id === "fmClose" || e.target.id === "fullmap") closeFull(); });
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "fmClose" || e.target.id === "fullmap") closeFull();
+    if (e.target.id === "fmIn") setFmZoom(fmZoom * 1.45);
+    if (e.target.id === "fmOut") setFmZoom(fmZoom / 1.45);
+    if (e.target.id === "fmReset") setFmZoom(1);
+  });
+  document.addEventListener("wheel", (e) => {
+    if (!fmOpen || !e.target.closest("#fmWrap")) return;
+    e.preventDefault();
+    setFmZoom(fmZoom * (e.deltaY < 0 ? 1.25 : 0.8));
+  }, { passive: false });
+  document.addEventListener("mousedown", (e) => {
+    if (!fmOpen || !e.target.closest("#fmWrap")) return;
+    fmDrag = { x: e.clientX, y: e.clientY, px: fmPanX, py: fmPanY, moved: false };
+  });
+  addEventListener("mousemove", (e) => {
+    if (!fmDrag) return;
+    const dx = e.clientX - fmDrag.x, dy = e.clientY - fmDrag.y;
+    if (Math.hypot(dx, dy) > 4) fmDrag.moved = true;
+    fmPanX = fmDrag.px + dx;
+    fmPanY = fmDrag.py + dy;
+    applyFmTransform();
+  });
+  addEventListener("mouseup", (e) => {
+    if (fmDrag && !fmDrag.moved && fmOpen && fmMap && fmMap.adventure && e.target.closest("#fmWrap")) {
+      const r = live().getBoundingClientRect();
+      const wx = Math.round(((e.clientX - r.left) / r.width) * fmMap.world.w);
+      const wy = Math.round(((e.clientY - r.top) / r.height) * fmMap.world.h);
+      if (e.button === 2 || (window.advWaypoint && Math.hypot(window.advWaypoint.x - wx, window.advWaypoint.y - wy) < 1800)) window.advWaypoint = null;
+      else window.advWaypoint = { x: wx, y: wy };
+    }
+    fmDrag = null;
+  });
   addEventListener("resize", () => { if (fmOpen) openFull(fmMap, fmState); });
 
   window.MapUI = {

@@ -318,6 +318,7 @@
     kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, seats: 4, desc: "Four seats, the getaway car" },
     bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, seats: 8, desc: "Slow, but pushes everyone out of the way" },
     boat:   { id: "boat",   name: "Speedboat",     ml: "ബോട്ട്",  emoji: "🚤", max: 680, accel: 500, turn: 2.4, grip: 0.78, r: 32, mass: 2.2, seats: 4, water: true, advOnly: true, desc: "Fast across Kerala's sea and backwaters" },
+    houseboat: { id: "houseboat", name: "Kettuvallam", ml: "കെട്ടുവള്ളം", emoji: "⛵", max: 390, accel: 260, turn: 1.5, grip: 0.88, r: 44, mass: 4.0, seats: 8, water: true, advOnly: true, desc: "Traditional Kerala houseboat for cruising the backwaters" },
     plane:  { id: "plane",  name: "Aeroplane",     ml: "വിമാനം",  emoji: "✈️", max: 1450, accel: 580, turn: 1.5, grip: 0.9, r: 46, mass: 4.5, seats: 6, air: true, advOnly: true, desc: "Flies high from airport to airport across Kerala" },
     heli:   { id: "heli",   name: "Helicopter",    ml: "ഹെലികോപ്റ്റർ", emoji: "🚁", max: 1050, accel: 620, turn: 2.7, grip: 0.96, r: 34, mass: 3.0, seats: 4, air: true, heli: true, advOnly: true, desc: "Hovers and flies over hills and towns" },
   };
@@ -564,9 +565,9 @@
         if (side === 2) { lat(x, y + t, t, a - t); lat(x, y + a + gap, t, a); }
         if (side === 3) { lat(x + s - t, y + t, t, a - t); lat(x + s - t, y + a + gap, t, a); }
       }
-      rects.push({ x: cx - 55, y: cy - 75, w: 110, h: 60, kind: "temple" }, { x: cx - 45, y: cy + 25, w: 90, h: 50, kind: "temple" });
-      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.3; props.push({ kind: "kuda", x: Math.round(cx + Math.cos(a) * 340), y: Math.round(cy + Math.sin(a) * 340), c: i }); }
-      for (const [ex, ey] of [[cx - 300, cy - 160], [cx + 300, cy - 160], [cx - 320, cy + 140], [cx + 320, cy + 140]]) props.push({ kind: "aana", x: ex, y: ey });
+      rects.push({ x: cx - 55, y: cy - 75, w: 110, h: 60, kind: "temple" }, { x: cx - 45, y: cy + 25, w: 90, h: 50, kind: "temple" }, { x: cx - 35, y: cy + 125, w: 70, h: 40, kind: "gopuram" });
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + 0.2; props.push({ kind: "kuda", x: Math.round(cx + Math.cos(a) * 345), y: Math.round(cy + Math.sin(a) * 345), c: i }); }
+      for (const [ex, ey] of [[cx - 300, cy - 160], [cx + 300, cy - 160], [cx - 320, cy + 140], [cx + 320, cy + 140], [cx - 180, cy - 310], [cx + 180, cy - 310]]) props.push({ kind: "aana", x: ex, y: ey });
       roads.push({ x: 910, y: 4080, w: cx - 470 - 910 + 10, h: 50 });
       lm("round", "Thrissur Round", "തൃശ്ശൂർ റൗണ്ട്", cx, cy - 470 + 60, 160);
       lm("vadakkunnathan", "Vadakkunnathan", "വടക്കുന്നാഥൻ", cx, cy, 170);
@@ -676,10 +677,10 @@
     // spawn points: along the highway and near each landmark
     for (let y = 150; y < H - 100; y += 260) for (const x of [700, 1050]) if (!blocked(x, y, 30)) map.spawns.push([x, y]);
     map.trees = trees.filter((t) => t.kind !== "palm" || !blocked(t.x, t.y, 30));
-    // ---------- reshape into Kerala's form: 2+ km scale (86,400 units ≈ 2.16 km), coast slanting NNW to SSE ----------
+    // ---------- reshape into Kerala's form: 5 km scale (201,600 units ≈ 5.04 km), coast slanting NNW to SSE ----------
     {
-      const S = 12, H2 = H * S, K = S / 2.25;
-      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 280 * Math.sin(y / 6500) + 130 * Math.sin(y / 2400);
+      const S = 28, H2 = H * S, K = S / 2.25;
+      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 340 * Math.sin(y / 15000) + 160 * Math.sin(y / 5500);
       const T = (x, y) => { const ny = y * S; return [coastX(ny) + (x - 260) * S, ny]; };
       // clusters that move as one piece so forts, temples and nets keep their shape
       const anchors = [[560, 470, 330], [580, 1250, 340], [480, 1980, 300], [1910, 1800, 300], [1500, 2990, 430], [2010, 2620, 340],
@@ -704,9 +705,17 @@
       map.floors = map.floors.filter((f) => !(f.kind === "sand" && f.h === H));
       for (const f of map.floors) { if (f.kind === "maidan") [f.cx, f.cy] = move(f.cx, f.cy); else moveRect(f); }
       map.floors.unshift({ kind: "sandpoly", pts: sandPts });
-      // national highway as a path along the coast; side roads stretch to their places
-      map.paths = [{ w: 80, pts: [] }];
+      // national highway + MC Road (midlands) + Hill Highway (east) + cross-connecting district roads
+      const eastX = (y) => coastX(y) + (2400 - 260) * S;
+      map.paths = [{ w: 80, pts: [] }, { w: 62, pts: [] }, { w: 54, pts: [] }];
       for (let y = -50; y <= H2 + 50; y += 120) map.paths[0].pts.push([coastX(y) + (870 - 260) * S, y]);
+      for (let y = Math.round(H2 * 0.28); y <= H2 - 200; y += 220) map.paths[1].pts.push([Math.round(coastX(y) + 6400 + Math.sin(y / 6000) * 900), y]);
+      for (let y = Math.round(H2 * 0.14); y <= Math.round(H2 * 0.92); y += 260) map.paths[2].pts.push([Math.round(eastX(y) - 2400 + Math.sin(y / 5000) * 600), y]);
+      for (const yf of [0.18, 0.34, 0.50, 0.66, 0.82]) {
+        const cy = Math.round(H2 * yf);
+        const x1 = Math.round(coastX(cy) + (870 - 260) * S), x2 = Math.round(eastX(cy) - 2400);
+        map.paths.push({ w: 48, pts: [[x1, cy], [Math.round((x1 + x2) / 2), cy + 120], [x2, cy]] });
+      }
       map.roads = map.roads.filter((r) => !(r.w === 80 && r.h === H)).map((r) => {
         const horiz = r.w >= r.h;
         const [ax] = T(r.x, r.y + r.h / 2), [bx] = T(r.x + r.w, r.y + r.h / 2);
@@ -725,7 +734,6 @@
       for (let y = 0; y <= H2; y += 300) maxX = Math.max(maxX, coastX(y) + (2400 - 260) * S);
       map.world = { w: Math.round(maxX + 150), h: H2 };
       const W2 = map.world.w;
-      const eastX = (y) => coastX(y) + (2400 - 260) * S;
       const sea = map.zones[0];
       const inSea = (x, y) => x < coastX(y) + 6;
       const blocked2 = (x, y, pad) => inSea(x, y) || x > eastX(y) - 30 || y < 40 || y > H2 - 40 ||
@@ -736,12 +744,12 @@
       // hills: the Western Ghats along the east edge, kunnu in the midlands
       const hills = [];
       const nearRect = (x, y, r) => map.rects.some((q) => Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 140 + Math.max(q.w, q.h) / 2);
-      for (let y = 200; y < H2 - 150; y += 500) {
-        const x = eastX(y) - 160 - kr() * 340, r = 420 + kr() * 240, h = 240 + kr() * 220;
+      for (let y = 300; y < H2 - 200; y += 900) {
+        const x = eastX(y) - 240 - kr() * 480, r = 620 + kr() * 320, h = 280 + kr() * 220;
         if (!nearRect(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
       }
-      for (let i = 0; i < 2000 && hills.length < Math.round(95 * K); i++) {
-        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1300 + kr() * (eastX(y) - coastX(y) - 1500), r = 250 + kr() * 260, h = 80 + kr() * 170;
+      for (let i = 0; i < 2400 && hills.length < Math.min(700, Math.round(95 * K)); i++) {
+        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1800 + kr() * (eastX(y) - coastX(y) - 2200), r = 350 + kr() * 340, h = 90 + kr() * 180;
         if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
         hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
       }
@@ -751,7 +759,7 @@
       const treeOk2 = (x, y) => !blocked2(x, y, 50) && !map.trees.some((t) => Math.abs(t.x - x) < 80 && Math.abs(t.y - y) < 80 && Math.hypot(t.x - x, t.y - y) < 80) && !map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
       const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50], palm: [10, 46] };
       const palakkad = map.regions.find((r) => r.name === "Palakkad");
-      for (let i = 0; i < 20000 && map.trees.length < Math.round(720 * K); i++) {
+      for (let i = 0; i < 24000 && map.trees.length < Math.min(4800, Math.round(720 * K)); i++) {
         const y = 60 + kr() * (H2 - 120);
         const coast = i % 3 === 0;
         const x = coast ? coastX(y) + 170 + kr() * 380 : coastX(y) + 200 + kr() * (eastX(y) - coastX(y) - 230);
@@ -814,6 +822,93 @@
         map.landmarks.push({ id: "jail", name: "Central Jail", ml: "സെൻട്രൽ ജയിൽ", x: J.workX, y: J.workY, r: 220 });
         map.labels.push([J.workX, J.y - 40, "🚔 Police & Jail"]);
         map.trees = map.trees.filter((t) => !(t.x > jx - 240 && t.x < J.x + J.w + 40 && t.y > jy - 220 && t.y < J.y + J.h + 40));
+      }
+      // Game Portals (Kalimuttam Counters): walk into any ring, press E to join with friends inside, and return here after!
+      {
+        const nh = (yf) => { const y = Math.round(H2 * yf); return [Math.round(coastX(y) + (870 - 260) * S - 240), y]; };
+        const PORTALS = [
+          { game: "vallam", name: "Vallamkali", ml: "വള്ളംകളി", emoji: "🚣", color: "#2b9fd6", yf: 0.78 },
+          { game: "kutti",  name: "Kuttiyum Kolum", ml: "കുട്ടിയും കോലും", emoji: "🏏", color: "#8bc34a", yf: 0.44 },
+          { game: "carrom", name: "Carrom", ml: "കാരംസ്", emoji: "🎯", color: "#f2c12e", yf: 0.28 },
+          { game: "gotti",  name: "Gotti Kali", ml: "ഗോട്ടികളി", emoji: "🔮", color: "#5cb85c", yf: 0.14 },
+          { game: "snakes", name: "Paambum Koniyum", ml: "പാമ്പും കോണിയും", emoji: "🐍", color: "#4caf50", yf: 0.65 },
+          { game: "ludo",   name: "Ludo", ml: "ലുഡോ", emoji: "🎲", color: "#ff7043", yf: 0.75 },
+          { game: "mono",   name: "Kachavadam", ml: "കച്ചവടം", emoji: "🏷️", color: "#29b6f6", yf: 0.69 },
+          { game: "onam",   name: "Onam Games", ml: "ഓണക്കളികൾ", emoji: "🎉", color: "#ffa726", yf: 0.56 },
+          { game: "race",   name: "Kerala Race", ml: "ഓട്ടം", emoji: "🏁", color: "#26c6da", yf: 0.39 },
+          { game: "police", name: "Kallanum Policum", ml: "കള്ളനും പോലീസും", emoji: "👮", color: "#5c6bc0", yf: 0.60 },
+          { game: "hide",   name: "Hide & Seek", ml: "ഒളിച്ചുകളി", emoji: "🙈", color: "#ffca28", yf: 0.71 },
+          { game: "zombie", name: "Zombie Kerala", ml: "സോംബി കേരളം", emoji: "🧟", color: "#9ccc65", yf: 0.24 },
+          { game: "shoot",  name: "Shooting Arena", ml: "വെടി", emoji: "🔫", color: "#ef5350", yf: 0.08 },
+        ];
+        map.portals = PORTALS.map((pt) => {
+          const [px, py] = nh(pt.yf);
+          map.flat.push({ x: px - 160, y: py - 160, w: 320, h: 320 });
+          map.labels.push([px, py - 135, `${pt.emoji} ${pt.name}`]);
+          return { ...pt, x: px, y: py, r: 120 };
+        });
+        map.trees = map.trees.filter((t) => !map.portals.some((pt) => Math.hypot(t.x - pt.x, t.y - pt.y) < 160));
+      }
+      // Thrissur Zoo & Wildlife Park (Puthur, east of Thrissur)
+      {
+        const zy = Math.round(H2 * 0.56);
+        const zx = Math.round(coastX(zy) + 8800);
+        map.flat.push({ x: zx - 420, y: zy - 360, w: 840, h: 720 });
+        map.roads.push({ x: Math.round(coastX(zy) + (870 - 260) * S), y: zy - 26, w: zx - 360 - Math.round(coastX(zy) + (870 - 260) * S), h: 52 });
+        // Zoo fence/walls around enclosures
+        map.rects.push({ x: zx - 360, y: zy - 300, w: 720, h: 18, kind: "hedge" });
+        map.rects.push({ x: zx - 360, y: zy + 282, w: 720, h: 18, kind: "hedge" });
+        map.rects.push({ x: zx + 342, y: zy - 300, w: 18, h: 600, kind: "hedge" });
+        map.rects.push({ x: zx - 360, y: zy - 300, w: 18, h: 220, kind: "hedge" });
+        map.rects.push({ x: zx - 360, y: zy + 80, w: 18, h: 220, kind: "hedge" });
+        map.rects.push({ x: zx - 390, y: zy - 90, w: 60, h: 40, kind: "shop", sign: ["Thrissur Zoo", "തൃശ്ശൂർ മൃഗശാല"] });
+        map.zoo = { x: zx, y: zy, animals: [
+          { kind: "lion", x: zx - 150, y: zy - 140 }, { kind: "tiger", x: zx + 150, y: zy - 140 },
+          { kind: "elephant", x: zx - 140, y: zy + 130 }, { kind: "deer", x: zx + 140, y: zy + 130 },
+          { kind: "deer", x: zx + 185, y: zy + 95 }, { kind: "peacock", x: zx, y: zy },
+        ]};
+        map.landmarks.push({ id: "zoo", name: "Thrissur Zoo", ml: "തൃശ്ശൂർ മൃഗശാല", x: zx, y: zy, r: 320 });
+        map.labels.push([zx, zy - 330, "🦁 Thrissur Zoo"]);
+        map.trees = map.trees.filter((t) => !(t.x > zx - 400 && t.x < zx + 400 && t.y > zy - 340 && t.y < zy + 340));
+      }
+      // Kerala Railway Line + Stations, Highway Petrol Pumps, and Buyable Tharavadu Houses
+      {
+        map.railway = [];
+        for (let y = 2000; y <= H2 - 2000; y += 300) map.railway.push([Math.round(coastX(y) + (870 - 260) * S + 1250), y]);
+        const STNS = [
+          ["kasaragod_stn", "Kasaragod Station", "കാസർഗോഡ്", 0.08],
+          ["kozhikode_stn", "Kozhikode Station", "കോഴിക്കോട്", 0.28],
+          ["thrissur_stn", "Thrissur Station", "തൃശ്ശൂർ", 0.50],
+          ["ernakulam_stn", "Ernakulam Jn", "എറണാകുളം", 0.67],
+          ["kollam_stn", "Kollam Jn", "കൊല്ലം", 0.84],
+          ["tvm_stn", "TVM Central", "തിരുവനന്തപുരം", 0.95],
+        ];
+        map.stations = STNS.map(([id, name, ml, yf]) => {
+          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S + 1250);
+          map.flat.push({ x: x - 140, y: y - 160, w: 320, h: 320 });
+          map.floors.push({ x: x + 40, y: y - 120, w: 90, h: 240, kind: "stone" });
+          map.labels.push([x + 100, y - 140, `🚆 ${name}`]);
+          return { id, name, ml, x, y };
+        });
+        map.pumps = [0.12, 0.28, 0.45, 0.62, 0.78, 0.92].map((yf, i) => {
+          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S + 150);
+          map.flat.push({ x: x - 100, y: y - 100, w: 200, h: 200 });
+          map.labels.push([x, y - 80, "⛽ Petrol Bunk"]);
+          return { id: i + 1, x, y };
+        });
+        map.forSale = [
+          ["kasaragod_h", "Bekal Tharavadu", "ബേക്കൽ തറവാട്", 0.07, 250],
+          ["kozhikode_h", "Kozhikode Villa", "കോഴിക്കോട് വീട്", 0.27, 250],
+          ["thrissur_h", "Thrissur Illam", "തൃശ്ശൂർ ഇല്ലം", 0.54, 250],
+          ["kochi_h", "Fort Kochi Home", "ഫോർട്ട് കൊച്ചി വീട്", 0.68, 250],
+          ["kovalam_h", "Kovalam Beach House", "കോവളം വീട്", 0.96, 250],
+        ].map(([id, name, ml, yf, price]) => {
+          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S - 280);
+          map.flat.push({ x: x - 120, y: y - 120, w: 240, h: 240 });
+          map.rects.push({ x: x - 65, y: y - 55, w: 130, h: 110, kind: "house" });
+          map.labels.push([x, y - 80, `🏡 ${name}`]);
+          return { id, name, ml, x, y, price };
+        });
       }
       // spawn points along the highway
       map.spawns = [];

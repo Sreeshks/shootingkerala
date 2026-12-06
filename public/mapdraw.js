@@ -72,6 +72,11 @@
       g.strokeStyle = "#4f5052"; g.lineWidth = pth.w; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
       g.setLineDash([30, 40]); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 4; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
     }
+    if (map.railway && map.railway.length > 1) {
+      g.lineJoin = "round"; g.lineCap = "round";
+      g.strokeStyle = "#5c4a38"; g.lineWidth = 22; g.beginPath(); map.railway.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+      g.setLineDash([12, 16]); g.strokeStyle = "#cfd8dc"; g.lineWidth = 10; g.beginPath(); map.railway.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+    }
     for (const f of map.floors) {
       if (f.kind === "sandpoly") { g.fillStyle = "#e3cf9a"; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
       if (f.kind === "sand") { g.fillStyle = "#e3cf9a"; g.fillRect(f.x, f.y, f.w, f.h); g.fillStyle = "rgba(180,150,90,0.25)"; for (let i = 0; i < (f.w * f.h) / 1500; i++) g.fillRect(f.x + srand() * f.w, f.y + srand() * f.h, 3, 3); }

@@ -90,7 +90,7 @@ io.on("connection", (socket) => {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
-    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, outfit: msg.outfit, glasses: SK.cleanExtras(msg.glasses), team: msg.team });
+    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, weapons: msg.weapons, returnToken: msg.returnToken, outfit: msg.outfit, glasses: SK.cleanExtras(msg.glasses), team: msg.team });
     socket.join(room.code);
     reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode, teams: !!room.teams, team: (room.players.get(socket.id) || {}).team || null });
   });
@@ -101,7 +101,28 @@ io.on("connection", (socket) => {
   socket.on("buy", (item, cb) => { if (typeof cb !== "function") return; cb(room && room.buy ? room.buy(socket.id, item) : { ok: false }); });
   socket.on("wash", (cb) => { if (typeof cb !== "function") return; cb(room && room.washDishes ? room.washDishes(socket.id) : { ok: false }); });
   socket.on("fly", (apId, cb) => { if (typeof cb !== "function") return; cb(room && room.flyTo ? room.flyTo(socket.id, apId) : { ok: false }); });
+  socket.on("buy_house", (hId, cb) => { if (typeof cb !== "function") return; cb(room && room.buyHouse ? room.buyHouse(socket.id, hId) : { ok: false }); });
+  socket.on("train_go", (stId, cb) => { if (typeof cb !== "function") return; cb(room && room.trainTravel ? room.trainTravel(socket.id, stId) : { ok: false }); });
+  socket.on("taxi", (cb) => { if (typeof cb !== "function") return; cb(room && room.startTaxi ? room.startTaxi(socket.id) : { ok: false }); });
+  socket.on("fish", (cb) => { if (typeof cb !== "function") return; cb(room && room.castFish ? room.castFish(socket.id) : { ok: false }); });
   socket.on("jail", (act, cb) => { if (typeof cb !== "function") return; cb(room && room.jailAction ? room.jailAction(socket.id, act) : { ok: false }); });
+  socket.on("portal_join", (startNow, cb) => {
+    if (typeof cb !== "function") cb = () => {};
+    if (!room || !room.portalJoin) return cb({ ok: false });
+    const res = room.portalJoin(socket.id, !!startNow);
+    cb(res);
+    if (res && res.launch && ROOM_TYPES[res.game]) {
+      const gm = res.game, Type = ROOM_TYPES[gm];
+      const mapId = gm === "police" ? "kavala" : gm === "kutti" ? "kutti" : gm === "vallam" ? "vallam" : gm === "gotti" ? "gotti" : gm === "mono" ? "mono" : gm === "carrom" ? "carrom" : gm === "onam" ? "onam" : gm === "snakes" ? "board" : gm === "ludo" ? "ludo" : gm === "race" ? "circuit" : "gramam";
+      const sub = new Type(newCode(), { bots: true, mapId });
+      rooms.set(sub.code, sub);
+      for (const pid of res.players) {
+        const token = pid + "_" + Date.now();
+        room.saveForPortal(pid, token);
+        io.to(pid).emit("portal_go", { code: sub.code, mode: gm, map: sub.map.id, returnCode: room.code, returnToken: token });
+      }
+    }
+  });
   socket.on("loadout", (lo) => { if (room && room.setLoadout) room.setLoadout(socket.id, lo); });
   // nearby chat (Adventure): at most one message every 0.8 s and 5 per 10 s
   let chatTimes = [];
@@ -124,7 +145,7 @@ io.on("connection", (socket) => {
     if (!room) return;
     room.removePlayer(socket.id);
     socket.leave(room.code);
-    if (room.humans === 0) rooms.delete(room.code);
+    if (room.humans === 0 && !(room.holdUntil > Date.now())) rooms.delete(room.code);
     room = null;
   }
 });
