@@ -1,0 +1,12 @@
+{
+  "name": "Kalimuttam (കളിമുറ്റം)",
+  "short_name": "Kalimuttam",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1f3d2b",
+  "theme_color": "#1f3d2b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

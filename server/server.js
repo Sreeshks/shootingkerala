@@ -72,8 +72,8 @@ io.on("connection", (socket) => {
       if (!room) return reply({ ok: false, error: `No room with code ${code || "(empty)"}. Check the code and try again.` });
       if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race, Hide & Seek or Adventure room. Open the 3D game to join it." }); }
     } else {
-      // quick play: a public room of this mode and map with space, or a new one with bots
-      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < (r.cap || SK.C.MAX_PLAYERS) - 1) || null;
+      // quick play: join an open public room of this mode & map (up to room.cap, e.g. 50 in Adventure), else open a new one
+      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < (r.cap || SK.C.MAX_PLAYERS)) || null;
       if (!room) {
         room = new Type(newCode(), { bots: true, isPublic: true, mapId });
         rooms.set(room.code, room);
@@ -102,6 +102,7 @@ io.on("connection", (socket) => {
   socket.on("wash", (cb) => { if (typeof cb !== "function") return; cb(room && room.washDishes ? room.washDishes(socket.id) : { ok: false }); });
   socket.on("fly", (apId, cb) => { if (typeof cb !== "function") return; cb(room && room.flyTo ? room.flyTo(socket.id, apId) : { ok: false }); });
   socket.on("buy_house", (hId, cb) => { if (typeof cb !== "function") return; cb(room && room.buyHouse ? room.buyHouse(socket.id, hId) : { ok: false }); });
+  socket.on("garage", (veh, cb) => { if (typeof cb !== "function") return; cb(room && room.garageSpawn ? room.garageSpawn(socket.id, veh) : { ok: false }); });
   socket.on("train_go", (stId, cb) => { if (typeof cb !== "function") return; cb(room && room.trainTravel ? room.trainTravel(socket.id, stId) : { ok: false }); });
   socket.on("taxi", (cb) => { if (typeof cb !== "function") return; cb(room && room.startTaxi ? room.startTaxi(socket.id) : { ok: false }); });
   socket.on("fish", (cb) => { if (typeof cb !== "function") return; cb(room && room.castFish ? room.castFish(socket.id) : { ok: false }); });

@@ -6,6 +6,10 @@
   <title>Kalimuttam (കളിമുറ്റം) · Kerala games with friends</title>
   <meta name="description" content="Kalimuttam: a courtyard full of Kerala games to play with friends. Shooting, zombies, racing, hide &amp; seek, adventure, Paambum Koniyum, Ludo, Carrom, Gotti, Kachavadam and Onam games." />
   <meta name="theme-color" content="#1f3d2b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -92,6 +96,7 @@
     <div class="top-left">
       <button class="hud-btn" id="leaveBtn" title="Leave match" aria-label="Leave match">✕</button>
       <button class="hud-btn hud-map-btn" id="mapBtn" title="Full map (M)" aria-label="Open full map">🗺</button>
+      <button class="hud-btn" id="fsBtn" title="Fullscreen" aria-label="Fullscreen">⛶</button>
       <button class="hud-btn help-btn" id="helpBtn" title="Controls (H)" aria-label="Show controls">⌨️</button>
       <div class="feed" id="feed" aria-live="polite"></div>
     </div>

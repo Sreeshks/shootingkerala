@@ -48,6 +48,7 @@ class AdventureRoom extends Room {
   constructor(code, opts) {
     super(code, { ...opts, mapId: "keralam" });
     this.mode = "adventure";
+    this.cap = 50;
     this.botTarget = 3;
     this.weather = "clear";
     this.weatherAt = Date.now() + 55000;
@@ -296,6 +297,7 @@ class AdventureRoom extends Room {
     if (!ap) return { ok: false, why: "bad" };
     if (p.car) this.toggleCar(p);
     p.x = ap.x + 225; p.y = ap.y; p.a = Math.PI;
+    this.unlockAch(p, "first_flight", "✈️ Sky Traveller", "Flew across Kerala Airlines!");
     this.emit({ type: "flew", id: p.id, name: ap.name, code: ap.code, ml: ap.ml });
     return { ok: true, name: ap.name, code: ap.code };
   }
@@ -379,6 +381,7 @@ class AdventureRoom extends Room {
       if (p.taxi && Math.hypot(p.x - p.taxi.destX, p.y - p.taxi.destY) < 200) {
         const tx = p.taxi; p.taxi = null;
         p.coins += tx.pay; p.points += tx.pay * 10;
+        this.unlockAch(p, "first_taxi", "🚕 Pro Driver", "Completed a Kerala Taxi fare!");
         this.emit({ type: "taxi_done", id: p.id, name: tx.name, pay: tx.pay });
       }
       if (c && c.driver === p.id) {
@@ -425,8 +428,27 @@ class AdventureRoom extends Room {
     if (!p || !h) return { ok: false };
     if (Math.hypot(p.x - h.x, p.y - h.y) > 190) return { ok: false, why: "far" };
     p.home = h;
+    this.unlockAch(p, "homeowner", "🏡 Homeowner", "Bought your own Kerala Tharavadu!");
     this.emit({ type: "house_bought", id: p.id, name: h.name, ml: h.ml });
     return { ok: true, name: h.name };
+  }
+
+  garageSpawn(id, veh = "jeep") {
+    const p = this.players.get(id);
+    if (!p || !p.home || !SK.VEHICLES[veh]) return { ok: false };
+    if (Math.hypot(p.x - p.home.x, p.y - p.home.y) > 260) return { ok: false, why: "far" };
+    const pos = SK.resolveCircle(this.map, p.home.x + 110, p.home.y, SK.VEHICLES[veh].r);
+    this.cars.push({ id: this.nextId++, veh, x: pos.x, y: pos.y, h: 0, vx: 0, vy: 0, s: 0, alt: 0, fuel: 100, driver: null, pax: [] });
+    return { ok: true, veh };
+  }
+
+  unlockAch(p, key, title, desc) {
+    if (!p || p.bot) return;
+    if (!p.ach) p.ach = new Set();
+    if (p.ach.has(key)) return;
+    p.ach.add(key);
+    p.coins += 25; p.points += 250;
+    this.emit({ type: "ach", id: p.id, title, desc, bonus: 25 });
   }
 
   trainTravel(id, stnId) {
@@ -467,6 +489,7 @@ class AdventureRoom extends Room {
     const roll = Math.random();
     const catchIt = roll < 0.2 ? ["Karimeen 🐟", 18] : roll < 0.5 ? ["Chemmeen 🦐", 12] : roll < 0.85 ? ["Ayila 🐟", 8] : ["Old Chappal 🩴", 1];
     p.coins += catchIt[1]; p.points += catchIt[1] * 10;
+    this.unlockAch(p, "first_fish", "🎣 Kerala Angler", "Caught your first fish!");
     this.emit({ type: "fished", id: p.id, fish: catchIt[0], coins: catchIt[1] });
     return { ok: true, fish: catchIt[0], coins: catchIt[1] };
   }
@@ -554,15 +577,20 @@ class AdventureRoom extends Room {
   kill(killer, victim, now) {
     super.kill(killer, victim, now);
     if (!killer || killer === victim || killer.bot) return;
-    killer.wanted = true;
-    // spawn a police jeep nearby with siren to arrest the killer
+    killer.wanted = Math.min(5, (killer.wanted || 0) + 1);
     const a = Math.random() * Math.PI * 2;
     const pos = SK.resolveCircle(this.map, killer.x + Math.cos(a) * 460, killer.y + Math.sin(a) * 460, 30);
     this.cars.push({
       id: this.nextId++, veh: "pjeep", team: "p", x: pos.x, y: pos.y, h: Math.atan2(killer.y - pos.y, killer.x - pos.x),
-      vx: 0, vy: 0, s: 500, alt: 0, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
+      vx: 0, vy: 0, s: 520, alt: 0, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
     });
-    this.emit({ type: "wanted", id: killer.id, name: killer.name });
+    if (killer.wanted >= 3) {
+      this.cars.push({
+        id: this.nextId++, veh: "heli", team: "p", x: killer.x + 650, y: killer.y - 650, h: Math.atan2(650, -650),
+        vx: 0, vy: 0, s: 700, alt: 360, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
+      });
+    }
+    this.emit({ type: "wanted", id: killer.id, name: killer.name, stars: killer.wanted });
   }
 
   arrestPlayer(p, jeep, now) {
@@ -703,7 +731,7 @@ class AdventureRoom extends Room {
   startMatch() {
     super.startMatch();
     this.mode = "adventure";
-    this.phaseEndsAt = Date.now() + ADV.MATCH_MS;
+    this.phaseEndsAt = Date.now() + 365 * 24 * 60 * 60 * 1000; // endless open world
     this.pickups = [];
     this.nextSpawn = 0;
     for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); p.en = 100; p.job = null; p.jobsDone = 0; p.jailUntil = 0; p.wanted = false; }
@@ -840,7 +868,7 @@ class AdventureRoom extends Room {
     snap.mode = "adventure";
     const byId = this.players;
     const now = Date.now();
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = 1; if (q.arrested) p.ar = 1; } }
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; } }
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);
@@ -866,6 +894,7 @@ class AdventureRoom extends Room {
       ...snap,
       portal,
       tx: v.taxi ? [Math.round(v.taxi.destX), Math.round(v.taxi.destY), v.taxi.name, v.taxi.pay] : null,
+      cars: snap.cars.filter((c) => c[0] === v.car || c[6] || (Math.abs(c[2] - v.x) < 4200 && Math.abs(c[3] - v.y) < 4200)),
       critters: this.critters.filter((c) => Math.abs(c.x - v.x) < ADV.VIEW && Math.abs(c.y - v.y) < ADV.VIEW).map((c) => [c.id, c.kind, Math.round(c.x), Math.round(c.y), +c.a.toFixed(2), c.scaredUntil > now ? 1 : 0]),
       pickups: snap.pickups.filter(([, x, y]) => Math.abs(x - v.x) < ADV.VIEW && Math.abs(y - v.y) < ADV.VIEW),
       found: [...v.found],

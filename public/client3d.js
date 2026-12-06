@@ -61,13 +61,13 @@ $("#walletAmt").textContent = wallet;
 const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
-let gameMode = store.get("mode", "shoot");
+let gameMode = store.get("mode", "adventure");
 if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti", "police"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
-  adventure: "Explore a big Kerala, from Bekal Fort to Kovalam. Take jobs in the towns: draw water, deliver chaya, pluck coconuts, fish. Walking makes you tired, so stop for chaya and pazhampori at the shops. Top points shine on the giant LED boards. 20-minute sessions.",
+  adventure: "Explore a huge 5 km Kerala, from Bekal Fort to Kovalam! Drive autos, jeeps, boats, planes & helicopters, take jobs, fight, or enter any mini-game counter. Endless open world — play as long as you like.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
   police: "Cops and robbers in Kavala town! Thieves loot the shops and carry the bag back to the old kalappura; the bank and the jewellery set off an alarm. Police catch a thief just by touching them and lock them in the jail. A free thief at the jail gate lets everyone out. Each team has two 4-seat jeeps: one drives, three ride along. Teams swap every round.",
   kutti: "Gilli-danda on the village ground! Pop the kutti out of the pit with the kol when the power meter is high, then hit it while it's in the air. 3 strikes an innings; the distance counts in kol lengths. Everyone else fields: run under the kutti to catch it, and the batter is out.",
@@ -83,6 +83,7 @@ const MODE_HELP = {
 };
 // the games on the home screen
 const GAMES = [
+  { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–50 · open world", acc: "#cfe3b0", cat: "Action" },
   { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
   { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
@@ -90,7 +91,6 @@ const GAMES = [
   { id: "hide", em: "🙈", name: "Hide & Seek", ml: "ഒളിച്ചുകളി", pl: "2–10", acc: "#f3d98a", cat: "Action" },
   { id: "vallam", em: "🚣", name: "Vallamkali", ml: "വള്ളംകളി", pl: "2–8 · crews", acc: "#bfe0e6", cat: "Action" },
   { id: "kutti", em: "🏏", name: "Kuttiyum Kolum", ml: "കുട്ടിയും കോലും", pl: "2–8 · solo or teams", acc: "#d9e8b0", cat: "Action" },
-  { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–10", acc: "#cfe3b0", cat: "Action" },
   { id: "snakes", em: "🐍", name: "Paambum Koniyum", ml: "പാമ്പും കോണിയും", pl: "2–6 · teams", acc: "#cfe3b0", cat: "Board" },
   { id: "ludo", em: "🎲", name: "Ludo", ml: "ലുഡോ", pl: "2–4 · teams", acc: "#f6c3a6", cat: "Board" },
   { id: "carrom", em: "🎯", name: "Carrom", ml: "കാരംസ്", pl: "2 or 2 vs 2", acc: "#f3d98a", cat: "Board" },
@@ -156,7 +156,22 @@ function join(mode) {
     startGame(res);
   });
 }
-$("#quickBtn").onclick = () => join("quick");
+function goFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    Promise.resolve(req.call(el)).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+    }).catch(() => {});
+  }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
+  } else goFullscreen();
+}
+$("#fsBtn").onclick = toggleFullscreen;
+$("#quickBtn").onclick = () => { if (isTouch) goFullscreen(); join("quick"); };
 $("#shopBtn").onclick = () => openShop();
 $("#howBtn").onclick = () => toggleHelp();
 
@@ -445,6 +460,9 @@ function handleEvents(s) {
         break;
       case "fished":
         if (e.id === myId) { dmgText(me.x, me.y, `🎣 ${e.fish} +${e.coins}🪙`, "heal"); sfx("coin"); }
+        break;
+      case "ach":
+        if (e.id === myId) { queueAnnounce(`🏅 ${esc(e.title)}`, `${esc(e.desc)} · +${e.bonus} 🪙`); sfx("kill"); }
         break;
       case "discover":
         if (e.id === myId) { queueAnnounce(`📍 ${esc(e.name)} discovered!`, `${esc(e.ml)} · +20 coins · ${e.count}/${e.total} places`); sfx("kill"); pushFeed(`📍 You discovered <b>${esc(e.name)}</b>`, "me"); }
@@ -1601,6 +1619,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyX" && curMode === "adventure") { audioInit(); sfx("horn"); }
   if (e.code === "KeyB" && curMode === "adventure") socket.emit("taxi", (r) => { if (r && r.ok && r.cancelled) pushFeed("🚕 Taxi ride cancelled", "info"); });
   if (e.code === "KeyK" && curMode === "adventure") socket.emit("fish", (r) => { if (r && !r.ok && r.why === "water") pushFeed("🎣 Go near the sea, lake, or a boat to fish!", "info"); });
+  if (e.code === "KeyP" && curMode === "adventure") toggleLowGfx();
+  if (e.code === "KeyU" && curMode === "adventure") { audioInit(); toggleRadio(); }
   if (e.code === "KeyG" && (curMode === "shoot" || curMode === "zombie" || curMode === "adventure")) { e.preventDefault(); toggleGtaWheel(); return; }
   if (curMode !== "hide" && /^Digit[1-9]$/.test(e.code) && (curMode === "shoot" || curMode === "zombie" || curMode === "adventure")) {
     const ownedW = store.get("owned-w", ["pistol"]);
@@ -1696,6 +1716,10 @@ $("#carBtn").onclick = () => pressE();
 let wantAbility = false, lastFireDown = false;
 function pressE() {
   if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
+  if (curMode === "adventure" && actKind === "garage" && actStore) {
+    socket.emit("garage", vehicle || "jeep", (r) => { if (r && r.ok) pushFeed(`🚙 Spawned ${r.veh} at your home!`, "me"); });
+    return;
+  }
   if (curMode === "adventure" && actKind === "house" && actStore) {
     wallet = store.get("wallet", 0);
     if (wallet < actStore.price) { pushFeed(`Need ${actStore.price} 🪙 to buy ${actStore.name}!`, "info"); return; }
@@ -1949,10 +1973,12 @@ function carPrompt() {
   if (MAP.adventure) {
     const hs = nearest(MAP.forSale, 160);
     if (hs) {
-      actKind = "house"; actStore = hs;
+      const mine = latest && latest.players.find((p) => p.id === myId);
+      const ownedHome = mine && mine.hm === hs.id;
+      actKind = ownedHome ? "garage" : "house"; actStore = hs;
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
-      $("#carTip").innerHTML = `Press ${k("E")} to buy 🏡 ${hs.name} (${hs.price} 🪙)`;
-      $("#carBtn").textContent = `🏡 Buy (${hs.price}🪙)`;
+      $("#carTip").innerHTML = ownedHome ? `🏡 Your Home! Press ${k("E")} to spawn a 🚙 Jeep from Garage` : `Press ${k("E")} to buy 🏡 ${hs.name} (${hs.price} 🪙)`;
+      $("#carBtn").textContent = ownedHome ? "🚙 Garage" : `🏡 Buy (${hs.price}🪙)`;
       return;
     }
     const rsn = nearest(MAP.stations, 180);
@@ -2323,8 +2349,8 @@ function updateHud(s) {
   if (!mine) return;
   const secs = Math.ceil(s.timeLeft / 1000);
   const live = s.phase === "playing" || s.phase === "seeking" || s.phase === "hiding";
-  const hurry = curMode !== "zombie" && (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
-  $("#timer").textContent = curMode === "zombie" ? (s.phase !== "playing" ? "Night over" : s.ws === "break" ? `Wave ${s.wave + 1} in ${Math.ceil(s.breakLeft / 1000)}` : `🧟 Wave ${s.wave} · ${s.left} left`) : live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
+  const hurry = curMode !== "zombie" && curMode !== "adventure" && (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
+  $("#timer").textContent = curMode === "adventure" ? "🌴 ∞" : curMode === "zombie" ? (s.phase !== "playing" ? "Night over" : s.ws === "break" ? `Wave ${s.wave + 1} in ${Math.ceil(s.breakLeft / 1000)}` : `🧟 Wave ${s.wave} · ${s.left} left`) : live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
   $("#timer").classList.toggle("hurry", hurry);
   $("#board").classList.toggle("hurry", hurry);
   const bar = curMode === "adventure" ? Math.round(mine.en ?? 100) : Math.max(0, mine.hp);
@@ -2752,6 +2778,27 @@ $("#jailWorkBtn").onclick = () => socket.emit("jail", "work", () => {});
 $("#phJoinBtn").onclick = () => socket.emit("portal_join", false, () => {});
 $("#phStartBtn").onclick = () => socket.emit("portal_join", true, () => {});
 
+let lowGfx = false, radioTimer = 0;
+function toggleLowGfx() {
+  lowGfx = !lowGfx;
+  renderer.shadowMap.enabled = !lowGfx && !isTouch;
+  renderer.setPixelRatio(lowGfx ? 1 : Math.min(window.devicePixelRatio || 1, isTouch ? 1 : 1.5));
+  for (const b of world.birds || []) b.mesh.visible = !lowGfx;
+  pushFeed(lowGfx ? "⚡ Low Graphics Mode ON (Max FPS)" : "✨ High Graphics Mode ON", "info");
+}
+function toggleRadio() {
+  if (radioTimer) { clearInterval(radioTimer); radioTimer = 0; pushFeed("📻 Kerala Radio OFF", "info"); return; }
+  const notes = [261.6, 293.7, 329.6, 392.0, 440.0, 392.0, 329.6, 293.7];
+  let step = 0;
+  radioTimer = setInterval(() => {
+    if (!inGame || muted) return;
+    sfx("drum", null, null);
+    if (step % 2 === 0) sfx("note", null, null, notes[(step / 2) % notes.length]);
+    step++;
+  }, 320);
+  pushFeed("📻 Kerala Radio ON (Chenda & Beats) · Press U to stop", "me");
+}
+
 function updateAdvHud(mine) {
   if (storeAt && Math.hypot(storeAt.x - me.x, storeAt.y - me.y) > 220) closeStore();
   updateJobHud(mine);
@@ -2763,7 +2810,8 @@ function updateAdvHud(mine) {
   $("#tiredTip").textContent = en <= 0 ? "😩 Fully tired! You can barely walk. Find a chayakkada ☕" : "😓 Getting tired… have a chaya or pazhampori at a shop ☕";
   const it = mine.it || [0, 0, 0, 0];
   const wIcon = { clear: "☀️ വെയിൽ", rain: "🌧️ മഴ", mist: "🌫️ തണുപ്പ്" }[latest.w || "clear"] || "☀️";
-  $("#advItems").innerHTML = `${wIcon} · 🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0} places${mine.wn ? " · 🚨 <b>WANTED</b>" : ""}`;
+  const stars = mine.wn ? ` · ${"⭐".repeat(mine.wn)}` : "";
+  $("#advItems").innerHTML = `${wIcon} · 🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0}${stars}`;
   // Top compass bar + distance to Taxi / GPS Waypoint
   const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
   const di = Math.round((((view.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
