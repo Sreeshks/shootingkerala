@@ -317,6 +317,9 @@
     pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Four seats, siren on top" },
     kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, seats: 4, desc: "Four seats, the getaway car" },
     bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, seats: 8, desc: "Slow, but pushes everyone out of the way" },
+    boat:   { id: "boat",   name: "Speedboat",     ml: "ബോട്ട്",  emoji: "🚤", max: 680, accel: 500, turn: 2.4, grip: 0.78, r: 32, mass: 2.2, seats: 4, water: true, advOnly: true, desc: "Fast across Kerala's sea and backwaters" },
+    plane:  { id: "plane",  name: "Aeroplane",     ml: "വിമാനം",  emoji: "✈️", max: 1450, accel: 580, turn: 1.5, grip: 0.9, r: 46, mass: 4.5, seats: 6, air: true, advOnly: true, desc: "Flies high from airport to airport across Kerala" },
+    heli:   { id: "heli",   name: "Helicopter",    ml: "ഹെലികോപ്റ്റർ", emoji: "🚁", max: 1050, accel: 620, turn: 2.7, grip: 0.96, r: 34, mass: 3.0, seats: 4, air: true, heli: true, advOnly: true, desc: "Hovers and flies over hills and towns" },
   };
   const RACE = { LAPS: 3, COUNTDOWN_MS: 5000, AFTER_FIRST_MS: 30000, MAX_MS: 6 * 60 * 1000, COINS: [50, 30, 20], FINISH_COINS: 10, OFFTRACK: 0.55, WATER: 0.3 };
 
@@ -436,13 +439,21 @@
       map.towns.push(town);
       map.flat.push({ x: ox - 60, y: oy - 400, w: 880, h: 800 });
       map.rects.push({ x: ox + 40, y: oy - 260, w: 170, h: 120, kind: "shop", sign: ["Kada", "കട · Dress · Food"] });
-      map.rects.push({ x: ox + 40, y: oy + 150, w: 150, h: 100, kind: "shop", sign: ["Chayakkada", "ചായക്കട"] });
+      // Walk-in 3D Chayakkada (open front on -y side)
+      {
+        const cx = ox + 40, cy = oy + 150, cw = 150, ch = 100;
+        map.rects.push({ x: cx, y: cy + ch - 14, w: cw, h: 14, kind: "laterite" });
+        map.rects.push({ x: cx, y: cy, w: 14, h: ch, kind: "laterite" });
+        map.rects.push({ x: cx + cw - 14, y: cy, w: 14, h: ch, kind: "laterite" });
+        map.floors.push({ x: cx, y: cy, w: cw, h: ch, kind: "wood" });
+        (map.chayakkadas = map.chayakkadas || []).push({ x: cx, y: cy, w: cw, h: ch });
+      }
       map.rects.push({ x: ox + 210, y: oy + 100, w: 64, h: 18, kind: "bench" });
       map.rects.push({ x: ox + 300, y: oy - 30, w: 60, h: 60, kind: "kinar" });
       map.stores.push({ id: map.stores.length, kind: "kada", x: ox + 125, y: oy - 95, town: town.id });
-      map.stores.push({ id: map.stores.length, kind: "chaya", x: ox + 115, y: oy + 105, town: town.id });
+      map.stores.push({ id: map.stores.length, kind: "chaya", x: ox + 115, y: oy + 175, town: town.id });
       map.props.push({ kind: "npc", x: ox + 90, y: oy - 122, a: Math.PI / 2, o: "jersey", c: "#2f7fd0" });
-      map.props.push({ kind: "npc", x: ox + 80, y: oy + 128, a: -Math.PI / 2, o: "mundu", c: "#d0a12f" });
+      map.props.push({ kind: "npc", role: "chaya", x: ox + 115, y: oy + 212, a: -Math.PI / 2, o: "mundu", c: "#d0a12f" });
       for (const [hx, hy] of [[560, -300], [610, 0], [560, 260]]) {
         map.rects.push({ x: ox + hx, y: oy + hy, w: 130, h: 110, kind: "house" });
         town.houses.push([ox + hx - 45, oy + hy + 55]);
@@ -614,7 +625,7 @@
       id: "keralam", name: "Keralam", ml: "കേരളം", price: 0, adventure: true,
       desc: "All of Kerala, from Bekal Fort to Kovalam. Collect coins and fruit, discover places, fight.",
       world: { w: W, h: H },
-      theme: { grass: "#5a9846", outer: "#2f6f8f", sky: "#cfe9f3", fog: [800, 2800], swatch: ["#5a9846", "#4b9cbf", "#c9a86a"] },
+      theme: { grass: "#5a9846", outer: "#2f6f8f", sky: "#cfe9f3", fog: [3500, 7500], swatch: ["#5a9846", "#4b9cbf", "#c9a86a"] },
       zones, roads, floors, rings, rects, trees, props, labels, landmarks, spawns: [],
       hills: null,
       regions: [
@@ -665,10 +676,10 @@
     // spawn points: along the highway and near each landmark
     for (let y = 150; y < H - 100; y += 260) for (const x of [700, 1050]) if (!blocked(x, y, 30)) map.spawns.push([x, y]);
     map.trees = trees.filter((t) => t.kind !== "palm" || !blocked(t.x, t.y, 30));
-    // ---------- reshape into Kerala's form: much bigger, coast slanting from NNW to SSE ----------
+    // ---------- reshape into Kerala's form: 2+ km scale (86,400 units ≈ 2.16 km), coast slanting NNW to SSE ----------
     {
-      const S = 2.25, H2 = H * S, K = (S / 1.5) ** 2;
-      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 110 * Math.sin(y / 1300) + 60 * Math.sin(y / 470);
+      const S = 12, H2 = H * S, K = S / 2.25;
+      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 280 * Math.sin(y / 6500) + 130 * Math.sin(y / 2400);
       const T = (x, y) => { const ny = y * S; return [coastX(ny) + (x - 260) * S, ny]; };
       // clusters that move as one piece so forts, temples and nets keep their shape
       const anchors = [[560, 470, 330], [580, 1250, 340], [480, 1980, 300], [1910, 1800, 300], [1500, 2990, 430], [2010, 2620, 340],
@@ -725,12 +736,12 @@
       // hills: the Western Ghats along the east edge, kunnu in the midlands
       const hills = [];
       const nearRect = (x, y, r) => map.rects.some((q) => Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 140 + Math.max(q.w, q.h) / 2);
-      for (let y = 200; y < H2 - 150; y += 320) {
-        const x = eastX(y) - 120 - kr() * 260, r = 260 + kr() * 140, h = 220 + kr() * 220;
+      for (let y = 200; y < H2 - 150; y += 500) {
+        const x = eastX(y) - 160 - kr() * 340, r = 420 + kr() * 240, h = 240 + kr() * 220;
         if (!nearRect(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
       }
-      for (let i = 0; i < 900 && hills.length < Math.round(95 * K); i++) {
-        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1300 + kr() * (eastX(y) - coastX(y) - 1500), r = 170 + kr() * 170, h = 70 + kr() * 160;
+      for (let i = 0; i < 2000 && hills.length < Math.round(95 * K); i++) {
+        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1300 + kr() * (eastX(y) - coastX(y) - 1500), r = 250 + kr() * 260, h = 80 + kr() * 170;
         if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
         hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
       }
@@ -740,7 +751,7 @@
       const treeOk2 = (x, y) => !blocked2(x, y, 50) && !map.trees.some((t) => Math.abs(t.x - x) < 80 && Math.abs(t.y - y) < 80 && Math.hypot(t.x - x, t.y - y) < 80) && !map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
       const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50], palm: [10, 46] };
       const palakkad = map.regions.find((r) => r.name === "Palakkad");
-      for (let i = 0; i < 12000 && map.trees.length < Math.round(720 * K); i++) {
+      for (let i = 0; i < 20000 && map.trees.length < Math.round(720 * K); i++) {
         const y = 60 + kr() * (H2 - 120);
         const coast = i % 3 === 0;
         const x = coast ? coastX(y) + 170 + kr() * 380 : coastX(y) + 200 + kr() * (eastX(y) - coastX(y) - 230);
@@ -752,6 +763,58 @@
       }
       // keep town squares clear of trees
       map.trees = map.trees.filter((t) => !map.towns.some((tw) => t.x > tw.x - 520 && t.x < tw.x + 520 && t.y > tw.y - 480 && t.y < tw.y + 480));
+      // five famous Kerala airports (Kannur, Calicut, Cochin, INS Garuda Kochi, Trivandrum) with runways & helipads
+      map.airports = [];
+      const APTS = [
+        { id: "kannur_air", code: "CNN", name: "Kannur International Airport", ml: "കണ്ണൂർ അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.16, xOff: 9200 },
+        { id: "calicut_air", code: "CCJ", name: "Calicut International Airport", ml: "കോഴിക്കോട് അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.33, xOff: 8400 },
+        { id: "kochi_air", code: "COK", name: "Cochin International Airport", ml: "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.67, xOff: 7800 },
+        { id: "garuda_air", code: "INS", name: "INS Garuda Naval Air Station", ml: "ഐ.എൻ.എസ്. ഗരുഡ, കൊച്ചി", yFrac: 0.73, xOff: 2000, rLen: 1500 },
+        { id: "tvm_air", code: "TRV", name: "Trivandrum International Airport", ml: "തിരുവനന്തപുരം അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.94, xOff: 5600 },
+      ];
+      for (const ap of APTS) {
+        const rLen = ap.rLen || 2100, halfR = rLen / 2;
+        const ay = Math.round(H2 * ap.yFrac);
+        const ax = Math.round(coastX(ay) + ap.xOff);
+        const nh = Math.round(coastX(ay) + (870 - 260) * S);
+        map.flat.push({ x: ax - 360, y: ay - (halfR + 200), w: 980, h: rLen + 400 });
+        map.floors.push({ kind: "runway", x: ax - 110, y: ay - halfR, w: 220, h: rLen });
+        map.floors.push({ kind: "helipad", cx: ax + 250, cy: ay + 360, r: 95 });
+        map.roads.push({ x: Math.min(nh, ax + 180), y: ay - 30, w: Math.abs(ax + 180 - nh) + 40, h: 60 });
+        // Walk-in airport terminal (open front facing the runway on -x side)
+        const tx = ax + 180, ty = ay - 220, tw = 190, th = 420;
+        map.rects.push({ x: tx + tw - 18, y: ty, w: 18, h: th, kind: "stone" });
+        map.rects.push({ x: tx, y: ty, w: tw, h: 18, kind: "stone" });
+        map.rects.push({ x: tx, y: ty + th - 18, w: tw, h: 18, kind: "stone" });
+        map.floors.push({ x: tx, y: ty, w: tw, h: th, kind: "redoxide" });
+        map.stores.push({ id: map.stores.length, kind: "airport", airportId: ap.id, name: ap.name, ml: ap.ml, x: ax + 250, y: ay });
+        map.props.push({ kind: "npc", role: "ticket", x: ax + 320, y: ay, a: Math.PI, o: "kasavu", c: "#2a4fa8" });
+        map.rects.push({ x: ax + 210, y: ay - 350, w: 56, h: 56, kind: "lighthouse" });
+        map.landmarks.push({ id: ap.id, name: ap.name, ml: ap.ml, x: ax, y: ay, r: 340 });
+        map.labels.push([ax, ay - (halfR + 100), `✈️ ${ap.name} (${ap.code})`]);
+        map.airports.push({ id: ap.id, code: ap.code, name: ap.name, ml: ap.ml, x: ax, y: ay, tx, ty, tw, th, runway: { x: ax - 110, y: ay - halfR, w: 220, h: rLen }, helipad: { x: ax + 250, y: ay + 360 } });
+      }
+      map.trees = map.trees.filter((t) => !map.airports.some((ap) => t.x > ap.x - 420 && t.x < ap.x + 520 && t.y > ap.y - 1300 && t.y < ap.y + 1300));
+      // Kerala Police Station & Central Jail (off the highway in central Kerala)
+      {
+        const jy = Math.round(H2 * 0.62);
+        const jx = Math.round(coastX(jy) + (870 - 260) * S + 420);
+        map.flat.push({ x: jx - 260, y: jy - 240, w: 560, h: 480 });
+        map.roads.push({ x: jx - 420, y: jy - 30, w: 380, h: 60 });
+        map.rects.push({ x: jx - 190, y: jy - 190, w: 160, h: 110, kind: "shop", sign: ["Kerala Police", "പോലീസ് സ്റ്റേഷൻ"] });
+        // Jail yard walls (top, right, bottom, and partial left leaving a gate)
+        const J = { x: jx, y: jy - 90, w: 220, h: 200, workX: jx + 110, workY: jy + 10, outX: jx - 100, outY: jy + 10 };
+        map.rects.push({ x: J.x, y: J.y, w: J.w, h: 18, kind: "stone" });
+        map.rects.push({ x: J.x, y: J.y + J.h - 18, w: J.w, h: 18, kind: "stone" });
+        map.rects.push({ x: J.x + J.w - 18, y: J.y, w: 18, h: J.h, kind: "stone" });
+        map.rects.push({ x: J.x, y: J.y, w: 18, h: 65, kind: "stone" });
+        map.rects.push({ x: J.x, y: J.y + J.h - 65, w: 18, h: 65, kind: "stone" });
+        map.floors.push({ x: J.x + 18, y: J.y + 18, w: J.w - 36, h: J.h - 36, kind: "courtyard" });
+        map.jail = J;
+        map.landmarks.push({ id: "jail", name: "Central Jail", ml: "സെൻട്രൽ ജയിൽ", x: J.workX, y: J.workY, r: 220 });
+        map.labels.push([J.workX, J.y - 40, "🚔 Police & Jail"]);
+        map.trees = map.trees.filter((t) => !(t.x > jx - 240 && t.x < J.x + J.w + 40 && t.y > jy - 220 && t.y < J.y + J.h + 40));
+      }
       // spawn points along the highway
       map.spawns = [];
       for (const [x, y] of map.paths[0].pts) for (const off of [-150, 150]) if (!blocked2(x + off, y, 30) && map.spawns.length < 400 && Math.round(y) % 2 === 0) map.spawns.push([Math.round(x + off), Math.round(y)]);
@@ -1041,24 +1104,39 @@
   function driveStep(map, st, th, steer, dt, skill = 1) {
     const v = VEHICLES[st.veh] || VEHICLES.auto;
     let max = v.max * skill;
-    if (inWater(map, st.x, st.y)) max *= RACE.WATER;
-    else if (map.track && !onTrack(map, st.x, st.y)) max *= RACE.OFFTRACK;
+    const wet = inWater(map, st.x, st.y);
+    if (v.water) {
+      if (!wet) max *= 0.25;
+    } else if (!v.air) {
+      if (wet) max *= RACE.WATER;
+      else if (map.track && !onTrack(map, st.x, st.y)) max *= RACE.OFFTRACK;
+    }
     if (th > 0) st.s += v.accel * th * dt;
     else if (th < 0) st.s += (st.s > 0 ? v.accel * 2.2 : v.accel * 0.6) * th * dt;
     else st.s *= 1 - 0.9 * dt;
     if (st.s > max) st.s -= Math.min(st.s - max, v.accel * 1.6 * dt);
-    st.s = Math.max(-v.max * 0.3, st.s);
+    st.s = Math.max(-v.max * (v.air ? 0.15 : 0.3), st.s);
     // steering eases in/out (keyboard is on/off), turns well at low speed, a little less at top speed
     st.sw = (st.sw || 0) + (steer - (st.sw || 0)) * Math.min(1, dt * 10);
     const sp = Math.abs(st.s);
-    const turnK = Math.min(1, 0.5 + sp / 300) * (1 - 0.28 * Math.min(1, sp / v.max));
-    if (sp > 4) st.h += st.sw * v.turn * 1.15 * dt * turnK * (st.s < 0 ? -1 : 1);
+    const turnK = v.heli ? 1 : Math.min(1, 0.5 + sp / 300) * (1 - 0.28 * Math.min(1, sp / v.max));
+    if (sp > 4 || v.heli) st.h += st.sw * v.turn * 1.15 * dt * turnK * (st.s < 0 && !v.heli ? -1 : 1);
     const fx = Math.cos(st.h), fy = Math.sin(st.h);
     // grip: how fast the motion follows the nose (bikes slide a little, jeeps stick)
     const g = Math.min(1, (3 + v.grip * 10) * dt);
     st.vx += (fx * st.s - st.vx) * g;
     st.vy += (fy * st.s - st.vy) * g;
     const nx = st.x + st.vx * dt, ny = st.y + st.vy * dt;
+    // aircraft altitude: planes lift off above 260 speed; helicopters hover when moving or throttling
+    if (v.air) {
+      const targetAlt = v.heli ? (th > 0 || sp > 25 ? 340 + Math.min(260, sp * 0.25) : 0) : (sp > 260 ? Math.min(760, (sp - 260) * 0.9) : 0);
+      st.alt = (st.alt || 0) + (targetAlt - (st.alt || 0)) * Math.min(1, dt * (v.heli ? 2.8 : 2.2));
+    } else st.alt = 0;
+    if (v.air && (st.alt || 0) > 80) {
+      st.x = clamp(nx, v.r, map.world.w - v.r);
+      st.y = clamp(ny, v.r, map.world.h - v.r);
+      return false;
+    }
     const pos = resolveCircle(map, nx, ny, v.r);
     const hit = Math.hypot(pos.x - nx, pos.y - ny) > 0.5;
     if (hit) { st.s *= 0.55; st.vx *= 0.55; st.vy *= 0.55; }

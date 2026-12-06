@@ -76,6 +76,19 @@
       if (f.kind === "sandpoly") { g.fillStyle = "#e3cf9a"; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
       if (f.kind === "sand") { g.fillStyle = "#e3cf9a"; g.fillRect(f.x, f.y, f.w, f.h); g.fillStyle = "rgba(180,150,90,0.25)"; for (let i = 0; i < (f.w * f.h) / 1500; i++) g.fillRect(f.x + srand() * f.w, f.y + srand() * f.h, 3, 3); }
       if (f.kind === "maidan") { g.fillStyle = "#6fae4e"; g.beginPath(); g.arc(f.cx, f.cy, f.r, 0, Math.PI * 2); g.fill(); }
+      if (f.kind === "runway") {
+        g.fillStyle = "#3c3f44"; g.fillRect(f.x, f.y, f.w, f.h);
+        g.strokeStyle = "#f4f4f0"; g.lineWidth = 6;
+        g.strokeRect(f.x + 10, f.y + 16, f.w - 20, f.h - 32);
+        g.setLineDash([45, 35]); g.beginPath(); g.moveTo(f.x + f.w / 2, f.y + 80); g.lineTo(f.x + f.w / 2, f.y + f.h - 80); g.stroke(); g.setLineDash([]);
+        for (let sx = f.x + 26; sx < f.x + f.w - 22; sx += 24) { g.fillStyle = "#f4f4f0"; g.fillRect(sx, f.y + 28, 12, 40); g.fillRect(sx, f.y + f.h - 68, 12, 40); }
+      }
+      if (f.kind === "helipad") {
+        g.fillStyle = "#484c52"; g.beginPath(); g.arc(f.cx, f.cy, f.r, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = "#f2c230"; g.lineWidth = 7; g.beginPath(); g.arc(f.cx, f.cy, f.r - 12, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = "#f2c230";
+        g.fillRect(f.cx - 26, f.cy - 34, 12, 68); g.fillRect(f.cx + 14, f.cy - 34, 12, 68); g.fillRect(f.cx - 14, f.cy - 6, 28, 12);
+      }
     }
     for (const r of map.rings || []) {
       g.strokeStyle = "#5a5b5d"; g.lineWidth = r.w; g.beginPath(); g.arc(r.cx, r.cy, r.r, 0, Math.PI * 2); g.stroke();

@@ -91,7 +91,7 @@ class Room {
 
   emit(ev) { this.events.push(ev); }
 
-  addPlayer({ id, name, district, bot = false, weapon = "pistol", outfit = "mundu", glasses = false, team = null }) {
+  addPlayer({ id, name, district, bot = false, weapon = "pistol", weapons = null, outfit = "mundu", glasses = false, team = null }) {
     let tm = null;
     if (this.teams) {
       const n = { T: 0, M: 0 };
@@ -103,7 +103,8 @@ class Room {
       outfit = pick(Object.keys(SK.OUTFITS));
       glasses = SK.botExtras();
     }
-    const loadout = [...new Set([WEAPONS[weapon] ? weapon : "pistol", "pistol"])];
+    const extra = !bot && Array.isArray(weapons) ? weapons.filter((w) => WEAPONS[w]) : [];
+    const loadout = [...new Set([WEAPONS[weapon] ? weapon : "pistol", ...extra, "pistol"])];
     const p = {
       id, name, district, bot,
       color: tm ? TEAM.COLORS[tm] : COLORS[this.colorIdx++ % COLORS.length], team: tm,
@@ -169,6 +170,14 @@ class Room {
     if (!p || !lo) return;
     if (typeof lo.outfit === "string" && SK.OUTFITS[lo.outfit]) p.outfit = lo.outfit;
     if (lo.glasses !== undefined) p.glasses = SK.cleanExtras(lo.glasses);
+    if (typeof lo.weapon === "string" && WEAPONS[lo.weapon]) {
+      if (!p.loadout.includes(lo.weapon)) p.loadout.push(lo.weapon);
+      p.ammoBy[p.weapon] = p.ammo;
+      p.weapon = lo.weapon;
+      p.wi = p.loadout.indexOf(lo.weapon);
+      p.ammo = p.ammoBy[p.weapon] ?? WEAPONS[p.weapon].mag;
+      p.reloadUntil = 0;
+    }
   }
 
   tick(dt) {

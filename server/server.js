@@ -99,6 +99,9 @@ io.on("connection", (socket) => {
   const delay = Number(process.env.NET_DELAY) || 0;
   socket.on("input", (inp) => { if (!room) return; if (delay) setTimeout(() => room && room.setInput(socket.id, inp), delay); else room.setInput(socket.id, inp); });
   socket.on("buy", (item, cb) => { if (typeof cb !== "function") return; cb(room && room.buy ? room.buy(socket.id, item) : { ok: false }); });
+  socket.on("wash", (cb) => { if (typeof cb !== "function") return; cb(room && room.washDishes ? room.washDishes(socket.id) : { ok: false }); });
+  socket.on("fly", (apId, cb) => { if (typeof cb !== "function") return; cb(room && room.flyTo ? room.flyTo(socket.id, apId) : { ok: false }); });
+  socket.on("jail", (act, cb) => { if (typeof cb !== "function") return; cb(room && room.jailAction ? room.jailAction(socket.id, act) : { ok: false }); });
   socket.on("loadout", (lo) => { if (room && room.setLoadout) room.setLoadout(socket.id, lo); });
   // nearby chat (Adventure): at most one message every 0.8 s and 5 per 10 s
   let chatTimes = [];

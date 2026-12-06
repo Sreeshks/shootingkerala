@@ -133,7 +133,13 @@ function wordTex(text, bg, fg) {
 }
 // passengers: where they sit on each kind of vehicle (bus riders are inside, behind the glass)
 const JEEP = [[-2, 30, 9], [-24, 30, -9], [-24, 30, 9]];
-const SEATS = { jeep: JEEP, pjeep: JEEP, kjeep: JEEP, auto: [[-12, 34, -8], [-12, 34, 8]], bike: [[-19, 28, 0]], scooty: [[-18, 31, 0]], bus: [] };
+const SEATS = {
+  jeep: JEEP, pjeep: JEEP, kjeep: JEEP,
+  auto: [[-12, 34, -8], [-12, 34, 8]], bike: [[-19, 28, 0]], scooty: [[-18, 31, 0]], bus: [],
+  boat: [[-6, 18, 10], [-26, 18, -10], [-26, 18, 10]],
+  plane: [],
+  heli: [[8, 22, 10], [-14, 22, -10], [-14, 22, 10]],
+};
 const SEAT_SCALE = { auto: 0.8, bike: 1, scooty: 1 };
 export function seatRiders(g, n, colors = [], veh = "jeep") {
   for (const r of g.userData.extra || []) g.remove(r);
@@ -169,7 +175,69 @@ function bus(color) {
   return g;
 }
 
-const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep };
+function boat(color) {
+  const g = new THREE.Group();
+  const hull = box(86, 16, 40, "#f5f2ea"); hull.position.set(0, 10, 0);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(22, 34, 4), mat("#f5f2ea"));
+  bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(1, 1, 0.55); bow.position.set(54, 12, 0);
+  const stripe = box(88, 5, 41.5, color); stripe.position.set(0, 14, 0);
+  const deck = box(68, 4, 34, "#8a5a32"); deck.position.set(-2, 18, 0);
+  const glass = box(4, 14, 32, "#bfe6ff"); glass.position.set(24, 24, 0); glass.rotation.z = 0.3;
+  const motor = box(14, 18, 14, "#262626"); motor.position.set(-46, 14, 0);
+  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(8, 18, -10);
+  g.add(hull, bow, stripe, deck, glass, motor, driver);
+  return g;
+}
+
+function plane(color) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(16, 12, 130, 12), mat("#f7f6f2"));
+  body.rotation.z = -Math.PI / 2; body.position.set(0, 26, 0);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(16, 26, 12), mat(color));
+  nose.rotation.z = -Math.PI / 2; nose.position.set(78, 26, 0);
+  const stripe = box(112, 5, 33, color); stripe.position.set(0, 25, 0);
+  const cockpit = box(24, 12, 22, "#1f3a52"); cockpit.position.set(42, 36, 0);
+  const wing = box(34, 4, 175, "#e8e6df"); wing.position.set(8, 26, 0);
+  const wingTipsL = box(34, 5, 16, color); wingTipsL.position.set(8, 27, -86);
+  const wingTipsR = wingTipsL.clone(); wingTipsR.position.z = 86;
+  const tailV = box(24, 32, 4, color); tailV.position.set(-54, 46, 0);
+  const tailH = box(18, 4, 62, "#e8e6df"); tailH.position.set(-54, 30, 0);
+  const prop = new THREE.Group(); prop.position.set(92, 26, 0); prop.userData.rotor = "front";
+  const b1 = box(3, 44, 6, "#222"), b2 = box(3, 6, 44, "#222");
+  prop.add(b1, b2);
+  const wf = wheel(7, 5); wf.position.set(44, 7, 0);
+  const wl = wheel(8, 6); wl.position.set(-10, 8, -22);
+  const wr = wheel(8, 6); wr.position.set(-10, 8, 22);
+  g.add(body, nose, stripe, cockpit, wing, wingTipsL, wingTipsR, tailV, tailH, prop, wf, wl, wr);
+  return g;
+}
+
+function heli(color) {
+  const g = new THREE.Group();
+  const cabin = new THREE.Mesh(new THREE.SphereGeometry(24, 14, 10), mat(color));
+  cabin.scale.set(1.5, 0.95, 0.9); cabin.position.set(8, 30, 0);
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(21, 12, 8), mat("#24425c"));
+  glass.scale.set(1.2, 0.85, 0.88); glass.position.set(18, 33, 0);
+  const boom = box(72, 9, 9, color); boom.position.set(-46, 34, 0);
+  const fin = box(14, 22, 4, "#f2c230"); fin.position.set(-80, 44, 0);
+  const skidL = box(68, 4, 4, "#2b2b2b"); skidL.position.set(6, 4, -20);
+  const skidR = skidL.clone(); skidR.position.z = 20;
+  const strutFL = box(4, 18, 4, "#2b2b2b"); strutFL.position.set(22, 13, -16); strutFL.rotation.x = 0.25;
+  const strutFR = strutFL.clone(); strutFR.position.z = 16; strutFR.rotation.x = -0.25;
+  const strutBL = strutFL.clone(); strutBL.position.x = -12;
+  const strutBR = strutFR.clone(); strutBR.position.x = -12;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 14, 8), mat("#333")); mast.position.set(6, 56, 0);
+  const rotor = new THREE.Group(); rotor.position.set(6, 63, 0); rotor.userData.rotor = "top";
+  const r1 = box(136, 2.5, 8, "#222"), r2 = box(8, 2.5, 136, "#222");
+  rotor.add(r1, r2);
+  const tailRotor = new THREE.Group(); tailRotor.position.set(-82, 46, 5); tailRotor.userData.rotor = "tail";
+  tailRotor.add(box(4, 26, 2, "#222"), box(26, 4, 2, "#222"));
+  const driver = rider(color); driver.scale.setScalar(0.8); driver.position.set(10, 22, -10);
+  g.add(cabin, glass, boom, fin, skidL, skidR, strutFL, strutFR, strutBL, strutBR, mast, rotor, tailRotor, driver);
+  return g;
+}
+
+const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep, boat, plane, heli };
 
 export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);
@@ -177,6 +245,8 @@ export function buildVehicle(id, color, noRider = false) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   g.userData.wheels = [];
   g.traverse((o) => { if (o.userData && o.userData.wheel) g.userData.wheels.push(o); });
+  g.userData.rotors = [];
+  g.traverse((o) => { if (o.userData && o.userData.rotor) g.userData.rotors.push(o); });
   g.userData.sirens = []; g.traverse((o) => { if (o.userData && o.userData.siren) g.userData.sirens.push(o); });
   return g;
 }

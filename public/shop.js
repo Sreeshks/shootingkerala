@@ -38,7 +38,7 @@ function priceTag(item) {
   return off() ? `<s>🪙 ${item.price}</s> ${c ? "🪙 " + c : "FREE"}` : `🪙 ${item.price}`;
 }
 
-export function loadout() { return { weapon: eq.w, outfit: eq.o, glasses: extrasStr(eq.x) }; }
+export function loadout() { return { weapon: eq.w, weapons: [...owned.w], outfit: eq.o, glasses: extrasStr(eq.x) }; }
 const wallet = () => store.get("wallet", 0);
 function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w) w.textContent = v; $("#shopWallet").textContent = v; }
 function save() {

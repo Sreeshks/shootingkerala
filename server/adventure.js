@@ -9,7 +9,7 @@ const { C } = SK;
 
 const ADV = {
   MATCH_MS: 20 * 60 * 1000,
-  CAP: { coin: 380, manga: 90, chakka: 50, thenga: 120 },
+  CAP: { coin: 1200, manga: 280, chakka: 160, thenga: 360 },
   EN_WALK: 0.22,    // energy per second walking
   EN_WORK: 1.4,     // energy per second working
   STATION_R: 85,    // how close to stand to take a job or use a shop
@@ -49,20 +49,46 @@ class AdventureRoom extends Room {
     super(code, { ...opts, mapId: "keralam" });
     this.mode = "adventure";
     this.botTarget = 3;
+    this.weather = "clear";
+    this.weatherAt = Date.now() + 55000;
     this.parkCars();
   }
 
-  // vehicles parked by the highway that anyone can drive
+  // vehicles parked by the highway, boats along the coast & lakes, planes & helicopters at airports
   parkCars() {
     this.cars = [];
     const kinds = ["auto", "auto", "jeep", "bike", "scooty", "auto", "jeep", "bus"];
     const pts = this.map.paths ? this.map.paths[0].pts : this.map.spawns;
-    for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 30))) {
+    for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 60))) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
       const x = x0 - Math.sin(h) * 75 * side, y = y0 + Math.cos(h) * 75 * side;
       if (SK.inWater(this.map, x, y)) continue;
-      this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, driver: null, pax: [] });
+      this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+    }
+    // speedboats moored along the Arabian Sea coast and backwater lakes
+    if (this.map.coastX) {
+      for (let y = 1800; y < this.map.world.h - 1500; y += 4200) {
+        const x = this.map.coastX(y) - 55;
+        this.cars.push({ id: this.nextId++, veh: "boat", x, y, h: Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+      }
+    }
+    for (const z of this.map.zones || []) {
+      if (z.type !== "water" || z.shape === "poly") continue;
+      const bx = z.shape === "ellipse" ? z.cx : z.x + z.w / 2;
+      const by = z.shape === "ellipse" ? z.cy : z.y + z.h / 2;
+      this.cars.push({ id: this.nextId++, veh: "boat", x: bx, y: by, h: 0, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+    }
+    // aeroplanes on the runways and helicopters on the helipads of Kerala's 4 airports
+    for (const ap of this.map.airports || []) {
+      this.cars.push({ id: this.nextId++, veh: "plane", x: ap.x, y: ap.y - 720, h: Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+      this.cars.push({ id: this.nextId++, veh: "plane", x: ap.x, y: ap.y + 720, h: -Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+      this.cars.push({ id: this.nextId++, veh: "heli", x: ap.helipad.x, y: ap.helipad.y, h: Math.PI, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+    }
+    // extra helicopters near scenic landmarks (Bekal & Munnar)
+    for (const id of ["bekal", "munnar"]) {
+      const lm = (this.map.landmarks || []).find((l) => l.id === id);
+      if (lm) this.cars.push({ id: this.nextId++, veh: "heli", x: lm.x + 180, y: lm.y, h: 0, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
     }
   }
 
@@ -81,7 +107,7 @@ class AdventureRoom extends Room {
       p.car = null;
       if (c) {
         let seat = 0;
-        if (c.driver === p.id) { c.driver = c.pax.length ? c.pax.shift() : null; c.csAt = 0; c.rs = (c.rs || 0) + 1; if (!c.driver) c.s = c.vx = c.vy = 0; }
+        if (c.driver === p.id) { c.driver = c.pax.length ? c.pax.shift() : null; c.csAt = 0; c.rs = (c.rs || 0) + 1; if (!c.driver) { c.s = c.vx = c.vy = 0; c.alt = 0; } }
         else { seat = c.pax.indexOf(p.id) + 1; c.pax = c.pax.filter((x) => x !== p.id); }
         const side = seat % 2 ? 1 : -1, back = -seat * 12;
         const pos = SK.resolveCircle(this.map, c.x + Math.cos(c.h) * back - Math.sin(c.h) * 55 * side, c.y + Math.sin(c.h) * back + Math.cos(c.h) * 55 * side, C.PLAYER_R);
@@ -98,26 +124,30 @@ class AdventureRoom extends Room {
     this.emit({ type: "car_in", id: p.id, veh: best.veh, driver: best.driver === p.id ? 1 : 0 });
   }
 
-  // the driver's own screen moves the car; accept it if the move is physically possible
-  acceptCarState(p, c, [x, y, h, s], now) {
+  // the driver's own screen moves the car/boat/aircraft; accept it if the move is physically possible
+  acceptCarState(p, c, [x, y, h, s, alt = 0], now) {
     const v = SK.VEHICLES[c.veh] || SK.VEHICLES.auto;
     const since = Math.min(1, (now - (c.csAt || now - 100)) / 1000);
     const from = c.csAt ? [c.ax, c.ay] : [c.x, c.y];
-    const room = v.max * 1.25 * since + 60;
+    const room = v.max * 1.5 * Math.max(since, 0.08) + 180;
     const inside = x > 0 && y > 0 && x < this.map.world.w && y < this.map.world.h;
-    const pos = inside && SK.resolveCircle(this.map, x, y, v.r);
+    const airborne = v.air && alt > 80;
+    const pos = inside && (airborne ? { x: SK.clamp(x, v.r, this.map.world.w - v.r), y: SK.clamp(y, v.r, this.map.world.h - v.r) } : SK.resolveCircle(this.map, x, y, v.r));
     const ok = inside && Math.hypot(x - from[0], y - from[1]) <= room && Math.abs(s) <= v.max * 1.1 && Math.hypot(pos.x - x, pos.y - y) < v.r * 0.6;
     if (!ok) {
       // impossible jump: keep the server's car and tell the driver to resync
       c.rs = (c.rs || 0) + 1; c.csAt = now; c.ax = c.x; c.ay = c.y;
       return;
     }
-    c.x = pos.x; c.y = pos.y; c.h = h; c.s = s; c.vx = Math.cos(h) * s; c.vy = Math.sin(h) * s;
+    c.x = pos.x; c.y = pos.y; c.h = h; c.s = s; c.alt = v.air ? Math.max(0, Math.min(1000, Number(alt) || 0)) : 0;
+    c.vx = Math.cos(h) * s; c.vy = Math.sin(h) * s;
     c.csAt = now; c.ax = c.x; c.ay = c.y;
   }
 
-  // E: get out of a car, else take a job at a station, else get into a car
+  // E: do jail work if jailed, ignore if under arrest, else get out of a car, else take a job, else get into a car
   useE(p) {
+    if (p.arrested) return;
+    if (p.jailUntil > Date.now()) { this.jailAction(p.id, "work"); return; }
     if (p.car) return this.toggleCar(p);
     const st = this.stationNear(p);
     if (st) return this.takeJob(p, st);
@@ -217,13 +247,50 @@ class AdventureRoom extends Room {
     return { ok: true, en: Math.round(p.en) };
   }
 
+  // broke at a chayakkada? wash dishes to earn ₹15
+  washDishes(id) {
+    const p = this.players.get(id);
+    const now = Date.now();
+    if (!p || this.phase === "results" || p.jailUntil > now) return { ok: false };
+    const at = (this.map.stores || []).some((s) => s.kind === "chaya" && Math.hypot(s.x - p.x, s.y - p.y) < ADV.STORE_R);
+    if (!at) return { ok: false, why: "far" };
+    if (now - (p.washAt || 0) < 2500) return { ok: false, why: "wait" };
+    p.washAt = now;
+    p.coins += 15; p.points += 30;
+    this.emit({ type: "dishes", id: p.id, coins: 15 });
+    return { ok: true, coins: 15 };
+  }
+
+  // book a flight ticket inside an airport terminal to travel to another Kerala airport
+  flyTo(id, airportId) {
+    const p = this.players.get(id);
+    const now = Date.now();
+    if (!p || this.phase === "results" || p.jailUntil > now || p.arrested) return { ok: false };
+    const at = (this.map.stores || []).some((s) => s.kind === "airport" && Math.hypot(s.x - p.x, s.y - p.y) < ADV.STORE_R + 60);
+    if (!at) return { ok: false, why: "far" };
+    const ap = (this.map.airports || []).find((a) => a.id === airportId);
+    if (!ap) return { ok: false, why: "bad" };
+    if (p.car) this.toggleCar(p);
+    p.x = ap.x + 225; p.y = ap.y; p.a = Math.PI;
+    this.emit({ type: "flew", id: p.id, name: ap.name, code: ap.code, ml: ap.ml });
+    return { ok: true, name: ap.name, code: ap.code };
+  }
+
   speedFor(p) { return SK.tiredSpeed(p.en); }
 
   tick(dt) {
     const now = Date.now();
+    // dynamic Kerala climate: clear -> rain (mazha) -> mist (thanupp)
+    if (this.phase === "playing" && now >= this.weatherAt) {
+      const order = ["clear", "rain", "mist"];
+      this.weather = order[(order.indexOf(this.weather) + 1) % order.length];
+      this.weatherAt = now + rand(65000, 95000);
+      this.emit({ type: "weather", w: this.weather });
+    }
     for (const p of this.players.values()) { p._px = p.x; p._py = p.y; }
     for (const p of this.players.values()) {
       if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
+      if (p.jailUntil > 0 && now >= p.jailUntil) this.releaseJail(p, "time");
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
       if (c) {
@@ -235,8 +302,47 @@ class AdventureRoom extends Room {
         p.input.mx = 0; p.input.my = 0;
       }
     }
+    // police jeeps chasing killers & driving them to Central Jail
+    const J = this.map.jail;
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (!c.policeChase) continue;
+      if (c.despawnAt && now >= c.despawnAt) { this.cars.splice(i, 1); continue; }
+      if (c.policeChase === "parked") continue;
+      if (c.policeChase === "toJail") {
+        const t = this.players.get(c.arresting);
+        if (!t || !J) { this.cars.splice(i, 1); continue; }
+        const dx = J.outX - c.x, dy = J.outY - c.y, d = Math.hypot(dx, dy);
+        if (d < 90) {
+          this.lockInJail(t, c, now);
+        } else {
+          c.h = Math.atan2(dy, dx);
+          c.s = Math.max(620, Math.min(4800, d / 4.5));
+          const step = Math.min(d, c.s * dt);
+          c.x += Math.cos(c.h) * step; c.y += Math.sin(c.h) * step;
+          t.x = c.x; t.y = c.y; t.a = c.h;
+        }
+        continue;
+      }
+      const t = this.players.get(c.policeChase);
+      if (!t || !t.alive || t.arrested || t.jailUntil > now || now - c.spawnedAt > 45000) { this.cars.splice(i, 1); continue; }
+      const dx = t.x - c.x, dy = t.y - c.y, d = Math.hypot(dx, dy);
+      if (d < 85 && !(t.car && (this.cars.find((q) => q.id === t.car)?.alt || 0) > 80)) {
+        this.arrestPlayer(t, c, now);
+      } else {
+        c.h = Math.atan2(dy, dx);
+        c.s = 540;
+        const step = Math.min(d, c.s * dt);
+        const pos = SK.resolveCircle(this.map, c.x + Math.cos(c.h) * step, c.y + Math.sin(c.h) * step, 30);
+        c.x = pos.x; c.y = pos.y;
+      }
+    }
     super.tick(dt);
     for (const p of this.players.values()) {
+      if (p.jailUntil > now && J) {
+        p.x = SK.clamp(p.x, J.x + 26, J.x + J.w - 26);
+        p.y = SK.clamp(p.y, J.y + 26, J.y + J.h - 26);
+      }
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c) { p.x = c.x; p.y = c.y; }
       const moved = Math.hypot(p.x - p._px, p.y - p._py);
@@ -247,17 +353,86 @@ class AdventureRoom extends Room {
     }
   }
 
-  // no shooting in adventure
+  kill(killer, victim, now) {
+    super.kill(killer, victim, now);
+    if (!killer || killer === victim || killer.bot) return;
+    killer.wanted = true;
+    // spawn a police jeep nearby with siren to arrest the killer
+    const a = Math.random() * Math.PI * 2;
+    const pos = SK.resolveCircle(this.map, killer.x + Math.cos(a) * 460, killer.y + Math.sin(a) * 460, 30);
+    this.cars.push({
+      id: this.nextId++, veh: "pjeep", team: "p", x: pos.x, y: pos.y, h: Math.atan2(killer.y - pos.y, killer.x - pos.x),
+      vx: 0, vy: 0, s: 500, alt: 0, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
+    });
+    this.emit({ type: "wanted", id: killer.id, name: killer.name });
+  }
+
+  arrestPlayer(p, jeep, now) {
+    if (p.car) this.toggleCar(p);
+    if (p.job) this.quitJob(p);
+    p.wanted = false;
+    p.arrested = true;
+    p.car = jeep.id;
+    jeep.pax = [p.id];
+    jeep.policeChase = "toJail";
+    jeep.arresting = p.id;
+    this.emit({ type: "arrested", id: p.id, name: p.name });
+  }
+
+  lockInJail(p, jeep, now) {
+    const J = this.map.jail;
+    p.arrested = false;
+    p.car = null;
+    jeep.pax = [];
+    p.jailUntil = now + 60000;
+    p.jailWorkAt = 0;
+    if (J) {
+      p.x = J.workX + rand(-35, 35); p.y = J.workY + rand(-35, 35);
+      jeep.x = J.outX - 40; jeep.y = J.outY + 60; jeep.h = 0; jeep.s = 0;
+      jeep.policeChase = "parked"; jeep.despawnAt = now + 8000;
+    }
+    this.emit({ type: "jailed", id: p.id, name: p.name, sec: 60 });
+  }
+
+  releaseJail(p, how) {
+    const J = this.map.jail;
+    p.jailUntil = 0; p.wanted = false;
+    if (J) { p.x = J.outX; p.y = J.outY; }
+    this.emit({ type: "freed", id: p.id, name: p.name, how });
+  }
+
+  jailAction(id, act) {
+    const p = this.players.get(id);
+    const now = Date.now();
+    if (!p || !(p.jailUntil > now)) return { ok: false };
+    if (act === "fine") {
+      if (p.coins < 100) return { ok: false, why: "coins" };
+      p.coins -= 100;
+      this.releaseJail(p, "fine");
+      return { ok: true, how: "fine" };
+    }
+    if (act === "work") {
+      if (now - (p.jailWorkAt || 0) < 1200) return { ok: false, why: "wait" };
+      p.jailWorkAt = now;
+      p.jailUntil -= 15000;
+      p.coins += 2;
+      if (p.jailUntil <= now) this.releaseJail(p, "work");
+      else this.emit({ type: "jail_work", id: p.id, left: Math.ceil((p.jailUntil - now) / 1000) });
+      return { ok: true, left: Math.max(0, Math.ceil((p.jailUntil - now) / 1000)) };
+    }
+    return { ok: false };
+  }
+
   setInput(id, inp) {
     super.setInput(id, inp);
     const p = this.players.get(id);
     if (!p) return;
-    p.input.fire = false; p.input.reload = false; p.input.sw = false;
+    if (p.jailUntil > Date.now() || p.car) { p.input.fire = false; p.input.reload = false; p.input.sw = false; }
     const num = (v) => (typeof v === "number" && Number.isFinite(v) ? SK.clamp(v, -1, 1) : 0);
     p.input.th = num(inp.th); p.input.st = num(inp.st);
     if (inp.e) p.input.e = true;
     const cs = inp.cs;
-    p.input.cs = Array.isArray(cs) && cs.length === 4 && cs.every((n) => typeof n === "number" && Number.isFinite(n)) ? cs : null;
+    p.input.cs = Array.isArray(cs) && (cs.length === 4 || cs.length === 5) && cs.every((n) => typeof n === "number" && Number.isFinite(n)) ? cs : null;
     if (inp.jq) this.quitJob(p);
   }
 
@@ -333,8 +508,8 @@ class AdventureRoom extends Room {
     this.phaseEndsAt = Date.now() + ADV.MATCH_MS;
     this.pickups = [];
     this.nextSpawn = 0;
-    for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); p.en = 100; p.job = null; p.jobsDone = 0; }
-    for (let i = 0; i < 320; i++) this.spawnPickup();
+    for (const p of this.players.values()) { p.items = { coin: 0, manga: 0, chakka: 0, thenga: 0 }; p.found = new Set(); p.en = 100; p.job = null; p.jobsDone = 0; p.jailUntil = 0; p.wanted = false; }
+    for (let i = 0; i < 1000; i++) this.spawnPickup();
     for (const p of this.players.values()) p.shieldUntil = 0;
   }
 
@@ -457,10 +632,12 @@ class AdventureRoom extends Room {
     const snap = super.snapshot();
     snap.mode = "adventure";
     const byId = this.players;
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; } }
+    const now = Date.now();
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = 1; if (q.arrested) p.ar = 1; } }
     snap.places = this.map.landmarks.length;
+    snap.w = this.weather;
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
-    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length]);
+    snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0)]);
     return snap;
   }
 
