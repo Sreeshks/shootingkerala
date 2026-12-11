@@ -889,3 +889,212 @@ body.mode-adventure.touch .chat-btn { display: block; position: fixed; right: 14
 body.mode-adventure.touch .chat-ui { bottom: auto; top: 56px; left: 50%; transform: translateX(-50%); width: min(420px, 70vw); }
 body.mode-adventure.touch .chat-log { justify-items: center; }
 body.mode-adventure.driving .chat-near { display: none; }
+
+/* =====================================================================
+   PHONE LANDSCAPE — one deliberate layout for short screens (phones held
+   sideways). Everything a player needs stays on screen without scrolling,
+   buttons never sit on top of each other, and notches are kept clear.
+   ===================================================================== */
+.lb-side { overflow: hidden; }
+.lb-side-body { display: flex; flex-direction: column; gap: 9px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); }
+
+  /* ---------- lobby ---------- */
+  .lobby { padding: 6px calc(10px + var(--sr)) 8px calc(10px + var(--sl)); gap: 8px; grid-template-columns: minmax(0, 1fr) 236px; }
+  .lb-top { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .lb-player { padding: 3px 8px 3px 3px; gap: 6px; border-radius: 12px; }
+  .lb-avatar { width: 32px; height: 32px; font-size: 1.1rem; border-radius: 9px; }
+  .lb-who { grid-template-columns: 112px 96px; grid-template-rows: auto; gap: 4px; align-items: center; }
+  .lb-who input { width: 112px; font-size: 0.9rem; padding: 3px 7px; }
+  .lb-who select { display: block; width: 96px; font-size: 0.72rem; padding: 4px 4px; }
+  .lb-loadout { display: none; }
+  .lb-logo b { font-size: 1.1rem; }
+  .lb-right { gap: 6px; }
+  .lb-coins { padding: 4px 9px; font-size: 0.85rem; }
+  .lb-coins b { font-size: 0.95rem; }
+  .lb-play { min-width: 104px; padding: 4px 12px 3px; border-radius: 11px; }
+  .lb-play span { font-size: 1.1rem; }
+  .lb-play small { font-size: 0.58rem; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .lb-icon { padding: 4px 8px; font-size: 1.05rem; border-radius: 11px; }
+  .lb-games { padding: 0 4px 10px 0; }
+  .lb-cat { margin: 0 0 5px; font-size: 0.72rem; }
+  .lb-cat + .lb-grid { margin-bottom: 8px; }
+  .lb-grid { grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 6px; }
+  .g-card { grid-template-columns: 30px 1fr; grid-template-rows: auto auto; padding: 6px 7px; min-height: 48px; column-gap: 7px; border-radius: 10px; }
+  .g-card .g-em { grid-row: 1 / span 2; width: 30px; height: 30px; font-size: 1.05rem; border-radius: 8px; }
+  .g-card b { font-size: 0.8rem; line-height: 1.05; }
+  .g-card small[lang="ml"] { font-size: 0.62rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .g-card .g-pl { display: none; }
+  .g-card.active::after { width: 18px; height: 18px; top: -5px; right: -5px; font-size: 0.65rem; }
+  .lb-side { padding: 9px; gap: 7px; border-radius: 14px; }
+  .lb-side-head { gap: 7px; }
+  .lb-side-em { font-size: 1.35rem; }
+  .lb-side h2 { font-size: 1rem; }
+  .lb-side-head small { font-size: 0.72rem; }
+  .lb-side-pl { font-size: 0.62rem; padding: 1px 6px; }
+  .lb-side-body { gap: 6px; }
+  .lb-side .mode-help { font-size: 0.74rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .lb-side .field label { font-size: 0.72rem; margin-bottom: 3px; }
+  /* maps: small chips instead of big picture cards */
+  .lb-side .maps { gap: 5px; }
+  .lb-side .map-card { grid-template-columns: 46px 1fr; gap: 7px; padding: 3px; border-radius: 9px; }
+  .lb-side .map-thumb { height: 30px; border-radius: 6px; }
+  .lb-side .map-thumb .lock { font-size: 0.9rem; }
+  .lb-side .map-thumb .tick { width: 16px; height: 16px; font-size: 0.6rem; top: 2px; right: 2px; }
+  .lb-side .map-info b { font-size: 0.82rem; }
+  .lb-side .map-info span[lang="ml"] { font-size: 0.66rem; }
+  .lb-side .map-info small { display: none; }
+  .lb-side .vehs { gap: 5px; }
+  .lb-side .veh-card { padding: 4px; }
+  .lb-side .veh-desc, .lb-side .veh-card .bars { display: none; }
+  .lb-side .small { font-size: 0.72rem; }
+  .lb-opts { margin-top: 0; gap: 3px; display: flex; flex-wrap: wrap; column-gap: 12px; }
+  .lb-opts .check { font-size: 0.78rem; }
+  .lb-room { gap: 5px; padding-top: 7px; }
+  .lb-btn { padding: 7px 10px; font-size: 0.88rem; border-radius: 9px; }
+  .lb-join input, .lb-join select { padding: 6px 8px; font-size: 0.85rem; border-radius: 9px; }
+  .lb-join input { min-width: 54px; }
+  .lb-join select { max-width: 84px; }
+  .lb-side .err { font-size: 0.74rem; }
+
+  /* ---------- shop ---------- */
+  #shop { padding: 6px calc(8px + var(--sr)) 6px calc(8px + var(--sl)); }
+  .shop-card { max-height: calc(100dvh - 12px); padding: 10px 12px; border-radius: 14px; }
+  .shop-head { flex-wrap: nowrap; gap: 8px; margin-bottom: 6px; }
+  .shop-head h2 { font-size: 1.25rem; }
+  .shop-head h2 span { font-size: 0.9rem; }
+  .shop-head .muted.small { display: none; }
+  .coupon { margin-left: auto; gap: 4px; }
+  .coupon input { width: 118px; padding: 4px 8px; font-size: 0.78rem; }
+  .coupon .sbtn { padding: 4px 9px; font-size: 0.78rem; }
+  .coupon small { display: none; }
+  .shop-wallet { font-size: 0.95rem; padding: 1px 10px; margin-left: 0; }
+  .shop-card .close { position: static; width: 30px; height: 30px; flex: none; }
+  .shop-body { grid-template-columns: 170px 1fr; gap: 10px; overflow: visible; }
+  .shop-preview { grid-template-columns: 1fr; align-content: start; padding: 4px; gap: 2px; }
+  .shop-preview > :not(canvas):not(.shop-eq) { display: none; }
+  #shopCanvas { width: 160px; height: min(210px, calc(100dvh - 150px)); }
+  .shop-eq { font-size: 0.72rem; }
+  .shop-side { gap: 6px; }
+  .shop-side .tab { padding: 4px 11px; font-size: 0.85rem; }
+  .shop-list { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .scard { grid-template-columns: 34px 1fr; gap: 7px; padding: 6px 7px; border-radius: 10px; }
+  .scard .sem { font-size: 1.6rem; }
+  .scard b { font-size: 0.86rem; }
+  .scard .sinfo small { font-size: 0.66rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .scard .sinfo span[lang="ml"] { font-size: 0.68rem; }
+  .scard .sstats { display: none; }
+  .scard .sneed { font-size: 0.68rem; }
+  .scard .sbtn { padding: 3px 9px; font-size: 0.75rem; }
+
+  /* ---------- pop-up panels never taller than the screen ---------- */
+  .overlay { padding: 6px; }
+  .help-panel, .res-card, .overlay > .card:not(.shop-card) { max-height: calc(100dvh - 12px); overflow-y: auto; padding: 12px 14px; }
+  .help-panel h2 { font-size: 1.15rem; }
+  .help-grid { gap: 8px; }
+  .help-grid li { font-size: 0.8rem; }
+
+  /* ---------- in game: corners ---------- */
+  body.touch .top-left { top: 8px; left: calc(8px + var(--sl)); max-width: 40vw; grid-template-columns: repeat(3, auto); grid-auto-flow: row; align-items: start; gap: 6px; }
+  body.touch .top-left .hud-btn { width: 34px; height: 34px; font-size: 0.9rem; position: static; }
+  body.touch .top-left .feed { grid-column: 1 / -1; }
+  body.touch.mode-race .top-left, body.touch.board-game .top-left { grid-template-columns: repeat(2, auto); }
+  body.touch .top-left .help-btn { font-size: 0; }
+  body.touch .top-left .help-btn::before { content: "?"; font-size: 1.05rem; }
+  body.touch .feed-item { font-size: 0.7rem; padding: 2px 8px; }
+  body.touch .feed-item:nth-child(n+3) { display: none; }
+
+  /* room code + timer: a slim strip top-centre for action games */
+  body.touch .top-center { top: 6px; gap: 0; }
+  body.touch .room-pill { font-size: 0.72rem; padding: 1px 4px 1px 9px; }
+  body.touch .room-pill .mini { font-size: 0.66rem; padding: 1px 7px; }
+  body.touch .timer { font-size: 1.15rem; line-height: 1.1; }
+  /* board games: their turn banner owns the top, so the room code drops to the bottom-left corner */
+  body.touch.board-game .top-center { top: auto; bottom: 8px; left: calc(10px + var(--sl)); transform: none; justify-items: start; }
+
+  /* leaderboard: compact, top three and you */
+  body.touch .board { top: 8px; right: calc(8px + var(--sr)); width: 172px; padding: 5px 7px 6px; border-radius: 10px; }
+  body.touch .board-head { font-size: 0.72rem; margin: 0; }
+  body.touch .board li { grid-template-columns: 22px 1fr auto; gap: 4px; padding: 1px 4px; font-size: 0.74rem; }
+  body.touch .board li .who small { display: none; }
+  body.touch .board li:nth-child(n+4):not(.me) { display: none; }
+  body.touch .board li.sep { display: none; }
+
+  body.touch .announce { top: 88px; font-size: 1.05rem; }
+  body.touch .key-tip { display: none; }
+
+  /* ---------- in game: thumbs ---------- */
+  body.touch .stick { bottom: 16px; width: 116px; height: 116px; }
+  body.touch #stickL { left: calc(18px + var(--sl)); }
+  body.touch .tbtn { width: 46px; height: 46px; font-size: 1rem; }
+  body.touch .tbtn.fire { width: 84px; height: 84px; right: calc(22px + var(--sr)); bottom: 26px; font-size: 0.95rem; }
+  body.touch .tbtn.fire.small { width: 52px; height: 52px; left: calc(30px + var(--sl)); right: auto; bottom: 170px; font-size: 1.15rem; }
+  body.touch #reloadBtn { right: calc(120px + var(--sr)); bottom: 22px; }
+  body.touch #jumpBtn { right: calc(118px + var(--sr)); bottom: 80px; font-size: 1.15rem; }
+  body.touch #swapBtn { right: calc(40px + var(--sr)); bottom: 122px; font-size: 1.2rem; }
+  body.touch #scoreBtn { right: calc(172px + var(--sr)); bottom: 22px; width: 40px; height: 40px; font-size: 0.95rem; }
+  body.touch #carBtn { right: calc(22px + var(--sr)); bottom: 178px; height: 38px; font-size: 0.82rem; width: auto; }
+  body.touch .bottom-left { bottom: 6px; width: 200px; }
+  body.touch .race-btn.gas { right: calc(22px + var(--sr)); bottom: 22px; width: 86px; height: 86px; }
+  body.touch .race-btn.brake { right: calc(120px + var(--sr)); bottom: 22px; width: 66px; height: 66px; }
+
+  /* modes with their own top strip */
+  body.mode-police.touch .pl-ui { top: 48px; transform: translateX(-50%) scale(0.82); }
+  body.mode-adventure.touch .chat-ui { top: 52px; left: 0; right: 0; margin: 0 auto; transform: none; }
+  body.mode-adventure.touch .chat-btn { top: 50px; right: auto; left: calc(8px + var(--sl)); width: 38px; height: 38px; font-size: 1.05rem; border-width: 2px; }
+  body.mode-adventure.touch .adv-hud { bottom: 64px; }
+
+  body.touch #scoreBtn { display: none !important; }
+  body.touch .board { pointer-events: auto; cursor: pointer; }
+  /* one-line game messages stay clear of the side panels */
+  body.touch .vl-top { max-width: calc(100vw - 2 * (190px + var(--sr))); white-space: normal; text-align: center; font-size: 0.8rem; line-height: 1.2; padding: 4px 12px; top: 8px; }
+  body.touch .vl-side { bottom: 34px; left: calc(10px + var(--sl)); }
+  body.touch .vl-side small { font-size: 0.78rem; }
+  body.touch .vl-crew span { font-size: 0.7rem; }
+  body.touch.mono-ui .sn-side li small { display: none; }
+  body.touch.mono-ui .sn-roll { right: calc(16px + var(--sr)); bottom: 12px; padding: 7px 20px; font-size: 1.1rem; }
+  body.touch.mono-ui .sn-side { max-height: calc(100dvh - 90px); overflow-y: auto; }
+
+  body.touch .on-head { top: 8px; width: calc(100vw - 2 * (180px + var(--sr))); padding: 4px 10px 6px; border-radius: 11px; }
+  body.touch #onTitle { font-size: 0.95rem; }
+  body.touch #onSub { font-size: 0.68rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body.touch .on-scores { width: 164px; top: 8px; right: calc(8px + var(--sr)); padding: 5px 8px; font-size: 0.8rem; }
+  body.touch .on-btn { bottom: 12px; min-width: 170px; padding: 9px 26px; font-size: 1.25rem; }
+  body.touch .on-msg { font-size: 1.25rem; }
+
+  /* board-game side panels a touch smaller */
+  body.touch .sn-side { width: 176px; padding: 7px 9px; }
+  body.touch .sn-side-head { font-size: 0.8rem; }
+  body.touch .sn-side-head small { display: block; font-size: 0.66rem; font-weight: 700; }
+  body.touch .sn-turn { font-size: 0.95rem; max-width: 52vw; }
+  body.touch .kk-board, body.touch .vl-track { width: 176px; top: 8px; right: calc(8px + var(--sr)); }
+}
+
+/* the smallest phones (iPhone SE and friends) */
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 760px) {
+  .lb-logo { visibility: hidden; }
+  .lobby { grid-template-columns: minmax(0, 1fr) 214px; }
+  .lb-who { grid-template-columns: 96px 88px; }
+  .lb-who input { width: 96px; }
+  .lb-who select { width: 88px; }
+  .lb-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .g-card { grid-template-columns: 26px 1fr; column-gap: 5px; padding: 6px; }
+  .g-card .g-em { width: 26px; height: 26px; font-size: 0.95rem; }
+  .g-card b { font-size: 0.76rem; overflow-wrap: normal; }
+}
+
+/* phones held upright: a clear, friendly prompt to turn sideways */
+@media (orientation: portrait) and (max-width: 700px) {
+  .lb-rotate { gap: 14px; align-content: center; font-size: 1.25rem; }
+  .lb-rotate::before { content: "📱"; font-size: 3.2rem; display: block; animation: lbTurn 2.2s ease-in-out infinite; }
+}
+@keyframes lbTurn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+.gfx-lost { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(6,14,10,0.92); color: #fff; text-align: center; padding: 20px; }
+.gfx-lost div { display: grid; gap: 10px; justify-items: center; max-width: 340px; }
+.gfx-lost b { font-size: 1.3rem; color: var(--gold-lt); }
+.gfx-lost button { border: 0; border-radius: 99px; padding: 10px 22px; font-weight: 800; font-size: 1rem; background: var(--gold-lt); color: #2a1208; }
+
+.help-grid.one { grid-template-columns: 1fr; }

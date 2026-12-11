@@ -189,7 +189,7 @@ export function createKutti({ renderer, sfx, pushFeed, announce, socket, isTouch
       Object.assign(local, { aim: 0, popAt: 0, hitAt: 0, lastLand: null }); local.keys.clear();
       $("#kkUi").classList.remove("hidden"); $("#kkResults").classList.add("hidden");
       renderer.shadowMap.enabled = false;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
     },
     stop() { $("#kkUi").classList.add("hidden"); document.body.classList.remove("kk-batting"); for (const o of figs.values()) scene.remove(o.root); figs.clear(); latest = null; },
     snap(s) {

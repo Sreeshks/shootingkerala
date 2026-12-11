@@ -341,7 +341,7 @@ export function createOnam({ renderer, sfx, pushFeed, announce, socket, isTouch,
       figs.clear();
       $("#onUi").classList.remove("hidden"); $("#onResults").classList.add("hidden");
       renderer.shadowMap.enabled = !isTouch;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
     },
     stop() {
       $("#onUi").classList.add("hidden"); $("#onResults").classList.add("hidden"); $("#onBlind").classList.remove("on");

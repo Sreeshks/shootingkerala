@@ -382,7 +382,7 @@ export function createSnakes({ renderer, sfx, pushFeed, announce, socket, isTouc
       $("#snUi").classList.remove("hidden");
       $("#snResults").classList.add("hidden");
       renderer.shadowMap.enabled = !isTouch;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
       void teams;
     },
     stop() {

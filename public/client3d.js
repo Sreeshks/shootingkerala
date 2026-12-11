@@ -572,6 +572,17 @@ const cv = $("#game");
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !isTouch, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
 renderer.shadowMap.enabled = !isTouch;
+// phones can drop the graphics when memory runs low: say so and offer a clean reload instead of a frozen screen
+cv.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  if (document.getElementById("gfxLost")) return;
+  const d = document.createElement("div");
+  d.id = "gfxLost"; d.className = "gfx-lost";
+  d.innerHTML = `<div><b>Graphics paused</b><span>Your phone needed the memory back. Tap to reload and jump back in.</span><button type="button">↻ Reload</button></div>`;
+  d.addEventListener("click", () => location.reload());
+  document.body.appendChild(d);
+}, false);
+cv.addEventListener("webglcontextrestored", () => location.reload(), false);
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -1751,6 +1762,8 @@ function readRaceInput() {
   return { th, st, reset };
 }
 $("#scoreBtn").onclick = () => openSb(!sbOpen);
+// on phones the leaderboard itself opens the full scoreboard (the 🏆 button is hidden there)
+$("#board").addEventListener("click", () => { if (isTouch) openSb(!sbOpen); });
 
 const raycaster = new THREE.Raycaster();
 const camDir = new THREE.Vector3();
@@ -2879,7 +2892,9 @@ function helpFor(mode) {
   }[mode] || [];
   const name = { shoot: "Shooting", hide: "Hide & Seek", adventure: "Adventure", race: "Race", snakes: "Paambum Koniyum", ludo: "Ludo", zombie: "Zombie Kerala", onam: "Onam Games", carrom: "Carrom", mono: "Kachavadam", gotti: "Gotti Kali", vallam: "Vallamkali", kutti: "Kuttiyum Kolum", police: "Kallanum Policum" }[mode];
   $("#helpTitle").textContent = `Controls · ${name}`;
-  $("#helpBody").innerHTML = `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
+  // on a phone only the phone controls matter
+  $("#helpBody").innerHTML = isTouch ? `<div><h3>📱 Phone</h3>${helpRows(phone)}</div>` : `<div><h3>⌨️ Laptop / PC</h3>${helpRows(pc)}</div><div><h3>📱 Phone</h3>${helpRows(phone)}</div>`;
+  $("#helpBody").classList.toggle("one", isTouch);
 }
 function toggleHelp(force) {
   const open = force ?? $("#help").classList.contains("hidden");

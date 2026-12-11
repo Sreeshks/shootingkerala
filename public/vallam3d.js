@@ -182,7 +182,7 @@ export function createVallam({ renderer, sfx, pushFeed, announce, socket, isTouc
       boats.length = 0;
       $("#vlUi").classList.remove("hidden"); $("#vlResults").classList.add("hidden");
       renderer.shadowMap.enabled = false;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
     },
     stop() { $("#vlUi").classList.add("hidden"); for (const b of boats) scene.remove(b.root); boats.length = 0; latest = null; },
     snap(s) {

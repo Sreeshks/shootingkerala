@@ -201,7 +201,7 @@ export function createGotti({ renderer, sfx, pushFeed, announce, socket, isTouch
       $("#snUi").classList.remove("hidden"); $("#snResults").classList.add("hidden");
       document.body.classList.add("no-roll");
       renderer.shadowMap.enabled = !isTouch;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 2));
     },
     stop() {
       $("#snUi").classList.add("hidden"); $("#snResults").classList.add("hidden");
