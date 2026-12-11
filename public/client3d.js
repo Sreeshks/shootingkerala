@@ -311,7 +311,7 @@ function toggleMap() {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
     landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
-    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : [])] : null,
+    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : [])] : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });

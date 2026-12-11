@@ -72,120 +72,242 @@
   });
 
   // ---------------- full map view ----------------
+  // A real map viewer: the terrain is drawn once into a sharp offscreen image, then each frame shows
+  // the part you're looking at. Labels and markers are drawn at a fixed, readable size and labels
+  // that would overlap are skipped (towns first). Drag or one finger to pan, wheel or pinch to zoom,
+  // tap to drop a waypoint (Adventure).
   let fmMap = null, fmOpen = false, fmState = null, fmRaf = 0;
-  let fmZoom = 1, fmPanX = 0, fmPanY = 0, fmDrag = null;
-  const base = () => $("#fmBase"), live = () => $("#fmLive"), stage = () => $("#fmStage");
+  const cam = { x: 0, y: 0, s: 1 };            // world point at the centre, screen px per world unit
+  let fit = 1, W = 0, H = 0, dpr = 1;
+  const bases = new Map();                       // map id -> { img, k }
+  const cv = () => $("#fmLive");
 
-  function applyFmTransform() {
-    const st = stage(); if (!st) return;
-    st.style.transform = `translate(${fmPanX}px, ${fmPanY}px) scale(${fmZoom})`;
-    const rb = $("#fmReset"); if (rb) rb.textContent = `${fmZoom.toFixed(1).replace(/\.0$/, "")}x`;
+  function baseFor(map) {
+    let b = bases.get(map.id);
+    if (b) return b;
+    const long = 3200, k = long / Math.max(map.world.w, map.world.h);
+    const img = document.createElement("canvas");
+    img.width = Math.round(map.world.w * k); img.height = Math.round(map.world.h * k);
+    MapDraw.drawOverview(map, img, { labels: false });
+    b = { img, k };
+    bases.set(map.id, b);
+    return b;
   }
-  function setFmZoom(z) {
-    fmZoom = Math.max(1, Math.min(10, z));
-    if (fmZoom === 1) { fmPanX = 0; fmPanY = 0; }
-    applyFmTransform();
+  function clampCam() {
+    cam.s = Math.max(fit * 0.85, Math.min(fit * 60, cam.s));
+    const hw = W / 2 / cam.s, hh = H / 2 / cam.s;
+    cam.x = Math.max(Math.min(hw, fmMap.world.w / 2), Math.min(fmMap.world.w - Math.min(hw, fmMap.world.w / 2), cam.x));
+    cam.y = Math.max(Math.min(hh, fmMap.world.h / 2), Math.min(fmMap.world.h - Math.min(hh, fmMap.world.h / 2), cam.y));
+    const rb = $("#fmReset"); if (rb) rb.textContent = cam.s <= fit * 1.05 ? "Whole map" : `${(cam.s / fit).toFixed(1).replace(/\.0$/, "")}×`;
   }
-
-  function sizeFull(map) {
-    const short = innerHeight <= 520; // phones held sideways: slimmer header, no footer line
-    const maxW = Math.min(innerWidth - 40, 1100), maxH = innerHeight - (short ? 70 : 130);
-    const scale = Math.min(maxW / map.world.w, maxH / map.world.h);
-    return { w: Math.round(map.world.w * scale), h: Math.round(map.world.h * scale) };
+  function zoomAt(f, sx, sy) {
+    // keep the world point under (sx, sy) where it is while zooming
+    const wx = cam.x + (sx - W / 2) / cam.s, wy = cam.y + (sy - H / 2) / cam.s;
+    cam.s *= f; clampCam();
+    cam.x = wx - (sx - W / 2) / cam.s; cam.y = wy - (sy - H / 2) / cam.s; clampCam();
+  }
+  function fitAll() { cam.x = fmMap.world.w / 2; cam.y = fmMap.world.h / 2; cam.s = fit; clampCam(); }
+  function centreOnMe(zoomIn) {
+    const st = fmState && fmState();
+    if (!st || !st.me) return fitAll();
+    cam.x = st.me.x; cam.y = st.me.y;
+    if (zoomIn) cam.s = Math.max(fit, Math.min(fit * 6, H / (fmMap.world.h * (fmMap.adventure ? 0.16 : 0.6))));
+    clampCam();
+  }
+  function sizeCanvas() {
+    const wrap = $("#fmWrap"), r = wrap.getBoundingClientRect();
+    W = Math.max(200, Math.round(r.width)); H = Math.max(160, Math.round(r.height));
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const c = cv(); c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + "px"; c.style.height = H + "px";
+    fit = Math.min(W / fmMap.world.w, H / fmMap.world.h);
   }
 
   function openFull(map, getState) {
     fmMap = map; fmState = getState; fmOpen = true;
-    fmZoom = 1; fmPanX = 0; fmPanY = 0; applyFmTransform();
-    const { w, h } = sizeFull(map);
-    for (const c of [base(), live()]) { c.width = w; c.height = h; c.style.width = w + "px"; c.style.height = h + "px"; }
-    MapDraw.drawOverview(map, base(), { labels: true });
     $("#fmName").textContent = map.name;
-    $("#fmMl").textContent = map.ml;
+    $("#fmMl").textContent = map.ml || "";
     $("#fullmap").classList.remove("hidden");
+    baseFor(map);
+    sizeCanvas();
+    centreOnMe(true);
     cancelAnimationFrame(fmRaf);
-    const loop = () => { if (!fmOpen) return; drawLive(); fmRaf = requestAnimationFrame(loop); };
+    const loop = () => { if (!fmOpen) return; draw(); fmRaf = requestAnimationFrame(loop); };
     loop();
   }
-  function closeFull() { fmOpen = false; $("#fullmap").classList.add("hidden"); cancelAnimationFrame(fmRaf); }
+  function closeFull() { fmOpen = false; $("#fullmap").classList.add("hidden"); cancelAnimationFrame(fmRaf); pointers.clear(); }
   function toggleFull(map, getState) { if (fmOpen) closeFull(); else openFull(map, getState); }
 
-  function drawLive() {
-    const c = live(), g = c.getContext("2d"), st = fmState && fmState();
-    g.clearRect(0, 0, c.width, c.height);
-    if (!st) return;
-    const sx = c.width / fmMap.world.w, sy = c.height / fmMap.world.h;
-    for (const [, x, y, k] of st.pickups || []) {
-      if (!k || k === "manga" && fmMap.mangoTrees.length < 5) { g.font = "14px serif"; g.textAlign = "center"; g.fillText("🥭", x * sx, y * sy + 5); continue; }
-      g.fillStyle = { coin: "#ffd34a", manga: "#f2a03a", chakka: "#9bb83a", thenga: "#8a5a2a" }[k] || "#fff";
-      g.beginPath(); g.arc(x * sx, y * sy, 2.2, 0, Math.PI * 2); g.fill();
-    }
-    g.font = "13px serif"; g.textAlign = "center";
-    for (const [x, y, t] of st.icons || []) g.fillText(t, x * sx, y * sy + 5);
-    for (const l of st.landmarks || []) {
-      g.font = "16px serif"; g.textAlign = "center"; g.fillText(l.found ? "✅" : "📍", l.x * sx, l.y * sy + 6);
-    }
-    for (const o of st.others || []) {
-      g.fillStyle = o.c; g.strokeStyle = "#fff"; g.lineWidth = 2;
-      g.beginPath(); g.arc(o.x * sx, o.y * sy, 6, 0, Math.PI * 2); g.fill(); g.stroke();
-      if (o.label) { g.font = "700 11px 'Baloo Chettan 2', sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.7)"; g.strokeText(o.label, o.x * sx, o.y * sy - 9); g.fillStyle = "#fff"; g.fillText(o.label, o.x * sx, o.y * sy - 9); }
-    }
-    if (st.leader) {
-      g.font = "20px serif"; g.textAlign = "center"; g.fillText("👑", st.leader.x * sx, st.leader.y * sy + 7);
-      g.font = "700 12px 'Baloo Chettan 2', sans-serif"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.7)";
-      g.strokeText(st.leader.name, st.leader.x * sx, st.leader.y * sy + 22); g.fillStyle = "#ffe08a"; g.fillText(st.leader.name, st.leader.x * sx, st.leader.y * sy + 22);
-    }
-    if (st.me) {
-      const t = performance.now() / 400;
-      if (window.advWaypoint) {
-        const wx = window.advWaypoint.x * sx, wy = window.advWaypoint.y * sy;
-        g.save(); g.setLineDash([5, 5]); g.strokeStyle = "#00e5ff"; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(st.me.x * sx, st.me.y * sy); g.lineTo(wx, wy); g.stroke(); g.restore();
-        g.font = "16px serif"; g.textAlign = "center"; g.fillText("📍", wx, wy + 5);
-      }
-      g.strokeStyle = `rgba(255,255,255,${0.4 + Math.sin(t) * 0.3})`; g.lineWidth = 2;
-      g.beginPath(); g.arc(st.me.x * sx, st.me.y * sy, 14 + Math.sin(t) * 3, 0, Math.PI * 2); g.stroke();
-      g.save(); g.translate(st.me.x * sx, st.me.y * sy); g.rotate(st.me.a);
-      g.fillStyle = "#fff"; g.strokeStyle = "#b4472e"; g.lineWidth = 2.5;
-      g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -8); g.lineTo(-3, 0); g.lineTo(-8, 8); g.closePath(); g.fill(); g.stroke();
-      g.restore();
-    }
+  const toScreen = (x, y) => [(x - cam.x) * cam.s + W / 2, (y - cam.y) * cam.s + H / 2];
+  const onScreen = (sx, sy, m = 30) => sx > -m && sy > -m && sx < W + m && sy < H + m;
+  function textBox(g, text, x, y, size, weight, col, boxes, force) {
+    g.font = `${weight} ${size}px 'Baloo Chettan 2', sans-serif`;
+    const w = g.measureText(text).width + 6, h = size + 4;
+    const b = [x - w / 2, y - h + 3, w, h];
+    if (!force && boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1])) return false;
+    boxes.push(b);
+    g.lineWidth = 3.5; g.strokeStyle = "rgba(25,18,8,0.8)"; g.strokeText(text, x, y);
+    g.fillStyle = col; g.fillText(text, x, y);
+    return true;
   }
 
+  function labelsFn(g, boxes, pass) {
+    // place names: towns big, then landmarks, then the rest; skip any that would overlap
+    const towns = new Set((fmMap.towns || []).map((t) => t.name));
+    const lbl = (fmMap.labels || []).map(([x, y, t]) => ({ x, y, t, p: towns.has(t) ? 0 : (fmMap.landmarks || []).some((l) => l.name === t) ? 1 : 2 })).sort((a, b) => a.p - b.p);
+    const zoom = cam.s / fit;
+    for (const L of lbl) {
+      if (pass === 0 ? L.p !== 0 : L.p === 0) continue;
+      if (L.p === 2 && zoom < 2.2) continue;
+      if (L.p === 1 && zoom < 1.4 && fmMap.adventure) continue;
+      const [px, py] = toScreen(L.x, L.y); if (!onScreen(px, py, 60)) continue;
+      textBox(g, L.t, px, py - (L.p === 0 ? 10 : 16), L.p === 0 ? 15 : L.p === 1 ? 12.5 : 11.5, L.p === 0 ? 800 : 700, L.p === 0 ? "#fff6dc" : L.p === 1 ? "#ffe08a" : "#e9f3e0", boxes);
+    }
+  }
+  function draw() {
+    const c = cv(), g = c.getContext("2d"), st = fmState && fmState();
+    const b = baseFor(fmMap);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = (fmMap.theme && fmMap.theme.outer) || "#2f6a8a"; g.fillRect(0, 0, W, H);
+    // the terrain: copy just the visible part of the big image
+    const sx0 = (cam.x - W / 2 / cam.s) * b.k, sy0 = (cam.y - H / 2 / cam.s) * b.k, sw = (W / cam.s) * b.k, sh = (H / cam.s) * b.k;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(b.img.width, sx0 + sw), cy1 = Math.min(b.img.height, sy0 + sh);
+    if (cx1 > cx0 && cy1 > cy0) g.drawImage(b.img, cx0, cy0, cx1 - cx0, cy1 - cy0, ((cx0 - sx0) / sw) * W, ((cy0 - sy0) / sh) * H, ((cx1 - cx0) / sw) * W, ((cy1 - cy0) / sh) * H);
+    const boxes = [];
+    g.textAlign = "center"; g.lineJoin = "round";
+    // me first, so nothing hides my own arrow
+    const drawLabels = (pass) => labelsFn(g, boxes, pass);
+    let meS = null;
+    if (st && st.me) meS = toScreen(st.me.x, st.me.y);
+    if (meS) boxes.push([meS[0] - 16, meS[1] - 16, 32, 32]);
+    drawLabels(0);
+    // live markers
+    if (st) {
+      for (const [, x, y, k] of st.pickups || []) {
+        const [px, py] = toScreen(x, y); if (!onScreen(px, py)) continue;
+        g.fillStyle = { coin: "#ffd34a", manga: "#f2a03a", chakka: "#9bb83a", thenga: "#8a5a2a" }[k] || "#fff";
+        g.beginPath(); g.arc(px, py, cam.s > fit * 4 ? 3 : 2, 0, Math.PI * 2); g.fill();
+      }
+      // icons: when zoomed far out only the ones that matter (airports, your job), so the map stays clean
+      const far = cam.s / fit < 2;
+      const icon = (px, py, t, size) => {
+        const bx = [px - size / 2, py - size / 2, size, size];
+        if (boxes.some((o) => bx[0] < o[0] + o[2] && bx[0] + bx[2] > o[0] && bx[1] < o[1] + o[3] && bx[1] + bx[3] > o[1]) && t !== "🎯") return;
+        boxes.push(bx); g.font = `${size}px serif`; g.fillText(t, px, py + size / 3);
+      };
+      for (const [x, y, t] of st.icons || []) {
+        if (far && !(t === "✈️" || t === "🎯")) continue;
+        if (t === "🏘️" && cam.s / fit < 4) continue;
+        const [px, py] = toScreen(x, y); if (onScreen(px, py)) icon(px, py, t, t === "🎯" ? 20 : 16);
+      }
+      if (!far || !fmMap.adventure) for (const l of st.landmarks || []) { const [px, py] = toScreen(l.x, l.y); if (onScreen(px, py)) icon(px, py, l.found ? "✅" : "📍", 16); }
+    }
+    drawLabels(1);
+    if (st) {
+      for (const o of st.others || []) {
+        const [px, py] = toScreen(o.x, o.y); if (!onScreen(px, py)) continue;
+        g.fillStyle = o.c; g.strokeStyle = "#fff"; g.lineWidth = 2;
+        g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+        if (o.label) textBox(g, o.label, px, py - 9, 11, 700, "#fff", boxes, true);
+      }
+      if (st.leader) {
+        const [px, py] = toScreen(st.leader.x, st.leader.y);
+        if (onScreen(px, py)) { g.font = "20px serif"; g.fillText("👑", px, py + 7); textBox(g, st.leader.name, px, py + 24, 12, 700, "#ffe08a", boxes, true); }
+      }
+      if (meS) {
+        const t = performance.now() / 400;
+        if (window.advWaypoint) {
+          const [wx, wy] = toScreen(window.advWaypoint.x, window.advWaypoint.y);
+          g.save(); g.setLineDash([6, 6]); g.strokeStyle = "#00e5ff"; g.lineWidth = 2.5;
+          g.beginPath(); g.moveTo(meS[0], meS[1]); g.lineTo(wx, wy); g.stroke(); g.restore();
+          g.font = "18px serif"; g.fillText("📍", wx, wy + 5);
+        }
+        g.strokeStyle = `rgba(255,255,255,${0.45 + Math.sin(t) * 0.3})`; g.lineWidth = 2.5;
+        g.beginPath(); g.arc(meS[0], meS[1], 15 + Math.sin(t) * 3, 0, Math.PI * 2); g.stroke();
+        g.save(); g.translate(meS[0], meS[1]); g.rotate(st.me.a);
+        g.fillStyle = "#fff"; g.strokeStyle = "#b4472e"; g.lineWidth = 2.5;
+        g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -9); g.lineTo(-3, 0); g.lineTo(-9, 9); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }
+    }
+    // scale bar
+    const units = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000];
+    const u = units.find((v) => v * cam.s > 70) || units[units.length - 1];
+    const bw = u * cam.s;
+    g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(10, H - 24, bw + 62, 16);
+    g.fillStyle = "#fff"; g.fillRect(18, H - 17, bw, 3);
+    g.font = "700 10px sans-serif"; g.textAlign = "left"; g.fillText(u >= 1000 ? `${u / 1000} km` : `${u} m`, 22 + bw, H - 12);
+  }
+
+  // ---- input: buttons, wheel, mouse drag, touch drag and pinch, tap for a waypoint ----
   document.addEventListener("click", (e) => {
     if (e.target.id === "fmClose" || e.target.id === "fullmap") closeFull();
-    if (e.target.id === "fmIn") setFmZoom(fmZoom * 1.45);
-    if (e.target.id === "fmOut") setFmZoom(fmZoom / 1.45);
-    if (e.target.id === "fmReset") setFmZoom(1);
+    if (!fmOpen) return;
+    if (e.target.id === "fmIn") zoomAt(1.6, W / 2, H / 2);
+    if (e.target.id === "fmOut") zoomAt(1 / 1.6, W / 2, H / 2);
+    if (e.target.id === "fmReset") fitAll();
+    if (e.target.id === "fmMe") centreOnMe(cam.s < fit * 1.5);
   });
   document.addEventListener("wheel", (e) => {
     if (!fmOpen || !e.target.closest("#fmWrap")) return;
     e.preventDefault();
-    setFmZoom(fmZoom * (e.deltaY < 0 ? 1.25 : 0.8));
+    const r = cv().getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
-  document.addEventListener("mousedown", (e) => {
+  const pointers = new Map();
+  let gesture = null, lastTap = 0;
+  const wrapEl = () => $("#fmWrap");
+  document.addEventListener("pointerdown", (e) => {
     if (!fmOpen || !e.target.closest("#fmWrap")) return;
-    fmDrag = { x: e.clientX, y: e.clientY, px: fmPanX, py: fmPanY, moved: false };
-  });
-  addEventListener("mousemove", (e) => {
-    if (!fmDrag) return;
-    const dx = e.clientX - fmDrag.x, dy = e.clientY - fmDrag.y;
-    if (Math.hypot(dx, dy) > 4) fmDrag.moved = true;
-    fmPanX = fmDrag.px + dx;
-    fmPanY = fmDrag.py + dy;
-    applyFmTransform();
-  });
-  addEventListener("mouseup", (e) => {
-    if (fmDrag && !fmDrag.moved && fmOpen && fmMap && fmMap.adventure && e.target.closest("#fmWrap")) {
-      const r = live().getBoundingClientRect();
-      const wx = Math.round(((e.clientX - r.left) / r.width) * fmMap.world.w);
-      const wy = Math.round(((e.clientY - r.top) / r.height) * fmMap.world.h);
-      if (e.button === 2 || (window.advWaypoint && Math.hypot(window.advWaypoint.x - wx, window.advWaypoint.y - wy) < 1800)) window.advWaypoint = null;
-      else window.advWaypoint = { x: wx, y: wy };
+    e.preventDefault();
+    wrapEl().setPointerCapture && wrapEl().setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = cv().getBoundingClientRect();
+    if (pointers.size === 1) gesture = { kind: "pan", sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false, t: performance.now(), r };
+    else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      gesture = { kind: "pinch", d: Math.hypot(a.x - b.x, a.y - b.y), s: cam.s, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, cx: cam.x, cy: cam.y, moved: true, r };
     }
-    fmDrag = null;
+  }, { passive: false });
+  addEventListener("pointermove", (e) => {
+    if (!fmOpen || !pointers.has(e.pointerId) || !gesture) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture.kind === "pan" && pointers.size === 1) {
+      const dx = e.clientX - gesture.sx, dy = e.clientY - gesture.sy;
+      if (Math.hypot(dx, dy) > 6) gesture.moved = true;
+      cam.x = gesture.cx - dx / cam.s; cam.y = gesture.cy - dy / cam.s; clampCam();
+    } else if (gesture.kind === "pinch" && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), r = gesture.r;
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      // the world point that was under the fingers stays under the fingers
+      const wx = gesture.cx + (gesture.mx - W / 2) / gesture.s, wy = gesture.cy + (gesture.my - H / 2) / gesture.s;
+      cam.s = gesture.s * (d / Math.max(10, gesture.d)); clampCam();
+      cam.x = wx - (mx - W / 2) / cam.s; cam.y = wy - (my - H / 2) / cam.s; clampCam();
+    }
   });
-  addEventListener("resize", () => { if (fmOpen) openFull(fmMap, fmState); });
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (gesture && gesture.kind === "pan" && !gesture.moved && pointers.size === 0 && fmOpen) {
+      const now = performance.now(), r = gesture.r;
+      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      if (now - lastTap < 320) { zoomAt(2, sx, sy); lastTap = 0; }             // double tap: zoom in there
+      else {
+        lastTap = now;
+        if (fmMap && fmMap.adventure) {
+          const wx = Math.round(cam.x + (sx - W / 2) / cam.s), wy = Math.round(cam.y + (sy - H / 2) / cam.s);
+          if (e.button === 2 || (window.advWaypoint && Math.hypot(window.advWaypoint.x - wx, window.advWaypoint.y - wy) < 24 / cam.s * 10)) window.advWaypoint = null;
+          else window.advWaypoint = { x: wx, y: wy };
+        }
+      }
+    }
+    if (pointers.size === 1) { const [p] = [...pointers.values()]; gesture = { kind: "pan", sx: p.x, sy: p.y, cx: cam.x, cy: cam.y, moved: true, r: cv().getBoundingClientRect() }; }
+    else if (!pointers.size) gesture = null;
+  };
+  addEventListener("pointerup", endPointer);
+  addEventListener("pointercancel", endPointer);
+  addEventListener("resize", () => { if (fmOpen) { const keep = { ...cam }, f0 = fit; sizeCanvas(); cam.x = keep.x; cam.y = keep.y; cam.s = keep.s * (fit / f0); clampCam(); } });
 
   window.MapUI = {
     renderCards,

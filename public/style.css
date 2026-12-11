@@ -1209,3 +1209,26 @@ body.touch .ms-tap small { display: none; }
   body.touch .vl-lane small { color: #fff; font-size: 0.6rem; top: 1px; }
   body.touch .vl-lane span { font-size: 0.7rem; top: 0; }
 }
+
+/* ---------- full map: a proper viewer ---------- */
+#fullmap { padding: 12px; }
+.fm-card { width: min(1100px, 96vw); height: min(780px, 92vh); max-width: none; display: flex; flex-direction: column; padding: 12px 14px 8px; text-align: left; }
+.fm-head { align-items: center; flex-wrap: nowrap; }
+.fm-head b { white-space: nowrap; }
+.fm-zoom { gap: 5px; }
+.fm-zoom button, .fm-head #fmClose { min-height: 32px; padding: 3px 12px; font-size: 0.92rem; }
+.fm-head #fmClose { min-width: 36px; }
+.fm-wrap { flex: 1; min-height: 0; width: 100%; margin: 0; border-radius: 10px; touch-action: none; cursor: grab; }
+.fm-wrap canvas { width: 100%; height: 100%; display: block; }
+.fm-card > p { text-align: center; margin: 5px 0 0; }
+@media (max-height: 520px) and (orientation: landscape) {
+  #fullmap { padding: 0; }
+  .fm-card { width: 100vw; height: 100dvh; border-radius: 0; padding: 5px calc(8px + env(safe-area-inset-right, 0px)) 6px calc(8px + env(safe-area-inset-left, 0px)); }
+  .fm-card::before, .fm-card::after { display: none; }
+  .fm-head { margin-bottom: 4px; gap: 6px; }
+  .fm-head b { font-size: 1rem; }
+  .fm-head span { font-size: 0.8rem; }
+  .fm-zoom button, .fm-head #fmClose { min-height: 34px; min-width: 38px; padding: 2px 10px; font-size: 0.95rem; }
+  .fm-wrap { border-width: 2px; border-radius: 8px; }
+  .fm-card > p { display: none; }
+}
