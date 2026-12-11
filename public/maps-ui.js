@@ -88,7 +88,8 @@
   }
 
   function sizeFull(map) {
-    const maxW = Math.min(innerWidth - 40, 1100), maxH = innerHeight - 130;
+    const short = innerHeight <= 520; // phones held sideways: slimmer header, no footer line
+    const maxW = Math.min(innerWidth - 40, 1100), maxH = innerHeight - (short ? 70 : 130);
     const scale = Math.min(maxW / map.world.w, maxH / map.world.h);
     return { w: Math.round(map.world.w * scale), h: Math.round(map.world.h * scale) };
   }

@@ -997,10 +997,15 @@ body.mode-adventure.driving .chat-near { display: none; }
   .help-grid li { font-size: 0.8rem; }
 
   /* ---------- in game: corners ---------- */
-  body.touch .top-left { top: 8px; left: calc(8px + var(--sl)); max-width: 40vw; grid-template-columns: repeat(3, auto); grid-auto-flow: row; align-items: start; gap: 6px; }
+  body.touch .top-left { top: 8px; left: calc(8px + var(--sl)); max-width: 46vw; grid-template-columns: repeat(5, auto); grid-auto-flow: row; align-items: start; gap: 6px; }
   body.touch .top-left .hud-btn { width: 34px; height: 34px; font-size: 0.9rem; position: static; }
   body.touch .top-left .feed { grid-column: 1 / -1; }
-  body.touch.mode-race .top-left, body.touch.board-game .top-left { grid-template-columns: repeat(2, auto); }
+
+  body.touch .top-left #leaveBtn { width: auto; min-width: 34px; padding: 0 9px; border-radius: 99px; }
+  .fm-card { padding: 8px 10px 6px; }
+  .fm-head { margin-bottom: 4px; }
+  .fm-head b { font-size: 1.05rem; }
+  .fm-card > p { display: none; }
   body.touch .top-left .help-btn { font-size: 0; }
   body.touch .top-left .help-btn::before { content: "?"; font-size: 1.05rem; }
   body.touch .feed-item { font-size: 0.7rem; padding: 2px 8px; }

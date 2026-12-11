@@ -2357,7 +2357,7 @@ function frame(nowP) {
 // ---------------- HUD ----------------
 function updateHud(s) {
   const mine = s.players.find((p) => p.id === myId);
-  $("#leaveBtn").textContent = advReturn && curMode !== "adventure" ? "🗺️ Back to Adventure" : "Leave";
+  $("#leaveBtn").textContent = advReturn && curMode !== "adventure" ? (isTouch ? "🗺️ ↩" : "🗺️ Back to Adventure") : isTouch ? "✕" : "Leave";
   $("#backAdvBtn").classList.toggle("hidden", !(advReturn && curMode !== "adventure" && s.phase === "results"));
   if (!mine) return;
   const secs = Math.ceil(s.timeLeft / 1000);
