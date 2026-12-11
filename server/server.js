@@ -17,8 +17,9 @@ const { MonoRoom } = require("./mono.js");
 const { GottiRoom } = require("./gotti.js");
 const { KuttiRoom } = require("./kutti.js");
 const { PoliceRoom } = require("./police.js");
+const { MissionRoom } = require("./mission.js");
 const { VallamRoom } = require("./vallam.js");
-const ROOM_TYPES = { police: PoliceRoom, kutti: KuttiRoom, vallam: VallamRoom, gotti: GottiRoom, mono: MonoRoom, carrom: CarromRoom, onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
+const ROOM_TYPES = { mission: MissionRoom, police: PoliceRoom, kutti: KuttiRoom, vallam: VallamRoom, gotti: GottiRoom, mono: MonoRoom, carrom: CarromRoom, onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
 
 const PORT = process.env.PORT || 3000;
 // optional: shorter matches for testing, e.g. MATCH_SECONDS=60 npm start
@@ -62,9 +63,9 @@ io.on("connection", (socket) => {
 
     const gameMode = ROOM_TYPES[msg.gameMode] ? msg.gameMode : "shoot";
     const Type = ROOM_TYPES[gameMode];
-    const mapId = gameMode === "police" ? "kavala" : gameMode === "kutti" ? "kutti" : gameMode === "vallam" ? "vallam" : gameMode === "gotti" ? "gotti" : gameMode === "mono" ? "mono" : gameMode === "carrom" ? "carrom" : gameMode === "onam" ? "onam" : gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
+    const mapId = gameMode === "police" ? "kavala" : gameMode === "kutti" ? "kutti" : gameMode === "vallam" ? "vallam" : gameMode === "gotti" ? "gotti" : gameMode === "mono" ? "mono" : gameMode === "carrom" ? "carrom" : gameMode === "onam" ? "onam" : gameMode === "snakes" ? "board" : gameMode === "ludo" ? "ludo" : gameMode === "race" ? (SK.RACE_MAPS[msg.map] ? msg.map : "circuit") : gameMode === "adventure" || gameMode === "mission" ? "keralam" : (SK.MAPS[msg.map] ? msg.map : "gramam");
     if (msg.mode === "create") {
-      room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: (gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "carrom" || gameMode === "gotti" || gameMode === "kutti") && !!msg.teams });
+      room = new Type(newCode(), { bots: !!msg.bots, mapId, teams: (gameMode === "shoot" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "carrom" || gameMode === "gotti" || gameMode === "kutti") && !!msg.teams, chapter: msg.chapter | 0 });
       rooms.set(room.code, room);
     } else if (msg.mode === "join") {
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -73,12 +74,14 @@ io.on("connection", (socket) => {
       if (msg.lite && room.mode !== "shoot") { room = null; return reply({ ok: false, error: "That room is a Race, Hide & Seek or Adventure room. Open the 3D game to join it." }); }
     } else {
       // quick play: join an open public room of this mode & map (up to room.cap, e.g. 50 in Adventure), else open a new one
-      room = [...rooms.values()].find((r) => r.isPublic && r.mode === gameMode && r.map.id === mapId && r.humans < (r.cap || SK.C.MAX_PLAYERS)) || null;
+      room = [...rooms.values()].find((r) => r.isPublic && (r.qkey || r.mode) === gameMode && r.map.id === mapId && r.humans < (r.cap || SK.C.MAX_PLAYERS)) || null;
       if (!room) {
-        room = new Type(newCode(), { bots: true, isPublic: true, mapId });
+        room = new Type(newCode(), { bots: true, isPublic: true, mapId, chapter: msg.chapter | 0 });
         rooms.set(room.code, room);
       }
     }
+    // rooms that talk to one player directly (mission bots reading their stone out in chat)
+    room.sendTo = (id, ev, data) => io.to(id).emit(ev, data);
 
     const cap = room.cap || SK.C.MAX_PLAYERS;
     if (room.humans >= cap) {
@@ -124,6 +127,7 @@ io.on("connection", (socket) => {
       }
     }
   });
+  socket.on("mission", (inp) => { if (room && typeof room.missionInput === "function") room.missionInput(socket.id, inp); });
   socket.on("loadout", (lo) => { if (room && room.setLoadout) room.setLoadout(socket.id, lo); });
   // nearby chat (Adventure): at most one message every 0.8 s and 5 per 10 s
   let chatTimes = [];

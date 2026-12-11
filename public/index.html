@@ -62,6 +62,11 @@
         <label>Vehicle</label>
         <div class="vehs" id="vehCards"></div>
       </div>
+      <div class="field hidden" id="misField">
+        <label>Start from chapter</label>
+        <div class="ms-chips" id="misChaps"></div>
+        <p class="small">Finish a chapter to unlock the next town. Share the room code: up to 8 friends play as one team.</p>
+      </div>
       <div class="field hidden" id="advField">
         <label>Keralam <span lang="ml">കേരളം</span></label>
         <p class="small">15 places to discover, from Bekal Fort to Kovalam. Climb the hills and drive autos, jeeps and KSRTC buses.</p>
@@ -234,6 +239,22 @@
         <div class="chat-quick" id="chatQuick"></div>
       </form>
       <button class="chat-btn" id="chatBtn" type="button" aria-label="Chat">💬</button>
+    </div>
+    <!-- team missions -->
+    <div class="ms-ui hidden" id="msUi">
+      <div class="ms-row"><small id="msCh"></small><b class="ms-stars" id="msStars"></b></div>
+      <div class="ms-title" id="msTitle"></div>
+      <div class="ms-obj" id="msObj"></div>
+      <div class="ms-foot"><span class="ms-time" id="msTime"></span><i class="ms-bar"><b id="msBar"></b></i></div>
+    </div>
+    <div class="ms-arrow hidden" id="msArrow"><i>➤</i><b></b></div>
+    <button class="ms-tap hidden" id="msTap" type="button">🥁 BEAT <small>(G)</small></button>
+    <div class="ms-pad hidden" id="msPad">
+      <form id="msPadForm" autocomplete="off">
+        <b>🔢 Enter the secret code</b>
+        <small id="msPadSeen"></small>
+        <div class="ms-pad-row"><input id="msCode" inputmode="numeric" pattern="[0-9]*" placeholder="Code" aria-label="Secret code"><button type="submit">Open</button></div>
+      </form>
     </div>
     <div class="pl-ui" id="plUi">
       <div class="pl-top"><b class="pl-role" id="plRole"></b><span class="pl-loot"><span id="plLootTxt"></span><i><b id="plLootBar"></b></i></span><span class="pl-count" id="plCount"></span></div>

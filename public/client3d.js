@@ -61,11 +61,12 @@ $("#walletAmt").textContent = wallet;
 const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
-let gameMode = store.get("mode", "adventure");
-if (!["shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti", "police"].includes(gameMode)) gameMode = "shoot";
+let gameMode = store.get("mode", "mission");
+if (!["mission", "shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti", "police"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
 const MODE_HELP = {
+  mission: "Quick Play as a team (up to 8)! Travel down Kerala from Kasaragod to Thiruvananthapuram through 20 team missions: gather, hold the stones together, share a secret code, carry the uruli, keep every lamp lit, herd cows, drum in sync, pass the torch and ride together to the next town. Bots help when your team is small.",
   shoot: "Everyone for themselves. +100 points and +10 coins per kill. Respawn in 5 seconds.",
   adventure: "Explore a huge 5 km Kerala, from Bekal Fort to Kovalam! Drive autos, jeeps, boats, planes & helicopters, take jobs, fight, or enter any mini-game counter. Endless open world — play as long as you like.",
   race: "3 laps on the Kerala Circuit. 1st place gets 50 coins, 2nd 30, 3rd 20, and every finisher gets 10.",
@@ -83,6 +84,7 @@ const MODE_HELP = {
 };
 // the games on the home screen
 const GAMES = [
+  { id: "mission", em: "🎯", name: "Team Missions", ml: "ടീം ദൗത്യം", pl: "1–8 · one team", acc: "#ffe3a3", cat: "Action" },
   { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–50 · open world", acc: "#cfe3b0", cat: "Action" },
   { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
@@ -104,7 +106,8 @@ function renderGameCards() {
   $("#gridBoard").innerHTML = GAMES.filter((g) => g.cat === "Board").map(card).join("");
 }
 renderGameCards();
-function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
+let misChapter = Math.min(store.get("mchap", 1), store.get("mchapSel", 1));
+function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" || gameMode === "mission" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
 const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
 let myTeam = null, teamMode = false;
 function renderModes() {
@@ -115,11 +118,16 @@ function renderModes() {
   $("#modeEm").textContent = G.em; $("#modeMl").textContent = G.ml; $("#modePl").textContent = "👥 " + G.pl;
   const active = document.querySelector(`.g-card[data-mode="${gameMode}"]`);
   if (active && active.scrollIntoView && document.readyState === "complete") active.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  const MODE_NAME = { shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali", vallam: "🚣 Vallamkali", kutti: "🏏 Kuttiyum Kolum", police: "👮 Kallanum Policum" };
+  const MODE_NAME = { mission: "🎯 Team Missions", shoot: "🔫 Shooting", race: "🏁 Race", hide: "🙈 Hide & Seek", adventure: "🗺️ Adventure", snakes: "🐍 Paambum Koniyum", ludo: "🎲 Ludo", zombie: "🧟 Zombie Kerala", onam: "🎉 Onam Games", carrom: "🎯 Carrom", mono: "🏷️ Kachavadam", gotti: "🔮 Gotti Kali", vallam: "🚣 Vallamkali", kutti: "🏏 Kuttiyum Kolum", police: "👮 Kallanum Policum" };
   $("#modeTitle").textContent = G.name;
   $("#playSub").textContent = `Quick match · ${MODE_NAME[gameMode].split(" ").slice(1).join(" ")}`;
-  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti" || gameMode === "vallam" || gameMode === "kutti" || gameMode === "police");
+  $("#mapField").classList.toggle("hidden", gameMode === "race" || gameMode === "adventure" || gameMode === "mission" || gameMode === "snakes" || gameMode === "ludo" || gameMode === "onam" || gameMode === "carrom" || gameMode === "mono" || gameMode === "gotti" || gameMode === "vallam" || gameMode === "kutti" || gameMode === "police");
   $("#advField").classList.toggle("hidden", gameMode !== "adventure");
+  $("#misField").classList.toggle("hidden", gameMode !== "mission");
+  if (gameMode === "mission") {
+    const open = store.get("mchap", 1);
+    $("#misChaps").innerHTML = ["Kasaragod", "Kannur", "Kozhikode", "Thrissur", "Alappuzha"].map((t, i) => `<button type="button" class="ms-chip ${i + 1 === misChapter ? "sel" : ""}" data-chap="${i + 1}" ${i + 1 > open ? "disabled" : ""}>${i + 1 > open ? "🔒" : i + 1} <small>${t}</small></button>`).join("");
+  }
   $("#vehField").classList.toggle("hidden", gameMode !== "race");
   $("#createBtn").textContent = "👥 Create room";
   const max = { max: 640, accel: 640, turn: 3.1 };
@@ -131,6 +139,8 @@ function renderModes() {
 document.addEventListener("click", (e) => {
   const m = e.target.closest(".mode-tab");
   if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(homeMap(), gameMode === "hide"); return; }
+  const ch = e.target.closest("[data-chap]");
+  if (ch && !ch.disabled) { misChapter = +ch.dataset.chap; store.set("mchapSel", misChapter); renderModes(); return; }
   const v = e.target.closest("[data-veh]");
   if (v) { vehicle = v.dataset.veh; store.set("veh", vehicle); renderModes(); }
 });
@@ -150,7 +160,7 @@ function join(mode) {
   if (mode === "join" && codeIn.value.trim().length < 4) { setErr("Enter the 4-letter room code your friend shared."); codeIn.focus(); return; }
   store.set("name", name); store.set("district", districtIn.value); setErr("");
   document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = true));
-  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), teams: $("#teamsIn").checked, team: $("#teamIn").value || null, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, map: gameMode === "race" ? "circuit" : gameMode === "adventure" ? "keralam" : MapUI.selected() }, (res) => {
+  socket.emit("join", { mode, gameMode, vehicle, ...loadout(), teams: $("#teamsIn").checked, team: $("#teamIn").value || null, name, district: districtIn.value, code: codeIn.value, bots: $("#botsIn").checked, chapter: misChapter, map: gameMode === "race" ? "circuit" : gameMode === "adventure" || gameMode === "mission" ? "keralam" : MapUI.selected() }, (res) => {
     document.querySelectorAll(".home-card .btn").forEach((b) => (b.disabled = false));
     if (!res || !res.ok) { setErr(res ? res.error : "Couldn't join. Try again."); return; }
     startGame(res);
@@ -269,6 +279,7 @@ function exitGame() {
   if (bg) { bg.stop(); buildWorld(homeMap(), gameMode === "hide"); }
   if (night) { setNight(false); if (ZB) ZB.clear(); buildWorld(homeMap(), gameMode === "hide"); }
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "mode-police", "driving", "riding", "board-game", "hider", "seeker");
+  msClear();
   ["#blind", "#countdown", "#wrongWay", "#endIn", "#gtaGuns", "#gtaWheel", "#jailHud", "#portalHud", "#backAdvBtn", "#compass"].forEach((x) => $(x).classList.add("hidden"));
 }
 let advReturn = null;
@@ -389,6 +400,7 @@ function findPlayer(id) { return latest && latest.players.find((p) => p.id === i
 function handleEvents(s) {
   for (const e of s.events) {
     if (curMode === "police" && policeEvent(e, s)) continue;
+    if (e.type.startsWith("m_") && missionEvent(e)) continue;
     switch (e.type) {
       case "shot": { const W = WEAPONS[e.w] || {}; if (!W.thrown && !W.melee) fxFlash(e.x, e.y); sfx(W.thrown || W.melee ? "hop" : "shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break; }
       case "spark": fxSpark(e.x, e.y); break;
@@ -2074,6 +2086,7 @@ function driveFrame(nowP, dt, mine) {
   }
   renderCars(dt, mine.cr);
   if (polFx) updatePoliceFx(nowP);
+  if (curMode === "adventure") updateMission(nowP);
   // pickups near me
   for (const [id, x, y, kind] of latest.pickups) { let m = mangoMeshes.get(id); if (!m) { m = pickupMesh(kind); mangoMeshes.set(id, m); } m.position.set(x, 18 + SK.heightAt(MAP, x, y), y); m.rotation.y = nowP / 600; }
   const liveP = new Set(latest.pickups.map((q) => q[0]));
@@ -2347,7 +2360,7 @@ function frame(nowP) {
   for (const [id, m] of mangoMeshes) if (!live.has(id)) { scene.remove(m); mangoMeshes.delete(id); }
 
   if (polFx) updatePoliceFx(nowP);
-  if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); }
+  if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); updateMission(nowP); }
   updateFx(nowP);
   updateCamera(dt);
   renderer.render(scene, camera);
@@ -3328,4 +3341,190 @@ function policeMinimap(sx, sy) {
     mmx.fillStyle = p.r === "p" ? "#7fb0ff" : "#ff8a7a";
     mmx.beginPath(); mmx.arc(p.x * sx, p.y * sy, 3, 0, Math.PI * 2); mmx.fill();
   }
+}
+
+// ---------------- Team Missions (Quick Play) ----------------
+// The mission room plays on the Adventure map; this draws the mission's objects, the mission
+// card, the pointer to the objective, the code keypad and the drum button.
+let msFx = null;
+const MS_KIND = { gather: "🤝", collect: "🥥", plates: "🪨", code: "🔢", carry: "🏺", lamps: "🪔", herd: "🐄", sync: "🥁", relay: "🔥", convoy: "🚌" };
+const gh = (x, y) => SK.heightAt(MAP, x, y);
+function msClear() {
+  if (msFx) { scene.remove(msFx.g); disposeTree(msFx.g); msFx = null; }
+  document.body.classList.remove("has-mission");
+  ["#msUi", "#msPad", "#msTap", "#msArrow"].forEach((x) => $(x).classList.add("hidden"));
+}
+function msBuild(M) {
+  msClear();
+  const g = new THREE.Group(); scene.add(g);
+  const fx = { g, key: `${M.i}:${M.k}`, list: new Map() };
+  const at = (o, x, y, lift = 0) => { o.position.set(x, gh(x, y) + lift, y); g.add(o); return o; };
+  // the beacon: a tall gold column you can see from far away
+  const beamMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+  fx.beam = at(new THREE.Mesh(new THREE.CylinderGeometry(60, 60, 900, 16, 1, true), beamMat), M.P[0], M.P[1], 450);
+  fx.beamLabel = at(textSprite([[`${MS_KIND[M.k]} ${M.t}`, 30, "#ffe7a0"], [M.ml, 26, "#ffffff"]]), M.P[0], M.P[1], 230);
+  fx.beamLabel.scale.set(200, 75, 1);
+  const child = (parent, o, x, y, z) => { o.position.set(x, y, z); parent.add(o); return o; };
+  const ring = (r, col) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 7, r, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
+  if (M.dest) { fx.dest = at(new THREE.Mesh(new THREE.CylinderGeometry(70, 70, 900, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#7ff3ff", transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })), M.dest[0], M.dest[1], 450); fx.destRing = at(ring(M.k === "convoy" ? 300 : 80, "#7ff3ff"), M.dest[0], M.dest[1], 3); }
+  if (M.k === "gather") fx.gRing = at(ring(170, "#ffd84a"), M.P[0], M.P[1], 3);
+  if (M.k === "plates") fx.plates = M.plates.map(([x, y]) => { const s = at(new THREE.Mesh(new THREE.CylinderGeometry(48, 52, 8, 20), lambert("#8d8a82")), x, y, 4); child(s, ring(56, "#ffd84a"), 0, 5, 0); return s; });
+  if (M.k === "code") {
+    fx.tabs = M.tabs.map(([x, y], k) => { const t = at(new THREE.Mesh(new THREE.BoxGeometry(14, 60, 46), lambert("#7b746b")), x, y, 30); const l = textSprite([[`#${k + 1}`, 44, "#ffffff"]], 128, 72); l.scale.set(70, 40, 1); l.position.y = 60; t.add(l); return t; });
+    fx.term = at(new THREE.Mesh(new THREE.CylinderGeometry(16, 20, 90, 10), lambert("#b4472e")), M.P[0], M.P[1], 45);
+  }
+  if (M.k === "carry") fx.obj = at(new THREE.Mesh(new THREE.SphereGeometry(46, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshPhongMaterial({ color: "#c98a2b", shininess: 90, side: THREE.DoubleSide })), M.obj[0], M.obj[1], 46);
+  if (M.k === "lamps") fx.lamps = M.lamps.map(([x, y]) => {
+    const L = new THREE.Group();
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(4, 16, 70, 10), new THREE.MeshPhongMaterial({ color: "#d8a83a", shininess: 90 })); stand.position.y = 35; L.add(stand);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(18, 10, 6, 14), new THREE.MeshPhongMaterial({ color: "#d8a83a", shininess: 90 })); plate.position.y = 72; L.add(plate);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(7, 22, 10), new THREE.MeshBasicMaterial({ color: "#ffb02e" })); flame.position.y = 88; L.add(flame); L.userData.flame = flame;
+    child(L, ring(60, "#ffd84a"), 0, 2, 0);
+    return at(L, x, y);
+  });
+  if (M.k === "herd") {
+    const P = M.pen, wood = lambert("#8a6a44");
+    for (const [x, y, w, h] of [[P.x, P.y, P.w, 8], [P.x, P.y + P.h, P.w, 8], [P.x, P.y, 8, P.h]]) at(new THREE.Mesh(new THREE.BoxGeometry(w, 30, h), wood), x + w / 2, y + h / 2, 15);
+    fx.cows = new Map();
+  }
+  if (M.k === "sync") fx.drums = M.drums.map(([x, y]) => {
+    const grp = at(new THREE.Group(), x, y);
+    const d = child(grp, new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 50, 16), lambert("#b4472e")), 0, 40, 0); d.rotation.z = Math.PI / 2;
+    child(grp, ring(55, "#ffd84a"), 0, 2, 0);
+    return d;
+  });
+  if (M.k === "relay") { const t = new THREE.Group(); const st = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 40, 8), lambert("#6b4426")); st.position.y = 20; t.add(st); const fl = new THREE.Mesh(new THREE.ConeGeometry(9, 26, 10), new THREE.MeshBasicMaterial({ color: "#ff7a1a" })); fl.position.y = 50; t.add(fl); t.userData.flame = fl; fx.torch = at(t, M.torch[0], M.torch[1]); }
+  fx.items = new Map();
+  msFx = fx;
+}
+function cowMesh() {
+  const c = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(56, 28, 26), lambert("#f2efe6")); body.position.y = 34; c.add(body);
+  const spot = new THREE.Mesh(new THREE.BoxGeometry(20, 29, 27), lambert("#3a2a1a")); spot.position.set(-8, 34, 0); c.add(spot);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(18, 18, 16), lambert("#f2efe6")); head.position.set(34, 44, 0); c.add(head);
+  for (const [x, z] of [[-20, -9], [-20, 9], [20, -9], [20, 9]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 6), lambert("#d8d2c4")); l.position.set(x, 11, z); c.add(l); }
+  return c;
+}
+// where the arrow should point right now
+function msTarget(M, mine) {
+  const d = (x, y) => Math.hypot(x - me.x, y - me.y);
+  const nearest = (arr) => arr.reduce((b, a) => (!b || d(a[0], a[1]) < d(b[0], b[1]) ? a : b), null);
+  switch (M.k) {
+    case "collect": { const it = nearest((M.items || []).map((i) => [i[1], i[2]])); return it || M.P; }
+    case "plates": { const free = M.plates.filter((_, j) => !(M.on || [])[j]); return nearest(free.length ? free : M.plates); }
+    case "code": { const seen = new Set((M.seen || []).map((s) => s[0])); const un = M.tabs.filter((_, j) => !seen.has(j)); return un.length ? nearest(un) : M.P; }
+    case "carry": return d(M.obj[0], M.obj[1]) < 140 ? M.dest : M.obj;
+    case "lamps": return [...M.lamps].sort((a, b) => a[2] - b[2])[0];
+    case "herd": { const c = nearest(M.cows.filter((c) => !c[4]).map((c) => [c[1], c[2]])); return c || M.P; }
+    case "sync": return nearest(M.drums);
+    case "relay": return M.torch[2] === myId ? M.dest : [M.torch[0], M.torch[1]];
+    case "convoy": return M.dest;
+  }
+  return M.P;
+}
+function msObjective(M) {
+  const pct = Math.round((M.pr || 0) * 100);
+  switch (M.k) {
+    case "gather": return `Everyone to the beacon · ${pct}% here`;
+    case "collect": return `Coconuts left: ${(M.items || []).length}`;
+    case "plates": return `Stones held: ${(M.on || []).filter(Boolean).length}/${M.plates.length}` + (M.hold > 0 ? ` · ${M.hold.toFixed(1)}/${M.need}s` : "");
+    case "code": { const s = (M.seen || []).map(([k, v]) => `#${k + 1}=${v}`).join(" "); return `Find ${M.len} stones · enter the code at the beacon${s ? ` · you saw ${s}` : ""}`; }
+    case "carry": return `Hands on it: ${M.cr}/${M.need} · ${pct}% of the way`;
+    case "lamps": return `Lamps lit: ${M.lamps.filter((L) => L[2] > 0).length}/${M.lamps.length} (all at once!)`;
+    case "herd": return `Cows in the pen: ${M.cows.filter((c) => c[4]).length}/${M.cows.length}`;
+    case "sync": return `Drums manned: ${(M.at || []).filter(Boolean).length}/${M.drums.length} · beats ${M.done}/${M.times}`;
+    case "relay": return M.torch[2] === myId ? `You have the torch! ${(M.torch[4] - M.torch[3]).toFixed(0)}s before it burns · pass it on` : M.torch[5] ? "The torch went out… relight it in 3s" : `Get the torch to the blue beacon · ${pct}%`;
+    case "convoy": return `Whole team to the blue beacon · ${pct}% there`;
+  }
+  return "";
+}
+let msHudKey = "", msPadOpen = false;
+function updateMission(nowP) {
+  const M = latest && latest.mission;
+  if (!M) { if (msFx) msClear(); return; }
+  if (!msFx || msFx.key !== `${M.i}:${M.k}`) msBuild(M);
+  document.body.classList.add("has-mission");
+  const fx = msFx, mine = latest.players.find((p) => p.id === myId);
+  // move and colour the mission objects
+  fx.beam.material.opacity = 0.16 + Math.sin(nowP / 300) * 0.06;
+  if (fx.plates) fx.plates.forEach((s, j) => s.material.color.set((M.on || [])[j] ? "#5fbf62" : "#8d8a82"));
+  if (fx.tabs) { const seen = new Map(M.seen || []); fx.tabs.forEach((t, k) => { if (seen.has(k) && !t.userData.d) { t.userData.d = 1; const l = textSprite([[`#${k + 1} = ${seen.get(k)}`, 40, "#ffe066"]], 192, 72); l.scale.set(110, 42, 1); l.position.y = 100; t.add(l); } }); }
+  if (fx.obj) { fx.obj.position.set(M.obj[0], gh(M.obj[0], M.obj[1]) + 46 + Math.sin(nowP / 160) * (M.cr >= M.need ? 4 : 0), M.obj[1]); }
+  if (fx.lamps) fx.lamps.forEach((L, j) => { const left = M.lamps[j][2], f = L.userData.flame; f.visible = left > 0; const s = 0.5 + Math.min(1, left / 15000) * 0.7 + Math.sin(nowP / 90 + j) * 0.08; f.scale.set(s, s, s); });
+  if (fx.cows) {
+    const seen = new Set();
+    for (const [id, x, y, a, penned] of M.cows) {
+      seen.add(id);
+      let c = fx.cows.get(id);
+      if (!c) { c = cowMesh(); fx.g.add(c); fx.cows.set(id, c); c.position.set(x, gh(x, y), y); }
+      c.position.x += (x - c.position.x) * 0.3; c.position.z += (y - c.position.z) * 0.3; c.position.y = gh(c.position.x, c.position.z);
+      c.rotation.y = -a;
+      c.scale.setScalar(penned ? 0.95 : 1);
+    }
+  }
+  if (fx.drums) fx.drums.forEach((d, j) => d.material.color.set((M.at || [])[j] ? "#e0683f" : "#8a3a24"));
+  if (fx.torch) { const [x, y, h, heat, max, cold] = M.torch; const tx = fx.torch; tx.position.x += (x - tx.position.x) * 0.4; tx.position.z += (y - tx.position.z) * 0.4; tx.position.y = gh(tx.position.x, tx.position.z) + (h ? 70 : 0); const f = tx.userData.flame; f.visible = !cold; f.material.color.set(heat > max * 0.7 ? "#ff3a1a" : "#ff9a1a"); f.scale.setScalar(1 + Math.sin(nowP / 70) * 0.12); }
+  if (M.items) {
+    const live = new Set();
+    for (const [id, x, y] of M.items) { live.add(id); let o = fx.items.get(id); if (!o) { o = new THREE.Mesh(new THREE.SphereGeometry(13, 10, 8), lambert(M.i >= 11 ? "#8fae3a" : "#6b4a1f")); fx.g.add(o); fx.items.set(id, o); } o.position.set(x, gh(x, y) + 22 + Math.sin(nowP / 250 + id) * 6, y); o.rotation.y = nowP / 600 + id; }
+    for (const [id, o] of fx.items) if (!live.has(id)) { fx.g.remove(o); fx.items.delete(id); }
+  }
+  // the mission card
+  const secs = Math.ceil(M.left / 1000), starTxt = (n) => "★".repeat(n) + "☆".repeat(3 - n);
+  const head = M.st === "brief" ? `Starts in ${secs}s` : M.st === "done" ? "✅ Done!" : M.st === "fail" ? "⏰ Time up · trying again" : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const key = [M.i, M.st, head, msObjective(M), (M.stars || []).join("")].join("|");
+  if (key !== msHudKey) {
+    msHudKey = key;
+    $("#msUi").classList.remove("hidden");
+    $("#msCh").textContent = `Ch ${M.ch} · ${M.chn} · ${M.i + 1}/${M.n}`;
+    $("#msTitle").innerHTML = `${MS_KIND[M.k]} ${esc(M.t)} <span lang="ml">${esc(M.ml)}</span>`;
+    $("#msObj").textContent = M.st === "brief" ? M.story : msObjective(M);
+    $("#msTime").textContent = head;
+    $("#msTime").className = "ms-time" + (M.st === "active" && secs <= 20 ? " hurry" : "");
+    const earned = (M.stars || []).reduce((a, s) => a + (s || 0), 0);
+    $("#msStars").textContent = `⭐ ${earned}`;
+  }
+  $("#msBar").style.width = `${Math.round(Math.min(1, M.pr || 0) * 100)}%`;
+  // pointer to the objective
+  const tgt = M.st === "active" ? msTarget(M, mine) : M.P;
+  const dist = tgt ? Math.hypot(tgt[0] - me.x, tgt[1] - me.y) : 0;
+  const arrow = $("#msArrow");
+  arrow.classList.toggle("hidden", !tgt || dist < 90);
+  if (tgt && dist >= 90) { const rel = Math.atan2(tgt[1] - me.y, tgt[0] - me.x) - view.yaw; arrow.querySelector("i").style.transform = `rotate(${rel - Math.PI / 2}rad)`; arrow.querySelector("b").textContent = dist > 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`; }
+  // the drum button and the keypad
+  const atDrum = M.st === "active" && M.k === "sync" && M.drums.some(([x, y]) => Math.hypot(x - me.x, y - me.y) < 60);
+  $("#msTap").classList.toggle("hidden", !atDrum);
+  const atPad = M.st === "active" && M.k === "code" && Math.hypot(M.P[0] - me.x, M.P[1] - me.y) < 130;
+  if (atPad !== msPadOpen) {
+    msPadOpen = atPad;
+    $("#msPad").classList.toggle("hidden", !atPad);
+    if (atPad) { $("#msCode").value = ""; $("#msCode").maxLength = M.len; if (!isTouch && document.pointerLockElement) document.exitPointerLock(); }
+  }
+  if (atPad) $("#msPadSeen").textContent = (M.seen || []).length ? `Your stones: ${(M.seen || []).map(([k, v]) => `#${k + 1} = ${v}`).join(" · ")}` : "You haven't stood on a stone yet. Ask your team in chat!";
+}
+function msTap() { socket.emit("mission", { tap: 1 }); sfx("drum"); const b = $("#msTap"); b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); }
+$("#msTap").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); msTap(); });
+$("#msPadForm").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#msCode").value.replace(/\D/g, ""); if (v) socket.emit("mission", { code: v }); $("#msCode").value = ""; });
+$("#msCode").addEventListener("keydown", (e) => e.stopPropagation());
+addEventListener("keydown", (e) => { if (inGame && latest && latest.mission && e.code === "KeyG" && !e.repeat && !chatOpen) msTap(); });
+function missionEvent(e) {
+  switch (e.type) {
+    case "m_brief": queueAnnounce(`🎯 ${e.title}`, e.story); sfx("whistle"); return true;
+    case "m_go": queueAnnounce("GO! 🚀", "Work together!"); sfx("kill"); return true;
+    case "m_done": {
+      queueAnnounce(`✅ ${e.title}! ${"★".repeat(e.stars)}`, `+${e.coins} 🪙 for everyone${e.chapter ? ` · Chapter ${e.chapter} complete!` : ""}`);
+      if (e.chapter) store.set("mchap", Math.max(store.get("mchap", 1), Math.min(5, e.chapter + 1)));
+      sfx("ladder"); return true;
+    }
+    case "m_fail": queueAnnounce("⏰ Time up!", "Same mission again. Talk to your team!"); sfx("die"); return true;
+    case "m_pick": dmgText(e.x, e.y, "+1", "heal"); sfx("coin", e.x, e.y); return true;
+    case "m_lamp": sfx("bell", e.x, e.y); return true;
+    case "m_cow": dmgText(e.x, e.y, "🐄 in!", "heal"); sfx("coin", e.x, e.y); return true;
+    case "m_sync": queueAnnounce(`🥁 ${e.n}/${e.of}`, "Perfect beat together!"); sfx("drum"); return true;
+    case "m_pass": if (e.to === myId) queueAnnounce("🔥 You have the torch!", "Run to the blue beacon, pass it before it burns"); sfx("hop"); return true;
+    case "m_burn": pushFeed("🔥 The torch burned out! Pick it up again", ""); return true;
+    case "m_wrong": queueAnnounce("❌ Wrong code", `${e.name} tried it · -15 seconds`); sfx("die"); return true;
+    case "m_final": queueAnnounce("🏆 Kerala Yatra complete!", `${e.stars}/${e.of} stars · +150 🪙`); store.set("mchap", 5); sfx("ladder"); return true;
+  }
+  return false;
 }
