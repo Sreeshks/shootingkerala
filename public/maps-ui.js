@@ -196,7 +196,7 @@
         boxes.push(bx); g.font = `${size}px serif`; g.fillText(t, px, py + size / 3);
       };
       for (const [x, y, t] of st.icons || []) {
-        if (far && !(t === "✈️" || t === "🎯")) continue;
+        if (far && !(t === "✈️" || t === "🎯" || t === "🚆")) continue;
         if (t === "🏘️" && cam.s / fit < 4) continue;
         const [px, py] = toScreen(x, y); if (onScreen(px, py)) icon(px, py, t, t === "🎯" ? 20 : 16);
       }

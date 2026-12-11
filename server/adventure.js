@@ -51,9 +51,17 @@ class AdventureRoom extends Room {
     this.cap = 50;
     this.botTarget = 3;
     this.weather = "clear";
-    this.weatherAt = Date.now() + 55000;
+    this.weatherAt = Date.now() + 150000;
     this.tod = 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night)
-    this.train = { u: 0, dir: 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2 };
+    // three Kerala Express trains run the coastal line, stopping at every station
+    const rwN = (this.map.railway || []).length;
+    this.trains = [0.05, 0.45, 0.8].map((f, k) => ({ u: f * Math.max(0, rwN - 1), dir: k % 2 ? -1 : 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2, lastStop: -1 }));
+    this.train = this.trains[0];
+    this.stationU = (this.map.stations || []).map((st) => {
+      let best = 0, bd = Infinity;
+      (this.map.railway || []).forEach(([x, y], i) => { const d = Math.hypot(x - st.x, y - st.y); if (d < bd) { bd = d; best = i; } });
+      return best;
+    });
     this.portalReady = new Map();
     this.savedAdventurers = new Map();
     this.critters = [];
@@ -313,7 +321,8 @@ class AdventureRoom extends Room {
     if (this.phase === "playing" && now >= this.weatherAt) {
       const order = ["clear", "rain", "mist"];
       this.weather = order[(order.indexOf(this.weather) + 1) % order.length];
-      this.weatherAt = now + rand(65000, 95000);
+      // each spell lasts a while (sunny longest), so it doesn't feel like the sky keeps flipping
+      this.weatherAt = now + ({ clear: rand(180000, 300000), rain: rand(100000, 170000), mist: rand(70000, 120000) }[this.weather] || 120000);
       this.emit({ type: "weather", w: this.weather });
     }
     for (const p of this.players.values()) { p._px = p.x; p._py = p.y; }
@@ -404,21 +413,25 @@ class AdventureRoom extends Room {
   updateTrain(dt, now) {
     const rw = this.map.railway;
     if (!rw || rw.length < 2) return;
-    if (now < this.train.waitUntil) return;
-    const prev = Math.floor(this.train.u);
-    this.train.u += this.train.dir * (dt * 4.2);
-    if (this.train.u >= rw.length - 1) { this.train.u = rw.length - 1; this.train.dir = -1; this.train.waitUntil = now + 3500; }
-    else if (this.train.u <= 0) { this.train.u = 0; this.train.dir = 1; this.train.waitUntil = now + 3500; }
-    const i = Math.min(rw.length - 2, Math.max(0, Math.floor(this.train.u)));
-    const f = this.train.u - i;
-    const [x0, y0] = rw[i], [x1, y1] = rw[i + 1];
-    this.train.x = x0 + (x1 - x0) * f;
-    this.train.y = y0 + (y1 - y0) * f;
-    this.train.h = Math.atan2((y1 - y0) * this.train.dir, (x1 - x0) * this.train.dir);
-    if (Math.floor(this.train.u) !== prev) {
-      for (const st of this.map.stations || []) {
-        if (Math.hypot(st.x - this.train.x, st.y - this.train.y) < 160) { this.train.waitUntil = now + 3500; break; }
+    const end = rw.length - 1;
+    for (const T of this.trains) {
+      if (now >= T.waitUntil) {
+        const before = T.u;
+        T.u += T.dir * dt * 2.2;                     // about 660 units a second
+        if (T.u >= end) { T.u = end; T.dir = -1; T.waitUntil = now + 6000; T.lastStop = -1; }
+        else if (T.u <= 0) { T.u = 0; T.dir = 1; T.waitUntil = now + 6000; T.lastStop = -1; }
+        else {
+          // stop at a station we just reached (not the one we're leaving)
+          for (let k = 0; k < this.stationU.length; k++) {
+            const su = this.stationU[k];
+            if (k !== T.lastStop && (before - su) * (T.u - su) <= 0) { T.u = su; T.waitUntil = now + 7000; T.lastStop = k; break; }
+          }
+        }
       }
+      const i = Math.min(end - 1, Math.max(0, Math.floor(T.u))), f = T.u - i;
+      const [x0, y0] = rw[i], [x1, y1] = rw[i + 1];
+      T.x = x0 + (x1 - x0) * f; T.y = y0 + (y1 - y0) * f;
+      T.h = Math.atan2((y1 - y0) * T.dir, (x1 - x0) * T.dir);
     }
   }
 
@@ -872,7 +885,7 @@ class AdventureRoom extends Room {
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);
-    snap.tr = [Math.round(this.train.x), Math.round(this.train.y), +this.train.h.toFixed(2)];
+    snap.trs = this.trains.map((T) => [Math.round(T.x), Math.round(T.y), +T.h.toFixed(2), now < T.waitUntil ? 1 : 0]);
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;

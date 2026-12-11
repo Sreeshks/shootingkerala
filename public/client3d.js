@@ -107,6 +107,16 @@ function renderGameCards() {
 }
 renderGameCards();
 let misChapter = Math.min(store.get("mchap", 1), store.get("mchapSel", 1));
+// Rebuild the lobby's 3D background only when the map really changes, and only after the tap has
+// painted, so picking a game card feels instant (building the Kerala world takes a moment).
+let lobbyBuildT = 0;
+function lobbyWorld() {
+  if (inGame || !booted) return;
+  const map = homeMap(), decoys = gameMode === "hide";
+  if (map.id + (decoys ? ":d" : "") === builtKey) return;
+  clearTimeout(lobbyBuildT);
+  requestAnimationFrame(() => { lobbyBuildT = setTimeout(() => { if (!inGame) buildWorld(homeMap(), gameMode === "hide"); }, 120); });
+}
 function homeMap() { return gameMode === "race" ? SK.getMap("circuit") : gameMode === "adventure" || gameMode === "mission" ? SK.getMap("keralam") : SK.getMap(MapUI.selected()); }
 const TEAM_NAME = { T: "🥥 Team Thenga", M: "🥭 Team Manga" }, TEAM_EM = { T: "🥥", M: "🥭" };
 let myTeam = null, teamMode = false;
@@ -138,7 +148,7 @@ function renderModes() {
 }
 document.addEventListener("click", (e) => {
   const m = e.target.closest(".mode-tab");
-  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); if (!inGame && booted) buildWorld(homeMap(), gameMode === "hide"); return; }
+  if (m) { gameMode = m.dataset.mode; store.set("mode", gameMode); renderModes(); lobbyWorld(); return; }
   const ch = e.target.closest("[data-chap]");
   if (ch && !ch.disabled) { misChapter = +ch.dataset.chap; store.set("mchapSel", misChapter); renderModes(); return; }
   const v = e.target.closest("[data-veh]");
@@ -311,7 +321,7 @@ function toggleMap() {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
     landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
-    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : [])] : null,
+    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : []), ...(latest.trs || []).map(([x, y]) => [x, y, "🚆"])] : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
@@ -946,16 +956,64 @@ function buildWorld(map, decoys = false) {
     for (const [ox, oz] of [[-42, -30], [42, -30], [-42, 30], [42, 30]]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 72, 8), lambert("#eee"))); p.position.set(pm.x + ox, 36, pm.y + oz); }
     for (const ox of [-20, 20]) { const d = add(new THREE.Mesh(new THREE.BoxGeometry(14, 34, 14), lambert("#2a4fa8"))); d.position.set(pm.x + ox, 17, pm.y); }
   }
-  world.train = null;
+  world.trains = [];
   if (map.railway && map.railway.length > 1) {
-    const tg = new THREE.Group();
-    const eng = new THREE.Mesh(new THREE.BoxGeometry(150, 52, 48), lambert("#f4f1e6")); eng.position.set(0, 30, 0);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(152, 12, 50), lambert("#2a4fa8")); stripe.position.set(0, 28, 0);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(28, 42, 8), lambert("#2a4fa8")); nose.rotation.z = -Math.PI / 2; nose.position.set(92, 26, 0);
-    const c1 = new THREE.Mesh(new THREE.BoxGeometry(140, 48, 46), lambert("#e8ecf0")); c1.position.set(-165, 28, 0);
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(142, 10, 48), lambert("#2a4fa8")); s1.position.set(-165, 28, 0);
-    tg.add(eng, stripe, nose, c1, s1);
-    tg.userData.keep = true; add(tg); world.train = tg;
+    // the track: gravel bed, two steel rails and sleepers. Built straight into a few merged meshes
+    // (one per ~20 segments) so the 600-odd segments cost a handful of draw calls and stay cullable.
+    const bedM = lambert("#6b5d4f"), railM = lambert("#b8c2c8"), sleeperM = lambert("#4a3a2c");
+    const tmp = new THREE.Object3D(), geoAt = (geo, x, y, z, ry) => { tmp.position.set(x, y, z); tmp.rotation.set(0, ry, 0); tmp.updateMatrix(); return geo.applyMatrix4(tmp.matrix); };
+    let parts = { bed: [], rail: [], sl: [] };
+    const flush = () => {
+      for (const [k, m] of [["bed", bedM], ["rail", railM], ["sl", sleeperM]]) {
+        if (!parts[k].length) continue;
+        const merged = mergeGeometries(parts[k].map((g) => (g.index ? g.toNonIndexed() : g)), false);
+        parts[k].forEach((g) => g.dispose());
+        const mesh = new THREE.Mesh(merged, m); mesh.receiveShadow = true; mesh.userData.keep = true; mesh.matrixAutoUpdate = false; add(mesh);
+      }
+      parts = { bed: [], rail: [], sl: [] };
+    };
+    for (let i = 0; i < map.railway.length - 1; i++) {
+      const [x0, y0] = map.railway[i], [x1, y1] = map.railway[i + 1];
+      const L = Math.hypot(x1 - x0, y1 - y0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, ang = -Math.atan2(y1 - y0, x1 - x0);
+      const nx = -(y1 - y0) / L, ny = (x1 - x0) / L, gy = SK.heightAt(map, mx, my);
+      parts.bed.push(geoAt(new THREE.BoxGeometry(L + 4, 6, 64), mx, gy + 2, my, ang));
+      for (const off of [-18, 18]) parts.rail.push(geoAt(new THREE.BoxGeometry(L + 4, 5, 4), mx + nx * off, gy + 9, my + ny * off, ang));
+      for (let k = 0; k < 5; k++) { const t = (k + 0.5) / 5; parts.sl.push(geoAt(new THREE.BoxGeometry(10, 3, 54), x0 + (x1 - x0) * t, gy + 6, y0 + (y1 - y0) * t, ang)); }
+      if (i % 20 === 19) flush();
+    }
+    flush();
+    // station platforms with a tin roof
+    for (const st of map.stations || []) {
+      const gy = SK.heightAt(map, st.x, st.y);
+      const plat = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(70, 16, 420), lambert("#c9b48f")))); plat.position.set(st.x + 70, gy + 8, st.y);
+      const edge = add(new THREE.Mesh(new THREE.BoxGeometry(8, 17, 420), lambert("#f2c12e"))); edge.position.set(st.x + 38, gy + 8.5, st.y);
+      const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(84, 6, 300), lambert("#b4472e")))); roof.position.set(st.x + 74, gy + 84, st.y);
+      for (const oz of [-130, -45, 45, 130]) { const post = add(new THREE.Mesh(new THREE.BoxGeometry(5, 68, 5), lambert("#2f3b45"))); post.position.set(st.x + 92, gy + 50, st.y + oz); }
+      const board = add(new THREE.Mesh(new THREE.BoxGeometry(4, 22, 120), lambert("#f2c12e"))); board.position.set(st.x + 110, gy + 64, st.y);
+    }
+    // the trains: blue-and-cream engine + four coaches (they move, so they stay out of the bake)
+    const mkTrain = () => {
+      const tg = new THREE.Group();
+      const body = lambert("#f4f1e6"), blue = lambert("#2a4fa8"), win = lambert("#24323d"), roofM = lambert("#8a959c");
+      const eng = new THREE.Mesh(new THREE.BoxGeometry(150, 54, 48), blue); eng.position.set(0, 40, 0);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(40, 20, 50), win); cab.position.set(56, 52, 0);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(14, 40, 46), lambert("#f2c12e")); nose.position.set(80, 34, 0);
+      tg.add(eng, cab, nose);
+      for (let c = 1; c <= 4; c++) {
+        const cx = -c * 160;
+        const coach = new THREE.Mesh(new THREE.BoxGeometry(150, 50, 46), body); coach.position.set(cx, 38, 0);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(152, 9, 48), blue); stripe.position.set(cx, 26, 0);
+        const wins = new THREE.Mesh(new THREE.BoxGeometry(130, 12, 48), win); wins.position.set(cx, 46, 0);
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(150, 6, 40), roofM); rf.position.set(cx, 65, 0);
+        tg.add(coach, stripe, wins, rf);
+      }
+      // every part must be marked "keep", or the static-scenery bake would weld it to the ground
+      tg.traverse((o) => { if (o.isMesh) { o.castShadow = !isTouch; o.userData.keep = true; } });
+      tg.userData.keep = true; add(tg);
+      return tg;
+    };
+    for (let k = 0; k < 3; k++) world.trains.push(mkTrain());
+    world.train = world.trains[0];
   }
   if (!world.gpsBeam) {
     const gb = new THREE.Group();
@@ -1019,6 +1077,8 @@ function bakeStatic(group, size = CHUNK) {
   world.chunks = [];
   const buckets = new Map(), remove = [];
   const pos = new THREE.Vector3();
+  // anything inside a group marked "keep" (moving things like trains) stays live too
+  group.traverse((o) => { if (o.userData.keep && !o.isMesh) o.traverse((c) => { c.userData.keep = true; }); });
   group.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.keep) return;
     const m = o.material;
@@ -2731,10 +2791,17 @@ $("#gtaWheel").addEventListener("click", (e) => {
 });
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
-  if (world.train && latest && latest.tr) {
-    const [tx, ty, th] = latest.tr;
-    world.train.position.set(tx, SK.heightAt(MAP, tx, ty), ty);
-    world.train.rotation.y = -th;
+  if (world.trains && world.trains.length && latest && latest.trs) {
+    latest.trs.forEach(([tx, ty, th], k) => {
+      const tg = world.trains[k]; if (!tg) return;
+      // glide between server updates instead of jumping
+      const near = Math.hypot(tg.position.x - tx, tg.position.z - ty) < 600;
+      const nx = near ? tg.position.x + (tx - tg.position.x) * Math.min(1, dt * 8) : tx;
+      const nz = near ? tg.position.z + (ty - tg.position.z) * Math.min(1, dt * 8) : ty;
+      tg.position.set(nx, SK.heightAt(MAP, nx, nz) + 6, nz);
+      tg.rotation.y = -th;
+      tg.visible = Math.hypot(nx - me.x, nz - me.y) < 9000;
+    });
   }
   if (world.gpsBeam) {
     const wp = (latest && latest.tx) ? { x: latest.tx[0], y: latest.tx[1] } : window.advWaypoint;
@@ -2755,18 +2822,24 @@ function updateWeatherFx(dt) {
     rain:  { sky: isNight ? "#0a1326" : "#7e96a8", near: 2200 + airBoost, far: 5400 + airBoost },
     mist:  { sky: isNight ? "#111f38" : "#dce9ed", near: 1400 + airBoost, far: 4200 + airBoost },
   }[w] || { sky: baseSky, near: 3500, far: 7500 };
-  hemi.intensity = isNight ? 0.32 : isSunset ? 0.85 : 1.15;
-  sun.intensity = isNight ? 0.35 : isSunset ? 1.45 : 2.0;
+  // everything eases in over several seconds: weather (rain/mist/clear) and the day/night light
+  const ease = Math.min(1, dt * 0.35);
+  const wet = w === "rain" ? 1 : 0;
+  updateWeatherFx.rain = (updateWeatherFx.rain || 0) + (wet - (updateWeatherFx.rain || 0)) * Math.min(1, dt * 0.25);
+  const dim = w === "clear" ? 1 : w === "rain" ? 0.75 : 0.88;
+  updateWeatherFx.hemi = (updateWeatherFx.hemi ?? 1.15) + ((isNight ? 0.32 : isSunset ? 0.85 : 1.15) * dim - (updateWeatherFx.hemi ?? 1.15)) * ease;
+  updateWeatherFx.sun = (updateWeatherFx.sun ?? 2) + ((isNight ? 0.35 : isSunset ? 1.45 : 2.0) * dim - (updateWeatherFx.sun ?? 2)) * ease;
+  hemi.intensity = updateWeatherFx.hemi;
+  sun.intensity = updateWeatherFx.sun;
   // Monsoon lightning & thunder during rain
   if (w === "rain") {
     if (!updateWeatherFx.lAt) updateWeatherFx.lAt = performance.now() + 6000 + Math.random() * 12000;
     const nowP = performance.now();
     if (nowP > updateWeatherFx.lAt) {
-      updateWeatherFx.lAt = nowP + 8000 + Math.random() * 15000;
-      updateWeatherFx.flashUntil = nowP + 160;
-      sfx("boom", me.x, me.y);
+      updateWeatherFx.lAt = nowP + 10000 + Math.random() * 18000;
+      if (updateWeatherFx.rain > 0.6) { updateWeatherFx.flashUntil = nowP + 120; sfx("boom", me.x, me.y); }
     }
-    if (nowP < (updateWeatherFx.flashUntil || 0)) { hemi.intensity = 3.2; scene.background.set("#e8f2ff"); }
+    if (nowP < (updateWeatherFx.flashUntil || 0) && updateWeatherFx.rain > 0.6) { hemi.intensity = 2.4; }
   }
   // Thrissur Pooram nighttime fireworks
   if (isNight && MAP.landmarks) {
@@ -2776,10 +2849,11 @@ function updateWeatherFx(dt) {
       fxBoom(rd.x + (Math.random() - 0.5) * 400, rd.y + (Math.random() - 0.5) * 400, 120);
     }
   }
-  scene.background.lerp(new THREE.Color(cfg.sky), Math.min(1, dt * 1.5));
+  (updateWeatherFx.skyC ||= new THREE.Color()).set(cfg.sky);
+  scene.background.lerp(updateWeatherFx.skyC, ease);
   scene.fog.color.copy(scene.background);
-  scene.fog.near += (cfg.near - scene.fog.near) * Math.min(1, dt * 1.5);
-  scene.fog.far += (cfg.far - scene.fog.far) * Math.min(1, dt * 1.5);
+  scene.fog.near += (cfg.near - scene.fog.near) * ease;
+  scene.fog.far += (cfg.far - scene.fog.far) * ease;
   if (!rainPts) {
     const N = 700, pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 1200; pos[i * 3 + 1] = Math.random() * 500; pos[i * 3 + 2] = (Math.random() - 0.5) * 1200; }
@@ -2787,8 +2861,12 @@ function updateWeatherFx(dt) {
     rainPts = new THREE.Points(g, new THREE.PointsMaterial({ color: "#d6ecff", size: 4, transparent: true, opacity: 0.72 }));
     scene.add(rainPts);
   }
-  rainPts.visible = w === "rain";
-  if (w === "rain") {
+  // rain fades in and out: drops thicken over ~6 s instead of appearing all at once
+  const rAmt = updateWeatherFx.rain;
+  rainPts.visible = rAmt > 0.02;
+  rainPts.material.opacity = 0.72 * Math.min(1, rAmt * 1.4);
+  rainPts.geometry.setDrawRange(0, Math.round(rainPts.geometry.attributes.position.count * rAmt));
+  if (rainPts.visible) {
     rainPts.position.set(camera.position.x, Math.max(0, camera.position.y - 180), camera.position.z);
     const pos = rainPts.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -3153,7 +3231,7 @@ function boot() {
   lobbyBuild();
   buildWorld(homeMap(), gameMode === "hide");
   MapUI.renderCards();
-  MapUI.onSelect((id) => { if (!inGame && (gameMode === "shoot" || gameMode === "hide" || gameMode === "zombie")) buildWorld(SK.getMap(id), gameMode === "hide"); });
+  MapUI.onSelect(() => { if (gameMode === "shoot" || gameMode === "hide" || gameMode === "zombie") lobbyWorld(); });
   requestAnimationFrame(frame);
 }
 let booted = false;
