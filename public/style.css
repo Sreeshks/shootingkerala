@@ -1103,3 +1103,109 @@ body.mode-adventure.driving .chat-near { display: none; }
 .gfx-lost button { border: 0; border-radius: 99px; padding: 10px 22px; font-weight: 800; font-size: 1rem; background: var(--gold-lt); color: #2a1208; }
 
 .help-grid.one { grid-template-columns: 1fr; }
+
+/* ---------- Team Missions ---------- */
+.ms-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.ms-chip { border: 1px solid rgba(230,191,90,0.45); background: rgba(255,255,255,0.06); color: #fff; border-radius: 10px; padding: 5px 2px; font-weight: 800; display: grid; justify-items: center; line-height: 1.1; }
+.ms-chip small { font-size: 0.58rem; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ms-chip.sel { background: var(--gold-lt); color: #2a1208; border-color: var(--gold-lt); }
+.ms-chip:disabled { opacity: 0.4; }
+.ms-ui { position: absolute; left: 12px; top: 100px; width: 270px; background: rgba(251,243,223,0.95); color: var(--ink); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 11px 9px; display: grid; gap: 3px; pointer-events: none; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
+.ms-row { display: flex; justify-content: space-between; align-items: center; }
+.ms-row small { font-weight: 800; color: var(--laterite); font-size: 0.72rem; }
+.ms-stars { font-size: 0.8rem; }
+.ms-title { font-weight: 800; font-size: 1.05rem; line-height: 1.15; }
+.ms-title span { color: var(--laterite); font-size: 0.85rem; }
+.ms-obj { font-size: 0.82rem; line-height: 1.3; font-weight: 600; color: var(--ink-2); }
+.ms-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.ms-time { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 0.9rem; min-width: 52px; }
+.ms-time.hurry { color: #c0392b; animation: msBlink 0.8s infinite; }
+@keyframes msBlink { 50% { opacity: 0.45; } }
+.ms-bar { flex: 1; height: 7px; border-radius: 99px; background: var(--cream-2); overflow: hidden; }
+.ms-bar b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2f9e5b, #8fd06a); transition: width 0.3s; }
+body.has-mission .top-left .feed { margin-top: 150px; }
+.ms-arrow { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); display: grid; justify-items: center; gap: 0; pointer-events: none; color: #ffe066; text-shadow: 0 2px 0 rgba(0,0,0,0.6); }
+.ms-arrow i { font-style: normal; font-size: 1.9rem; line-height: 1; display: block; }
+.ms-arrow i::before { content: ""; }
+.ms-arrow b { font-size: 0.8rem; background: rgba(0,0,0,0.45); color: #fff; padding: 1px 8px; border-radius: 99px; }
+.ms-tap { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); width: 118px; height: 118px; border-radius: 50%; border: 4px solid #fff; background: radial-gradient(circle at 40% 35%, #e0683f, #b4472e 60%, #7a2a18); color: #fff; font-weight: 800; font-size: 1.1rem; pointer-events: auto; box-shadow: 0 6px 0 rgba(0,0,0,0.3); touch-action: manipulation; display: grid; place-items: center; line-height: 1.1; }
+.ms-tap small { font-size: 0.7rem; opacity: 0.8; display: block; }
+.ms-tap.bump { animation: vlBump 0.14s ease-out; }
+body.touch .ms-tap small { display: none; }
+.ms-pad { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; pointer-events: auto; }
+.ms-pad form { display: grid; gap: 6px; background: rgba(251,243,223,0.98); color: var(--ink); border: 3px solid var(--gold); border-radius: 16px; padding: 12px 14px; width: min(320px, 80vw); box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+.ms-pad small { color: var(--ink-2); font-weight: 700; }
+.ms-pad-row { display: flex; gap: 6px; }
+.ms-pad input { flex: 1; min-width: 0; font: 800 1.4rem var(--font); letter-spacing: 0.3em; text-align: center; border: 2px solid var(--gold); border-radius: 10px; padding: 4px 6px; }
+.ms-pad button { border: 0; border-radius: 10px; padding: 0 16px; font-weight: 800; background: var(--green, #2f6b3f); color: #fff; }
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch .ms-ui { top: 48px; left: calc(52px + var(--sl)); width: 206px; padding: 5px 8px 6px; border-radius: 11px; }
+  body.touch .ms-title { font-size: 0.86rem; }
+  body.touch .ms-title span { font-size: 0.72rem; }
+  body.touch .ms-obj { font-size: 0.7rem; }
+  body.touch .ms-time { font-size: 0.78rem; }
+  body.touch .ms-tap { width: 96px; height: 96px; bottom: 96px; font-size: 1rem; }
+  body.touch .ms-arrow { top: 30%; }
+  body.touch.has-mission .top-left .feed { margin-top: 112px; }
+  body.touch .ms-arrow i { font-size: 1.5rem; }
+  .lb-side .ms-chip { padding: 3px 1px; font-size: 0.78rem; }
+}
+
+/* =====================================================================
+   PHONE LANDSCAPE · players in the top-right corner, compact.
+   Action games: a slim card with the leader and you (tap it for everyone).
+   Board and party games: one slim chip per player, gold edge on whose turn it is.
+   ===================================================================== */
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch .board { width: auto; min-width: 138px; max-width: 190px; padding: 3px; border-radius: 12px; background: rgba(20, 14, 8, 0.62); border: 1px solid rgba(230, 191, 90, 0.55); box-shadow: none; backdrop-filter: blur(3px); }
+  body.touch .board::before, body.touch .board::after { display: none; }
+  body.touch .board-head { display: none; }
+  body.touch .board ol { gap: 2px; }
+  body.touch .board li { display: none; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 5px; padding: 2px 7px 2px 4px; border-radius: 9px; font-size: 0.72rem; color: #fff; background: transparent; }
+  body.touch .board li.first, body.touch .board li.me { display: grid; }
+  body.touch .board li.me { background: rgba(180, 71, 46, 0.55); }
+  body.touch .board li.first:not(.me) { background: rgba(230, 191, 90, 0.18); }
+  body.touch .board li .place { font-size: 0.7rem; color: var(--gold-lt); text-align: center; }
+  body.touch .board li .who { color: #fff; font-weight: 700; }
+  body.touch .board li .k { color: var(--gold-lt); }
+  body.touch .board::after { content: none; }
+  body.touch .board ol::after { content: "tap for all"; display: block; text-align: center; font-size: 0.55rem; color: rgba(255,255,255,0.55); line-height: 1; padding-top: 1px; }
+
+  /* board games: slim player chips */
+  body.touch .sn-side { width: auto; min-width: 120px; max-width: 168px; padding: 3px; top: 8px; right: calc(8px + var(--sr)); border-radius: 12px; background: rgba(20, 14, 8, 0.62); border: 1px solid rgba(230, 191, 90, 0.55); box-shadow: none; color: #fff; }
+  body.touch .sn-side::before, body.touch .sn-side::after { display: none; }
+  body.touch .sn-side-head { font-size: 0; margin: 0; padding: 0 4px; }
+  body.touch .sn-side-head small { font-size: 0.58rem; color: var(--gold-lt); line-height: 1.2; }
+  body.touch .sn-side-head small.hidden { display: none; }
+  body.touch #snPlayers { gap: 2px; margin-top: 1px; }
+  body.touch #snPlayers li { grid-template-columns: 10px minmax(0, 1fr) auto; gap: 5px; padding: 2px 7px 2px 6px; border-radius: 99px; border: 1.5px solid transparent; }
+  body.touch #snPlayers li i { width: 10px; height: 10px; }
+  body.touch #snPlayers li .nm { display: block; font-size: 0.72rem; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch #snPlayers li .nm small { display: none; }
+  body.touch #snPlayers li .ps { font-size: 0.78rem; color: var(--gold-lt); min-width: 0; }
+  body.touch #snPlayers li > :last-child { color: var(--gold-lt) !important; }
+  body.touch #snPlayers li i { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75); }
+  body.touch #snPlayers li.turn { background: rgba(230, 191, 90, 0.28); border-color: var(--gold-lt); }
+  body.touch #snPlayers li.me .nm { color: #ffd0b8; }
+  body.touch.mono-ui .sn-side { max-height: calc(100dvh - 80px); overflow-y: auto; }
+
+  /* party games: the same slim look */
+  body.touch .on-scores, body.touch .kk-board { width: auto; min-width: 120px; max-width: 168px; padding: 3px; border-radius: 12px; background: rgba(20, 14, 8, 0.62); border: 1px solid rgba(230, 191, 90, 0.55); box-shadow: none; color: #fff; }
+  body.touch .on-scores::before, body.touch .on-scores::after, body.touch .kk-board::before, body.touch .kk-board::after { display: none; }
+  body.touch .on-scores li { grid-template-columns: 10px minmax(0, 1fr) auto auto auto; gap: 5px; padding: 2px 7px; font-size: 0.72rem; border-radius: 99px; }
+  body.touch .on-scores li > span { display: none; }
+  body.touch .on-scores li i { width: 10px; height: 10px; }
+  body.touch .on-scores li b { color: #fff; }
+  body.touch .on-scores li strong { color: var(--gold-lt); }
+  body.touch .on-scores li.me { background: rgba(180, 71, 46, 0.55); }
+  body.touch .kk-board .kk-inn { color: var(--gold-lt); font-size: 0.58rem; padding: 0 5px; opacity: 1; }
+  body.touch .kk-row { grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 5px; padding: 2px 7px; font-size: 0.72rem; color: #fff; border-radius: 99px; }
+  body.touch .kk-row i { width: 10px; height: 10px; }
+  body.touch .kk-row.me { background: rgba(180, 71, 46, 0.55); }
+  body.touch .kk-row.bat { outline: 1.5px solid var(--gold-lt); }
+  body.touch .vl-track { width: 150px; padding: 3px; gap: 2px; border-radius: 12px; background: rgba(20, 14, 8, 0.62); border: 1px solid rgba(230, 191, 90, 0.55); }
+  body.touch .vl-track::before, body.touch .vl-track::after { display: none; }
+  body.touch .vl-lane { height: 16px; border-radius: 99px; }
+  body.touch .vl-lane small { color: #fff; font-size: 0.6rem; top: 1px; }
+  body.touch .vl-lane span { font-size: 0.7rem; top: 0; }
+}
