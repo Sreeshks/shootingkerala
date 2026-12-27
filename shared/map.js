@@ -776,7 +776,7 @@
       // map.thrissur describes it for the client; map.rects carries the solid parts. ----
       {
         const V = map.landmarks.find((l) => l.id === "vadakkunnathan");
-        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1050, RW = 120, WALL = 560, WT = 24;
+        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1050, RW = 120, WALL = 780, WT = 26;
         let ts = 4111; const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
         const T = { cx, cy, RR, RW, WALL, WT, shops: [], temples: [], elephants: [], lamps: [] };
         map.thrissur = T;
@@ -806,26 +806,26 @@
           solid(cx + side * h2 - 40, cy - gap / 2 - 6, 80, 34); solid(cx + side * h2 - 40, cy + gap / 2 - 28, 80, 34);
         }
         // nalambalam (the cloister round the shrines), open on the east and west
-        const NW = 300, NH = 250, NT = 34;
+        const NW = 460, NH = 380, NT = 36;
         solid(cx - NW / 2, cy - NH / 2, NW, NT); solid(cx - NW / 2, cy + NH / 2 - NT, NW, NT);
         solid(cx - NW / 2, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx - NW / 2, cy + 40, NT, NH / 2 - NT - 40);
         solid(cx + NW / 2 - NT, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx + NW / 2 - NT, cy + 40, NT, NH / 2 - NT - 40);
-        T.parts = { nal: [NW, NH, NT], round: [cx - 56, cy - 4], square: [cx + 53, cy - 3], kooth: [cx - 170, cy + 182, 120, 84], deepa: [cx + h2 - 83, cy], gap };
-        solid(cx - 92, cy - 40, 72, 72); solid(cx + 22, cy - 34, 62, 62);       // the two sreekovils
-        solid(cx - 230, cy + 140, 120, 84);                                   // koothambalam
+        T.parts = { nal: [NW, NH, NT], round: [cx - 30, cy - 85], square: [cx - 30, cy + 85], kooth: [cx - 250, cy + 290, 130, 90], deepa: [cx + h2 - 90, cy], gap };
+        solid(cx - 66, cy - 121, 72, 72); solid(cx - 61, cy + 54, 62, 62);       // the two sreekovils
+        solid(cx - 315, cy + 245, 130, 90);                                   // koothambalam
         solid(cx + h2 - 90, cy - 7, 14, 14);                                  // deepasthambham at the east gate
-        for (const [tx, ty] of [[-200, -200], [200, -200], [200, 190]]) map.trees.push({ x: cx + tx, y: cy + ty, r: 18, canopy: 120, kind: "mango" });
+        for (const [tx, ty] of [[-300, -300], [300, -300], [300, 290]]) map.trees.push({ x: cx + tx, y: cy + ty, r: 18, canopy: 120, kind: "mango" });
         // big shade trees on the maidan, leaving the four walkways to the gates clear
         for (let k = 0; k < 40 && map.trees.length; k++) {
-          const a = tr() * Math.PI * 2, r = 420 + tr() * (RR - RW / 2 - 520);
+          const a = tr() * Math.PI * 2, r = 500 + tr() * (RR - RW / 2 - 580);
           const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
           if (Math.abs(x - cx) < 110 || Math.abs(y - cy) < 110) continue;
-          if (y > cy + 300 && y < cy + 820 && Math.abs(x - cx) < 420) continue;    // kudamattam ground
+          if (y > cy + 380 && y < cy + 960 && Math.abs(x - cx) < 420) continue;    // kudamattam ground
           if (map.trees.some((t) => Math.hypot(t.x - x, t.y - y) < 150)) continue;
           map.trees.push({ x: Math.round(x), y: Math.round(y), r: 18, canopy: 110, kind: tr() < 0.6 ? "mango" : "jack" });
         }
         // kudamattam: Thiruvambady (red kudas) faces Paramekkavu (green kudas) across the ground
-        for (const [row, y, face, umb] of [[0, cy + 380, 1, "#e0182a"], [1, cy + 740, -1, "#1f8a4a"]]) {
+        for (const [row, y, face, umb] of [[0, cy + 500, 1, "#e0182a"], [1, cy + 850, -1, "#1f8a4a"]]) {
           for (let k = -3; k <= 3; k++) {
             const x = cx + k * 96;
             T.elephants.push({ x, y, a: face > 0 ? Math.PI / 2 : -Math.PI / 2, umb, row });
@@ -866,11 +866,146 @@
           map.labels.push([tx, ty - hh - 40, id === "paramekkavu" ? "Paramekkavu" : "Thiruvambady"]);
           map.landmarks.push({ id, name: id === "paramekkavu" ? "Paramekkavu Temple" : "Thiruvambady Temple", ml: id === "paramekkavu" ? "പാറമേക്കാവ്" : "തിരുവമ്പാടി", x: tx, y: ty, r: 170 });
         }
+        // places to pray (stand at the sreekovil door): the shrine faces east, you face it
+        map.shrines = map.shrines || [];
+        map.shrines.push({ id: "vadakkunnathan", name: "Vadakkunnathan", ml: "വടക്കുന്നാഥൻ", x: T.parts.round[0] + 62, y: T.parts.round[1], a: Math.PI });
+        map.shrines.push({ id: "sankaranarayana", name: "Sankaranarayanan", ml: "ശങ്കരനാരായണൻ", x: T.parts.square[0] + 56, y: T.parts.square[1], a: Math.PI });
+        for (const t of T.temples) map.shrines.push({ id: t.id, name: t.id === "paramekkavu" ? "Paramekkavu Bhagavathi" : "Thiruvambady Krishnan", ml: t.id === "paramekkavu" ? "പാറമേക്കാവിലമ്മ" : "തിരുവമ്പാടി കണ്ണൻ", x: Math.round(t.x + Math.cos(t.face) * 70), y: Math.round(t.y + Math.sin(t.face) * 70), a: t.face + Math.PI });
         // Thrissur Round's own label moves to the road
         const rl = map.landmarks.find((l) => l.id === "round"); if (rl) { rl.y = cy - RR; rl.x = cx; }
         const lb = map.labels.find((l) => l[2] === "Thrissur Round"); if (lb) { lb[0] = cx; lb[1] = cy - RR - 60; }
         const tk = map.landmarks.find((l) => l.id === "thekkinkadu"); if (tk) { tk.x = cx + 560; tk.y = cy + 560; tk.r = 160; }
         const tkl = map.labels.find((l) => l[2] === "Thekkinkadu Maidanam"); if (tkl) { tkl[0] = cx + 560; tkl[1] = cy + 480; }
+      }
+      // ---- famous places rebuilt properly: Palakkad Fort, Bekal Fort, St. Angelo Fort and the
+      // Sree Padmanabhaswamy temple. map.sites describes them for the client; walls are solid. ----
+      {
+        map.sites = [];
+        map.shrines = map.shrines || [];
+        const solid = (x, y, w, h, kind = "tsr") => map.rects.push({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), kind });
+        const clear = (cx, cy, R) => {
+          map.rects = map.rects.filter((r) => Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) > R);
+          map.props = map.props.filter((p) => !(p.kind !== "npc" && Math.hypot(p.x - cx, p.y - cy) < R));
+          map.trees = map.trees.filter((t) => Math.hypot(t.x - cx, t.y - cy) > R);
+          // old small moats, islands and bridges of the previous version go too (never the sea)
+          map.zones = map.zones.filter((z) => z.shape === "poly" || !(Math.hypot((z.cx ?? z.x + z.w / 2) - cx, (z.cy ?? z.y + z.h / 2) - cy) < R && (z.w || z.rx * 2 || 0) < R * 2.2));
+          map.flat.push({ x: cx - R - 300, y: cy - R - 300, w: (R + 300) * 2, h: (R + 300) * 2 });
+        };
+        const wallLine = (x1, y1, x2, y2, t, kind) => {
+          // a straight wall as one rect when it runs along an axis, else a chain of small blocks
+          if (Math.abs(x1 - x2) < 1 || Math.abs(y1 - y2) < 1) { solid(Math.min(x1, x2) - t / 2, Math.min(y1, y2) - t / 2, Math.abs(x2 - x1) + t, Math.abs(y2 - y1) + t, kind); return; }
+          const L = Math.hypot(x2 - x1, y2 - y1), n = Math.ceil(L / (t * 0.9));
+          for (let i = 0; i <= n; i++) { const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n; solid(x - t / 2, y - t / 2, t, t, kind); }
+        };
+        // square fort: four walls with a gate, round bastions at the corners, an optional moat with a bridge
+        const squareFort = (id, S, opts) => {
+          const L = map.landmarks.find((l) => l.id === id); if (!L) return;
+          const cx = Math.round(L.x), cy = Math.round(L.y), h = S / 2, T = opts.wallT || 34, gap = 120, moat = opts.moat || 0;
+          clear(cx, cy, h + moat + 160);
+          const side = opts.gate || "w";
+          const seg = (sd) => {
+            const pts = { n: [[cx - h, cy - h], [cx + h, cy - h]], s: [[cx - h, cy + h], [cx + h, cy + h]], w: [[cx - h, cy - h], [cx - h, cy + h]], e: [[cx + h, cy - h], [cx + h, cy + h]] }[sd];
+            const [[x1, y1], [x2, y2]] = pts;
+            if (sd !== side) { wallLine(x1, y1, x2, y2, T, "fwall"); return; }
+            const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, ux = Math.sign(x2 - x1), uy = Math.sign(y2 - y1);
+            wallLine(x1, y1, mx - ux * gap / 2, my - uy * gap / 2, T, "fwall"); wallLine(mx + ux * gap / 2, my + uy * gap / 2, x2, y2, T, "fwall");
+          };
+          for (const sd of ["n", "s", "w", "e"]) seg(sd);
+          const B = opts.bast || 70;
+          for (const [bx, by] of [[cx - h, cy - h], [cx + h, cy - h], [cx - h, cy + h], [cx + h, cy + h]]) solid(bx - B * 0.8, by - B * 0.8, B * 1.6, B * 1.6);
+          if (moat) {
+            const d = h + 70, w = moat;
+            const gx = side === "w" ? -1 : side === "e" ? 1 : 0, gy = side === "n" ? -1 : side === "s" ? 1 : 0;
+            map.zones.push({ type: "water", shape: "rect", x: cx - d - w, y: cy - d - w, w: (d + w) * 2, h: w });
+            map.zones.push({ type: "water", shape: "rect", x: cx - d - w, y: cy + d, w: (d + w) * 2, h: w });
+            map.zones.push({ type: "water", shape: "rect", x: cx - d - w, y: cy - d, w, h: d * 2 });
+            map.zones.push({ type: "water", shape: "rect", x: cx + d, y: cy - d, w, h: d * 2 });
+            // the bridge across the moat in front of the gate
+            if (gx) map.zones.push({ type: "bridge", shape: "rect", x: gx < 0 ? cx - d - w - 10 : cx + d - 10, y: cy - 45, w: w + 20, h: 90 });
+            else map.zones.push({ type: "bridge", shape: "rect", x: cx - 45, y: gy < 0 ? cy - d - w - 10 : cy + d - 10, w: 90, h: w + 20 });
+          }
+          L.r = Math.max(L.r, h + 40);
+          const site = { type: "fort", id, cx, cy, S, T, B, gate: side, moat, stone: opts.stone || "granite", h: opts.wallH || 110 };
+          map.sites.push(site);
+          return site;
+        };
+        // ---- Palakkad Fort (Tipu's fort): granite, moat all round, Hanuman temple inside ----
+        {
+          const f = squareFort("palakkadfort", 900, { wallT: 36, bast: 80, gate: "w", moat: 90, stone: "granite", wallH: 120 });
+          if (f) {
+            const { cx, cy } = f;
+            f.inner = [{ kind: "shrine", x: cx + 200, y: cy - 220, s: 90, face: Math.PI }, { kind: "office", x: cx - 150, y: cy + 230, w: 220, d: 110 }, { kind: "office", x: cx + 170, y: cy + 230, w: 180, d: 110 }];
+            solid(cx + 155, cy - 265, 90, 90); solid(cx - 260, cy + 175, 220, 110); solid(cx + 80, cy + 175, 180, 110);
+            map.shrines.push({ id: "palakkad_hanuman", name: "Hanuman Temple, Palakkad Fort", ml: "കോട്ടയിലെ ഹനുമാൻ ക്ഷേത്രം", x: cx + 200 - 85, y: cy - 220, a: 0 });
+            f.cannons = [[cx - 300, cy - 300, -2.4], [cx + 300, cy - 300, -0.8], [cx - 300, cy + 300, 2.4], [cx + 300, cy + 300, 0.8]];
+            for (let k = 0; k < 10; k++) map.trees.push({ x: cx - 330 + (k % 5) * 160, y: cy + (k < 5 ? -90 : 60) + (k % 2) * 30, r: 16, canopy: 100, kind: k % 3 ? "mango" : "jack" });
+          }
+        }
+        // ---- St. Angelo Fort, Kannur: laterite, bastions and cannons facing the sea (west) ----
+        {
+          const f = squareFort("angelo", 700, { wallT: 34, bast: 70, gate: "e", moat: 70, stone: "laterite", wallH: 100 });
+          if (f) {
+            const { cx, cy } = f;
+            f.cannons = []; for (let k = -2; k <= 2; k++) f.cannons.push([cx - 300, cy + k * 110, Math.PI]);
+            f.cannons.push([cx - 260, cy - 260, -2.4], [cx - 260, cy + 260, 2.4]);
+            f.inner = [{ kind: "office", x: cx + 120, y: cy - 180, w: 200, d: 100 }, { kind: "lighthouse", x: cx - 200, y: cy - 220 }];
+            solid(cx + 20, cy - 230, 200, 100); solid(cx - 228, cy - 248, 56, 56);
+          }
+        }
+        // ---- Bekal Fort: a big round laterite fort with bastions all round and the tall observation tower ----
+        {
+          const L = map.landmarks.find((l) => l.id === "bekal");
+          if (L) {
+            const cx = Math.round(L.x), cy = Math.round(L.y), R = 520, N = 14, T = 34;
+            clear(cx, cy, R + 200);
+            const pts = []; for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
+            for (let i = 0; i < N; i++) {
+              const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % N];
+              const midA = ((i + 0.5) / N) * Math.PI * 2;
+              if (Math.abs(midA - 0) < 0.3) {   // gate on the east (land) side
+                const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+                wallLine(x1, y1, mx, my - 60, T, "fwall"); wallLine(mx, my + 60, x2, y2, T, "fwall");
+              } else wallLine(x1, y1, x2, y2, T, "fwall");
+            }
+            for (const [bx, by] of pts) solid(bx - 46, by - 46, 92, 92);
+            solid(cx - 60, cy - 60, 120, 120);   // observation tower
+            L.r = Math.max(L.r, R + 30);
+            map.sites.push({ type: "roundfort", id: "bekal", cx, cy, R, N, T, stone: "laterite", h: 100, gateA: Math.PI / N });
+            map.shrines.push({ id: "bekal_mukhyaprana", name: "Mukhyaprana Temple, Bekal", ml: "ബേക്കൽ മുഖ്യപ്രാണ ക്ഷേത്രം", x: cx + R + 230 - 75, y: cy - 190, a: 0 });
+            map.sites.push({ type: "smalltemple", id: "bekal_temple", x: cx + R + 230, y: cy - 190, s: 90, face: Math.PI });
+            solid(cx + R + 185, cy - 235, 90, 90);
+          }
+        }
+        // ---- Sree Padmanabhaswamy temple: the seven-tier east gopuram, the Padmatheertham tank in
+        // front, a granite wall round the temple, the corridor and the sreekovil inside ----
+        {
+          const L = map.landmarks.find((l) => l.id === "gopuram");
+          if (L) {
+            const cx = Math.round(L.x), cy = Math.round(L.y), W = 760, H = 640, T = 30, gap = 110;
+            clear(cx, cy, 700);
+            const hw = W / 2, hh = H / 2;
+            wallLine(cx - hw, cy - hh, cx + hw, cy - hh, T, "fwall"); wallLine(cx - hw, cy + hh, cx + hw, cy + hh, T, "fwall");
+            wallLine(cx - hw, cy - hh, cx - hw, cy + hh, T, "fwall");
+            wallLine(cx + hw, cy - hh, cx + hw, cy - gap / 2, T, "fwall"); wallLine(cx + hw, cy + gap / 2, cx + hw, cy + hh, T, "fwall");
+            // gopuram piers at the east gate
+            solid(cx + hw - 50, cy - gap / 2 - 70, 100, 70); solid(cx + hw - 50, cy + gap / 2, 100, 70);
+            // corridor (sheeveli pura) round the sreekovil, open on the east
+            const CW = 420, CH = 340, CT = 34;
+            solid(cx - CW / 2, cy - CH / 2, CW, CT); solid(cx - CW / 2, cy + CH / 2 - CT, CW, CT); solid(cx - CW / 2, cy - CH / 2, CT, CH);
+            solid(cx + CW / 2 - CT, cy - CH / 2, CT, CH / 2 - 50); solid(cx + CW / 2 - CT, cy + 50, CT, CH / 2 - 50);
+            solid(cx - 120, cy - 60, 150, 120);   // the sreekovil (long, for the reclining Padmanabha)
+            // Padmatheertham tank in front of the gopuram
+            map.zones.push({ type: "water", shape: "rect", x: cx + hw + 160, y: cy - 150, w: 300, h: 300 });
+            L.x = cx + hw; L.y = cy; L.r = 260;
+            map.sites.push({ type: "padmanabha", id: "padmanabha", cx, cy, W, H, T, gap, CW, CH, CT, tank: [cx + hw + 160, cy - 150, 300, 300] });
+            map.shrines.push({ id: "padmanabha", name: "Sree Padmanabhaswamy", ml: "ശ്രീ പത്മനാഭസ്വാമി", x: cx + 75, y: cy, a: Math.PI });
+          }
+        }
+      }
+      // tag each fort wall with its stone and height for the client
+      for (const st of map.sites || []) {
+        const c = [st.cx ?? st.x, st.cy ?? st.y], R = (st.S || st.R * 2 || st.W || 400) + 200;
+        for (const r of map.rects) if (r.kind === "fwall" && !r.st && Math.hypot(r.x + r.w / 2 - c[0], r.y + r.h / 2 - c[1]) < R) { r.st = st.stone || "granite"; r.h = st.h || 100; }
       }
       // keep town squares clear of trees
       map.trees = map.trees.filter((t) => !map.towns.some((tw) => t.x > tw.x - 520 && t.x < tw.x + 520 && t.y > tw.y - 480 && t.y < tw.y + 480));

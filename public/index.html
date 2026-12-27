@@ -105,6 +105,7 @@
       <button class="hud-btn hud-map-btn" id="mapBtn" title="Full map (M)" aria-label="Open full map">🗺</button>
       <button class="hud-btn" id="fsBtn" title="Fullscreen" aria-label="Fullscreen">⛶</button>
       <button class="hud-btn help-btn" id="helpBtn" title="Controls (H)" aria-label="Show controls">⌨️</button>
+      <button class="hud-btn menu-btn" id="menuBtn" type="button" aria-label="Menu">☰</button>
       <div class="feed" id="feed" aria-live="polite"></div>
     </div>
 
@@ -409,6 +410,22 @@
       <div class="help-grid" id="helpBody"></div>
       <div class="gfx-row"><span>Graphics</span><div class="gfx-seg" role="group" aria-label="Graphics quality"><button type="button" data-gfx="high" id="gfxHigh">HD · grass, clouds</button><button type="button" data-gfx="low" id="gfxLow">Lite · smoother</button></div></div>
       <p class="muted small">Press <kbd>H</kbd> any time to open or close this.</p>
+    </div>
+  </div>
+
+  <!-- phone game menu: the settings that don't need to be on screen all the time -->
+  <div id="gameMenu" class="overlay hidden">
+    <div class="gm-card kasavu" role="dialog" aria-label="Game menu">
+      <div class="gm-head"><b>Menu</b><span class="gm-room">Room <b id="gmRoom">----</b> <button type="button" class="mini" id="gmCopy">Copy</button></span><button type="button" class="gm-x" id="gmClose" aria-label="Close menu">✕</button></div>
+      <div class="gm-grid">
+        <button type="button" id="gmResume">▶ Back to game</button>
+        <button type="button" id="gmMap">🗺 Full map</button>
+        <button type="button" id="gmFs">⛶ Full screen</button>
+        <button type="button" id="gmHelp">⌨️ Controls</button>
+        <button type="button" id="gmSound">🔊 Sound on</button>
+        <button type="button" id="gmLeave" class="gm-leave">✕ Leave match</button>
+      </div>
+      <div class="gfx-row"><span>Graphics</span><div class="gfx-seg" role="group" aria-label="Graphics quality"><button type="button" data-gfx="high">HD</button><button type="button" data-gfx="low">Lite · smoother</button></div></div>
     </div>
   </div>
 

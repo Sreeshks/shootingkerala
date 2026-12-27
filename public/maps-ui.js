@@ -94,7 +94,7 @@
     return b;
   }
   function clampCam() {
-    cam.s = Math.max(fit * 0.85, Math.min(fit * 60, cam.s));
+    cam.s = Math.max(fit * 0.85, Math.min(fit * 150, cam.s));
     const hw = W / 2 / cam.s, hh = H / 2 / cam.s;
     cam.x = Math.max(Math.min(hw, fmMap.world.w / 2), Math.min(fmMap.world.w - Math.min(hw, fmMap.world.w / 2), cam.x));
     cam.y = Math.max(Math.min(hh, fmMap.world.h / 2), Math.min(fmMap.world.h - Math.min(hh, fmMap.world.h / 2), cam.y));
@@ -163,9 +163,30 @@
       textBox(g, L.t, px, py - (L.p === 0 ? 10 : 16), L.p === 0 ? 15 : L.p === 1 ? 12.5 : 11.5, L.p === 0 ? 800 : 700, L.p === 0 ? "#fff6dc" : L.p === 1 ? "#ffe08a" : "#e9f3e0", boxes);
     }
   }
+  // Zoomed in past the overview picture's sharpness, the visible part is redrawn as crisp
+  // vectors (roads, buildings, trees) a moment after the view settles, and kept while you pan.
+  const detail = { cv: document.createElement("canvas"), x: 0, y: 0, s: 0, map: null, at: 0, pend: 0 };
+  function wantDetail(b) { return cam.s * dpr > b.k * 1.25; }
+  function refreshDetail() {
+    const b = baseFor(fmMap);
+    if (!wantDetail(b)) { detail.s = 0; return; }
+    const now = performance.now();
+    const same = detail.map === fmMap.id && Math.abs(detail.s - cam.s) / cam.s < 0.02 && Math.abs(detail.x - cam.x) * cam.s < 2 && Math.abs(detail.y - cam.y) * cam.s < 2;
+    if (same) return;
+    if (now - detail.pend < 140) return;           // wait until the view has been still a moment
+    if (!detail.pend) { detail.pend = now; return; }
+    detail.pend = 0;
+    const c = detail.cv; c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    const s2 = cam.s * dpr;
+    MapDraw.drawView(fmMap, c, cam.x - W / 2 / cam.s, cam.y - H / 2 / cam.s, s2);
+    detail.x = cam.x; detail.y = cam.y; detail.s = cam.s; detail.map = fmMap.id;
+  }
+  let lastCam = "";
   function draw() {
     const c = cv(), g = c.getContext("2d"), st = fmState && fmState();
     const b = baseFor(fmMap);
+    const key = `${cam.x.toFixed(1)},${cam.y.toFixed(1)},${cam.s.toFixed(5)}`;
+    if (key !== lastCam) { lastCam = key; detail.pend = performance.now(); } else refreshDetail();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = (fmMap.theme && fmMap.theme.outer) || "#2f6a8a"; g.fillRect(0, 0, W, H);
     // the terrain: copy just the visible part of the big image
@@ -173,6 +194,12 @@
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(b.img.width, sx0 + sw), cy1 = Math.min(b.img.height, sy0 + sh);
     if (cx1 > cx0 && cy1 > cy0) g.drawImage(b.img, cx0, cy0, cx1 - cx0, cy1 - cy0, ((cx0 - sx0) / sw) * W, ((cy0 - sy0) / sh) * H, ((cx1 - cx0) / sw) * W, ((cy1 - cy0) / sh) * H);
+    // the sharp layer, moved/scaled to where it belongs while you pan or zoom
+    if (detail.s && detail.map === fmMap.id && wantDetail(b)) {
+      const k = cam.s / detail.s;
+      const dx = (detail.x - W / 2 / detail.s - (cam.x - W / 2 / cam.s)) * cam.s, dy = (detail.y - H / 2 / detail.s - (cam.y - H / 2 / cam.s)) * cam.s;
+      g.drawImage(detail.cv, dx, dy, W * k, H * k);
+    }
     const boxes = [];
     g.textAlign = "center"; g.lineJoin = "round";
     // me first, so nothing hides my own arrow

@@ -20,7 +20,7 @@
     const W = map.world.w, H = map.world.h;
     seed = 7;
     g.fillStyle = map.theme.grass; g.fillRect(0, 0, W, H);
-    const blobs = opts.light ? 900 : 2400;
+    const blobs = opts.noBlobs ? 0 : opts.light ? 900 : 2400;
     for (let i = 0; i < blobs; i++) {
       g.fillStyle = srand() < 0.5 ? "rgba(40,90,30,0.16)" : "rgba(170,210,100,0.13)";
       g.beginPath(); g.arc(srand() * W, srand() * H, 3 + srand() * 16, 0, Math.PI * 2); g.fill();
@@ -151,6 +151,7 @@
     for (const b of map.rects) {
       switch (b.kind) {
         case "kwall": g.fillStyle = "#a9472c"; g.fillRect(b.x, b.y, b.w, b.h); break;
+        case "fwall": g.fillStyle = b.st === "laterite" ? "#9a4a2e" : "#7d7a72"; g.fillRect(b.x, b.y, b.w, b.h); break;
         case "tsr": g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(b.x + 6, b.y + 6, b.w, b.h); g.fillStyle = "#c9a27a"; g.fillRect(b.x, b.y, b.w, b.h); break;
         case "bldg": case "home":
           g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(b.x + 6, b.y + 6, b.w, b.h);
@@ -279,5 +280,22 @@
     }
   }
 
-  window.MapDraw = { drawGround, drawSolids, canopySprites, drawOverview };
+  // a sharp, vector drawing of just the part of the map in view (zoomed-in full map, minimap):
+  // the canvas shows world x0..x0+w/scale, y0..y0+h/scale
+  function drawView(map, canvas, x0, y0, scale) {
+    const g = canvas.getContext("2d"), w = canvas.width, h = canvas.height;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = map.coastX ? "#2f6f8f" : map.theme.outer; g.fillRect(0, 0, w, h);
+    g.setTransform(scale, 0, 0, scale, -x0 * scale, -y0 * scale);
+    g.beginPath(); g.rect(x0, y0, w / scale, h / scale); g.clip();
+    drawGround(map, g, { light: true, noBlobs: true });
+    drawSolids(map, g);
+    const sp = canopySprites(), x1 = x0 + w / scale, y1 = y0 + h / scale;
+    for (const t of map.trees) { if (t.x < x0 - 80 || t.x > x1 + 80 || t.y < y0 - 80 || t.y > y1 + 80) continue; const sprite = sp[t.kind]; if (sprite) { const size = t.canopy * 1.3; g.drawImage(sprite, t.x - size / 2, t.y - size / 2, size, size); } }
+    if (map.groves && sp.coconut) for (const [x, y] of map.groves) { if (x < x0 - 60 || x > x1 + 60 || y < y0 - 60 || y > y1 + 60) continue; g.drawImage(sp.coconut, x - 45, y - 45, 90, 90); }
+    g.restore();
+  }
+
+  window.MapDraw = { drawGround, drawSolids, canopySprites, drawOverview, drawView };
 })();

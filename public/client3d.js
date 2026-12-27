@@ -3,10 +3,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle, seatRiders } from "./vehicles3d.js";
-import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel } from "./person3d.js";
+import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
+import { buildSites, buildFortWall } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
@@ -196,6 +197,23 @@ function toggleFullscreen() {
   } else goFullscreen();
 }
 $("#fsBtn").onclick = toggleFullscreen;
+// phone menu: fullscreen, controls, sound, graphics, room code and leave live here instead of on screen
+const gameMenu = $("#gameMenu");
+const openGameMenu = () => {
+  $("#gmRoom").textContent = $("#roomCode").textContent;
+  $("#gmSound").textContent = muted ? "🔇 Sound off" : "🔊 Sound on";
+  gameMenu.classList.remove("hidden");
+};
+const closeGameMenu = () => gameMenu.classList.add("hidden");
+$("#menuBtn").onclick = openGameMenu;
+$("#gmClose").onclick = closeGameMenu; $("#gmResume").onclick = closeGameMenu;
+gameMenu.addEventListener("click", (e) => { if (e.target === gameMenu) closeGameMenu(); });
+$("#gmMap").onclick = () => { closeGameMenu(); $("#mapBtn").click(); };
+$("#gmFs").onclick = () => { closeGameMenu(); toggleFullscreen(); };
+$("#gmHelp").onclick = () => { closeGameMenu(); $("#helpBtn").click(); };
+$("#gmCopy").onclick = () => $("#copyBtn").click();
+$("#gmSound").onclick = () => { muted = !muted; store.set("muted", muted); $("#gmSound").textContent = muted ? "🔇 Sound off" : "🔊 Sound on"; };
+$("#gmLeave").onclick = () => { closeGameMenu(); $("#leaveBtn").click(); };
 $("#quickBtn").onclick = () => { if (isTouch) goFullscreen(); join("quick"); };
 $("#shopBtn").onclick = () => openShop();
 $("#howBtn").onclick = () => toggleHelp();
@@ -402,7 +420,7 @@ socket.on("snap", (s) => {
   latest = s;
   if (firstSnap) {
     const mine = s.players.find((p) => p.id === myId);
-    if (mine) { me.x = mine.x; me.y = mine.y; view.yaw = Math.atan2(WORLD.h / 2 - mine.y, WORLD.w / 2 - mine.x); const qy = new URLSearchParams(location.search).get("yaw"); if (qy !== null) view.yaw = +qy; }
+    if (mine) { me.x = mine.x; me.y = mine.y; view.yaw = Math.atan2(WORLD.h / 2 - mine.y, WORLD.w / 2 - mine.x); const qy = window.__testYaw; if (qy != null) view.yaw = +qy; }
     firstSnap = false;
   }
   handleEvents(s);
@@ -918,6 +936,11 @@ function buildWorld(map, decoys = false) {
       }
     }
   }
+  for (const z of map.zones) {
+    if (z.type !== "bridge" || z.shape !== "rect" || !map.adventure) continue;
+    const deck = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(z.w, 6, z.h), lambert("#7a5230"))));
+    deck.position.set(z.x + z.w / 2, 8, z.y + z.h / 2);
+  }
   const riceSpots = [];
   for (const z of map.zones) {
     if (z.type !== "paddy") continue;
@@ -944,6 +967,7 @@ function buildWorld(map, decoys = false) {
     let mesh;
     if (b.kind === "ledpole") continue; // built with its LED board below
     if (b.kind === "tsr") continue;   // invisible solid: drawn by the Thrissur Round builder
+    if (b.kind === "fwall") { const fw = buildFortWall(b, { laterite: sharedMat.laterite, tileMat }); add(fw.group); solids.push(fw.solid); continue; }
     if (b.kind === "kwall") { const tw = buildTempleWall(b, { laterite: sharedMat.laterite, tileMat }); add(tw.group); solids.push(tw.solid); continue; }
     if (b.kind === "bldg" || b.kind === "home") {
       const sb = buildStreetBuilding(b, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite });
@@ -1000,7 +1024,8 @@ function buildWorld(map, decoys = false) {
     shadow(mesh);
     add(mesh); solids.push(mesh);
   }
-  if (map.thrissur) buildThrissur(map.thrissur, add, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite, lite: isTouch });
+  if (map.sites) buildSites(map.sites, add, { renderer, tileMat, laterite: sharedMat.laterite, lite: isTouch, solids });
+  if (map.thrissur) buildThrissur(map.thrissur, add, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite, lite: isTouch, shrines: map.shrines, solids });
   // decorative props
   world.npcs = []; world.fallsFx = []; world.seaWave = null; world.birds = [];
   for (const m of critterMeshes.values()) scene.remove(m); critterMeshes.clear();
@@ -1029,18 +1054,34 @@ function buildWorld(map, decoys = false) {
       const fl = add(new THREE.Mesh(new THREE.PlaneGeometry(60, 36), lambert("#e07b2e", { side: THREE.DoubleSide }))); fl.position.set(p.x + 30, 150, p.y);
     }
     if (p.kind === "falls") {
-      // Realistic multi-tiered Kerala waterfall (Athirappilly) with rocks, moss, cascading water & mist
-      const cliff = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 150, 220, 64), lambert("#5e5850")))); cliff.position.set(p.x, 110, p.y - 36);
-      const ledge = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w + 170, 24, 72), lambert("#3d7a36")))); ledge.position.set(p.x, 222, p.y - 36);
-      for (const ox of [-p.w * 0.45, p.w * 0.45]) {
-        const rk = add(shadow(new THREE.Mesh(new THREE.DodecahedronGeometry(42, 0), lambert("#6e685f", { flatShading: true }))));
-        rk.position.set(p.x + ox, 32, p.y - 4);
+      // Athirappilly: a wide, dark rock face with several white streams pouring into a pool, mist and forest on top
+      const W = Math.max(p.w || 200, 260) * 1.6, HH = 260;
+      const rockM = lambert("#4f4a44"), mossM = lambert("#3b6b34");
+      const face = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(W + 160, HH, 90), rockM))); face.position.set(p.x, HH / 2, p.y - 60);
+      seed = 444;
+      // boulders only between and beside the streams, so the water stays in view
+      for (const fx of [-0.6, -0.5, -0.2, -0.19, 0.12, 0.15, 0.42, 0.52, 0.62]) for (let k = 0; k < 2; k++) { const rk = add(shadow(new THREE.Mesh(new THREE.DodecahedronGeometry(26 + srand() * 26, 1), (k + Math.round(fx * 10)) % 3 ? rockM : mossM))); rk.position.set(p.x + fx * W, 30 + srand() * (HH - 60), p.y - 30); rk.scale.set(0.8, 1.2, 0.5); }
+      const top = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(W + 220, 26, 160), mossM))); top.position.set(p.x, HH + 10, p.y - 80);
+      for (let k = 0; k < 9; k++) { const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH; }
+      if (!world.fallTex) {
+        const c = makeTex(64, 256, (g, w, h) => { g.clearRect(0, 0, w, h); for (let i = 0; i < 70; i++) { const x = Math.random() * w; g.fillStyle = `rgba(255,255,255,${0.35 + Math.random() * 0.5})`; g.fillRect(x, Math.random() * h, 2 + Math.random() * 4, 30 + Math.random() * 90); } g.fillStyle = "rgba(220,240,255,0.35)"; g.fillRect(0, 0, w, h); });
+        world.fallTex = canvasTex(c); world.fallTex.wrapS = world.fallTex.wrapT = THREE.RepeatWrapping;
       }
-      const stream = add(new THREE.Mesh(new THREE.PlaneGeometry(p.w, 220), new THREE.MeshBasicMaterial({ color: "#dff6ff", transparent: true, opacity: 0.88, side: THREE.DoubleSide })));
-      stream.position.set(p.x, 110, p.y); stream.userData.keep = true;
-      const foam = add(new THREE.Mesh(new THREE.CylinderGeometry(p.w * 0.45, p.w * 0.55, 16, 18), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.65 })));
-      foam.position.set(p.x, 8, p.y + 18); foam.userData.keep = true;
-      world.fallsFx.push({ stream, foam, x: p.x, y: p.y });
+      const streams = [];
+      for (const [ox, sw] of [[-W * 0.32, W * 0.2], [-W * 0.05, W * 0.26], [W * 0.27, W * 0.18]]) {
+        const geo = new THREE.PlaneGeometry(sw, HH, 1, 10);
+        { const ps = geo.attributes.position; for (let i = 0; i < ps.count; i++) { const t = (ps.getY(i) + HH / 2) / HH; ps.setZ(i, Math.sin(t * Math.PI) * 10 + t * 8); } geo.computeVertexNormals(); }
+        const mtl = new THREE.MeshBasicMaterial({ map: world.fallTex.clone(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
+        mtl.map.needsUpdate = true; mtl.map.repeat.set(1, 1.5);
+        const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x + ox, HH / 2, p.y - 12); st.userData.keep = true; streams.push(st);
+      }
+      {
+        const pool = add(new THREE.Mesh(new THREE.CircleGeometry(W * 0.55, 32), waterMaterial("#2b7a8c", { opacity: 0.9, rx: 6, ry: 6, flow: [0.05, 0.03] })));
+        pool.rotation.x = -Math.PI / 2; pool.scale.set(1, 0.45, 1); pool.position.set(p.x, 3, p.y + 70);
+      }
+      const foam = add(new THREE.Mesh(new THREE.CylinderGeometry(W * 0.45, W * 0.55, 18, 24), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false })));
+      foam.scale.set(1, 1, 0.35); foam.position.set(p.x, 8, p.y + 14); foam.userData.keep = true;
+      world.fallsFx.push({ stream: streams[0], streams, foam, x: p.x, y: p.y });
     }
     if (p.kind === "cheenavala") add(buildNet(p));
     if (p.kind === "npc") {
@@ -1453,12 +1494,30 @@ function buildAanaOld() {
   return g;
 }
 function buildNet(p) {
-  // cheenavala: poles leaning over the sea with a square net
-  const g = new THREE.Group(), wood = lambert("#5e3d1e");
-  for (const z of [-30, 30]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 200, 6), wood); pole.position.set(-20, 80, z); pole.rotation.z = 0.6; g.add(pole); }
-  const net = new THREE.Mesh(new THREE.PlaneGeometry(90, 90, 6, 6), new THREE.MeshBasicMaterial({ color: "#f4f1e6", wireframe: true }));
-  net.rotation.x = -Math.PI / 2; net.position.set(-80, 12, 0); g.add(net);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(40, 16, 70), wood); base.position.set(40, 8, 0); g.add(base);
+  // cheenavala (Chinese fishing net): a teak cantilever on a shore platform, the square net hanging
+  // from four spars over the water, and stones on ropes at the back as the counterweight
+  const g = new THREE.Group(), wood = lambert("#6b4a2a"), dark = lambert("#4a3220"), rope = new THREE.LineBasicMaterial({ color: "#d9c9a0" });
+  const deck = shadow(new THREE.Mesh(new THREE.BoxGeometry(70, 10, 60), dark)); deck.position.set(30, 18, 0); g.add(deck);
+  for (const [x, z] of [[0, -26], [0, 26], [60, -26], [60, 26]]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 24, 6), dark); leg.position.set(x, 8, z); g.add(leg); }
+  // the main boom: two long poles from the pivot reaching out and up over the water (-x)
+  const pivot = new THREE.Group(); pivot.position.set(10, 28, 0); pivot.rotation.z = -0.42; g.add(pivot);
+  for (const z of [-10, 10]) { const pole = shadow(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 230, 8), wood)); pole.rotation.z = Math.PI / 2; pole.position.set(-90, 0, z); pivot.add(pole); }
+  const tip = new THREE.Group(); tip.position.set(-200, 0, 0); pivot.add(tip);
+  // four spars spreading from the tip, the net hanging below them
+  const S = 80;
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const len = Math.hypot(S, S) * 0.75;
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.8, len, 6), wood);
+    sp.position.set(dx * S * 0.35, -26, dz * S * 0.35); sp.rotation.set(dz * 0.95, 0, dx * -0.95); tip.add(sp);
+  }
+  const netGeo = new THREE.PlaneGeometry(S * 1.4, S * 1.4, 10, 10); netGeo.rotateX(-Math.PI / 2);
+  { const ps = netGeo.attributes.position; for (let i = 0; i < ps.count; i++) { const r = Math.hypot(ps.getX(i), ps.getZ(i)) / (S * 0.99); ps.setY(i, -Math.max(0, 1 - r * r) * 26); } }
+  const net = new THREE.Mesh(netGeo, new THREE.MeshBasicMaterial({ color: "#efe6cf", wireframe: true, transparent: true, opacity: 0.8 })); net.position.set(0, -52, 0); tip.add(net);
+  // ropes from the tip back to the counterweight stones
+  const lp = [];
+  for (const z of [-14, 0, 14]) lp.push(-200, 0, z, 60, -10, z);
+  const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); pivot.add(new THREE.LineSegments(lg, rope));
+  for (let k = 0; k < 6; k++) { const st = shadow(new THREE.Mesh(new THREE.DodecahedronGeometry(6 + (k % 3) * 2, 0), lambert("#7b746b"))); st.position.set(60 + (k % 2) * 6, -14 - k * 7, (k % 3 - 1) * 10); pivot.add(st); }
   g.position.set(p.x, 0, p.y);
   return g;
 }
@@ -1837,7 +1896,8 @@ class Avatar {
     this.body.position.y = walking ? Math.abs(Math.sin(this.walk)) * 1.6 : 0;
     if (this.prop) this.prop.position.y = walking ? Math.abs(Math.sin(this.walk * 0.6)) * 4 : 0;
     this.body.rotation.x = 0;
-    animatePerson(this.person, this.walk, walking, this.gun.visible, dt);
+    animatePerson(this.person, this.walk, walking && !p.pr, this.gun.visible && !p.pr, dt);
+    if (p.pr) prayPose(this.person);
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
     const seekerView = curMode === "hide" && myRole === "s" && p.r === "h";
@@ -1853,7 +1913,7 @@ class Avatar {
       this.body.visible = !dg;
     }
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
-    this.gun.visible = curMode !== "hide" && curMode !== "police";
+    this.gun.visible = curMode !== "hide" && curMode !== "police" && !p.pr;
     // a loot sack on a thief's back
     if (curMode === "police" && !!p.bg !== !!this.sack) {
       if (this.sack) { this.body.remove(this.sack); this.sack = null; }
@@ -2157,6 +2217,17 @@ function pressE() {
     return;
   }
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
+  if (curMode === "adventure" && actKind === "pray" && actStore) {
+    const shr = actStore;
+    view.yaw = shr.a;                                   // turn to face the sreekovil
+    audioInit(); sfx("bell", "temple", null, 0.22);
+    socket.emit("pray", (r) => {
+      if (!r || !r.ok) return;
+      pushFeed(r.again ? `🙏 ${r.name} · <span lang="ml">${r.ml}</span>` : `🙏 <span lang="ml">${r.ml} അനുഗ്രഹിക്കട്ടെ</span> · +30 ⚡ · +25 points`, "me");
+      setTimeout(() => sfx("bell", "temple", null, 0.18), 900);
+    });
+    return;
+  }
   wantE = true;
 }
 $("#jumpBtn").addEventListener("touchstart", (e) => { e.preventDefault(); doJump(); }, { passive: false });
@@ -2250,7 +2321,8 @@ function sfx(kind, x, y, arg) {
     const t0 = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
     o.type = kind === "bell" ? "sine" : "triangle";
     o.frequency.value = kind === "bell" ? 1760 : arg;
-    const v = kind === "bell" ? arg : 0.12, len = kind === "bell" ? 0.35 : 0.22;
+    const v = kind === "bell" ? (Number.isFinite(arg) ? arg : 0.2) : 0.12, len = kind === "bell" ? (x === "temple" ? 1.6 : 0.35) : 0.22;
+    if (x === "temple") o.frequency.value = 988;
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(0.002, v), t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
     o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + len + 0.02);
     return;
@@ -2403,6 +2475,14 @@ function carPrompt() {
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
   if (MAP.adventure) {
+    const shr = nearest(MAP.shrines, 95);
+    if (shr) {
+      actKind = "pray"; actStore = shr;
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
+      $("#carTip").innerHTML = `Press ${k("E")} to pray at ${shr.name} · <span lang="ml">${shr.ml}</span> 🙏`;
+      $("#carBtn").textContent = "🙏 Thozhuka";
+      return;
+    }
     const hs = nearest(MAP.forSale, 160);
     if (hs) {
       const mine = latest && latest.players.find((p) => p.id === myId);
@@ -3053,7 +3133,7 @@ function animateNpcs(nowP) {
   for (const f of world.fallsFx || []) {
     if (Math.hypot(f.x - me.x, f.y - me.y) > 4500) continue;
     const s = 0.85 + Math.sin(nowP / 110) * 0.08;
-    f.stream.material.opacity = 0.78 + Math.sin(nowP / 95) * 0.14;
+    for (const st of f.streams || [f.stream]) { if (st.material.map) st.material.map.offset.y = (nowP / 1000) * 1.4; }
     f.foam.scale.set(s, 1 + Math.sin(nowP / 140) * 0.25, s);
   }
   if (MAP.coastX) {
@@ -3531,7 +3611,7 @@ const mm = $("#minimap"), mmx = mm.getContext("2d");
 const miniCv = document.createElement("canvas"); miniCv.width = 180; miniCv.height = 120;
 let mmLast = 0;
 function drawMinimap() {
-  if (isTouch || performance.now() - mmLast < 100) return;
+  if (performance.now() - mmLast < (isTouch ? 250 : 100)) return;
   mmLast = performance.now();
   if (MAP.adventure) { drawLocalMinimap(); return; }
   mmx.drawImage(miniCv, 0, 0);
@@ -3553,10 +3633,17 @@ function drawMinimap() {
 
 // adventure: the minimap shows the area around you
 function drawLocalMinimap() {
-  const span = 1500, gs = groundCv.width / WORLD.w;
+  const span = 1500;
   const x0 = me.x - span / 2, y0 = me.y - span / 3;
+  // the ground is drawn as sharp vectors (roads, buildings, trees), refreshed when you've moved a bit
+  const mv = drawLocalMinimap.vec || (drawLocalMinimap.vec = Object.assign(document.createElement("canvas"), { width: 360, height: 240 }));
+  if (drawLocalMinimap.map !== MAP.id || Math.hypot(me.x - (drawLocalMinimap.x || 0), me.y - (drawLocalMinimap.y || 0)) > 25) {
+    drawLocalMinimap.map = MAP.id; drawLocalMinimap.x = me.x; drawLocalMinimap.y = me.y;
+    MapDraw.drawView(MAP, mv, x0, y0, 360 / span);
+  }
+  const ox = (drawLocalMinimap.x - me.x) * (180 / span), oy = (drawLocalMinimap.y - me.y) * (180 / span);
   mmx.fillStyle = "#2f6f8f"; mmx.fillRect(0, 0, 180, 120);
-  mmx.drawImage(groundCv, x0 * gs, y0 * gs, span * gs, (span * 2 / 3) * gs, 0, 0, 180, 120);
+  mmx.drawImage(mv, ox, oy, 180, 120);
   const k = 180 / span;
   for (const [, x, y, kind] of latest.pickups) { mmx.fillStyle = kind === "coin" ? "#ffd34a" : "#ff9a3a"; mmx.fillRect((x - x0) * k - 1, (y - y0) * k - 1, 2.5, 2.5); }
   const found = new Set(latest.found || []);

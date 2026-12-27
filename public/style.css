@@ -1238,3 +1238,36 @@ body.touch .ms-tap small { display: none; }
 .gfx-seg { display: inline-flex; border-radius: 999px; overflow: hidden; border: 2px solid var(--line, #d9c79a); }
 .gfx-seg button { border: 0; background: transparent; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; color: inherit; min-height: 34px; }
 .gfx-seg button.on { background: #2f6b3a; color: #fff; }
+
+/* ---------- phone game screen, tidied: one menu button for the settings ---------- */
+.menu-btn { display: none; }
+.gm-card { width: min(460px, 92vw); padding: 14px 16px; text-align: left; }
+.gm-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.gm-head > b { font-size: 1.15rem; }
+.gm-room { margin-left: auto; font-size: 0.85rem; }
+.gm-x { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; padding: 4px 8px; }
+.gm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gm-grid button { min-height: 44px; border-radius: 12px; border: 2px solid var(--line, #d9c79a); background: #fffaf0; font: inherit; font-weight: 700; cursor: pointer; }
+.gm-grid .gm-leave { background: #b4472e; color: #fff; border-color: #8a3020; }
+body.touch .menu-btn { display: inline-block; }
+body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-pill { display: none !important; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .gm-card { padding: 10px 14px; }
+  .gm-grid button { min-height: 40px; }
+  /* chat button sits in the top row next to the menu and the map */
+  body.mode-adventure.touch .chat-btn { top: 8px; left: calc(8px + var(--sl) + 80px); width: 34px; height: 34px; font-size: 0.95rem; border-width: 2px; }
+  body.mode-adventure.touch .chat-near { position: fixed; top: 12px; left: calc(8px + var(--sl) + 124px); margin: 0; font-size: 0.72rem; padding: 3px 10px; max-width: 26vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* only one fire button: the left-hand one goes in Adventure and Missions */
+  body.mode-adventure.touch #fireBtnL { display: none !important; }
+  /* the stats at the bottom become one slim strip */
+  body.touch .bottom-left { bottom: 4px; width: auto; display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.32); padding: 3px 12px; border-radius: 12px; }
+  body.touch .bottom-left .hp-wrap { width: 120px; margin: 0; }
+  body.touch .bottom-left .hp-bar { height: 8px; }
+  body.touch .bottom-left #hpTxt { font-size: 0.85rem; }
+  body.touch .bottom-left .ammo-row { font-size: 0.8rem; gap: 8px; margin: 0; }
+  body.touch .bottom-left .swap-hint { display: none; }
+  body.mode-adventure.touch .adv-hud { bottom: 36px; font-size: 0.72rem; padding: 2px 8px; }
+  /* mission card: narrower and smaller */
+  body.touch .ms-ui { max-width: 30vw; font-size: 0.78rem; padding: 6px 9px; top: 48px; }
+  body.touch .ms-ui .ms-title { font-size: 0.9rem; }
+}

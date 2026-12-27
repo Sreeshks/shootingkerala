@@ -401,9 +401,19 @@ export function seatPerson(person) {
   r.elbowL.rotation.set(0, 0, 0.45); r.elbowR.rotation.set(0, 0, 0.45);
   r.torso.rotation.set(0, 0, 0); r.hips.rotation.set(0, 0, 0);
 }
+// palms joined at the chest, head a little bowed (thozhal)
+export function prayPose(person) {
+  const r = person && person.userData.rig;
+  if (!r) return;
+  r.armR.rotation.set(0.55, 0, 0.42); r.armL.rotation.set(-0.55, 0, 0.42);
+  r.elbowR.rotation.set(0.25, 0, 1.95); r.elbowL.rotation.set(-0.25, 0, 1.95);
+  r.legL.rotation.set(0, 0, 0); r.legR.rotation.set(0, 0, 0); r.kneeL.rotation.set(0, 0, -0.04); r.kneeR.rotation.set(0, 0, -0.04);
+  r.head.rotation.z = -0.22; r.torso.rotation.set(0, 0, -0.05);
+}
 export function animatePerson(person, phase, moving, armed, dt) {
   const r = person && person.userData.rig;
   if (!r || r.seated) return;
+  r.head.rotation.z = 0; r.torso.rotation.z = 0;
   r.amt += ((moving ? 1 : 0) - r.amt) * Math.min(1, dt * 8);
   poseRig(r, phase, r.amt, armed);
 }

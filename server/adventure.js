@@ -489,6 +489,23 @@ class AdventureRoom extends Room {
     return { ok: true, name: dest.name, pay };
   }
 
+  // thozhal: stand at a shrine and pray. A blessing: energy back, a few points, once in 2 minutes per shrine.
+  pray(id) {
+    const p = this.players.get(id);
+    const now = Date.now();
+    if (!p || !p.alive || p.car || p.arrested || p.jailUntil > now) return { ok: false };
+    const sh = (this.map.shrines || []).find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 95);
+    if (!sh) return { ok: false, why: "far" };
+    p.prayed = p.prayed || {};
+    if (now - (p.prayed[sh.id] || 0) < 120000) { p.prUntil = now + 3500; return { ok: true, again: true, name: sh.name, ml: sh.ml }; }
+    p.prayed[sh.id] = now;
+    p.prUntil = now + 3500; p.prA = sh.a;
+    p.en = Math.min(100, p.en + 30); p.points += 25;
+    if (Object.keys(p.prayed).length >= 3) this.unlockAch(p, "bhaktan", "🙏 Bhaktan", "Prayed at three temples");
+    this.emit({ type: "prayed", id: p.id, name: sh.name, ml: sh.ml });
+    return { ok: true, name: sh.name, ml: sh.ml };
+  }
+
   castFish(id) {
     const p = this.players.get(id);
     const now = Date.now();
@@ -881,7 +898,7 @@ class AdventureRoom extends Room {
     snap.mode = "adventure";
     const byId = this.players;
     const now = Date.now();
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; } }
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; } }
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);

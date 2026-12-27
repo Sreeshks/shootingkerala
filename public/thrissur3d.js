@@ -11,7 +11,8 @@ const mats = new Map();
 const lam = (c, extra) => { const k = c + (extra ? JSON.stringify(extra) : ""); if (!mats.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, ...(extra || {}) }); m.userData.shared = true; mats.set(k, m); } return mats.get(k); };
 const brass = new THREE.MeshPhongMaterial({ color: "#c99a3a", specular: "#fff1c0", shininess: 90 }); brass.userData.shared = true;
 const copper = new THREE.MeshPhongMaterial({ color: "#a85a32", specular: "#f2c8a0", shininess: 50 }); copper.userData.shared = true;
-const SH = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; return m; };
+let SOLIDS = null;
+const SH = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; if (SOLIDS && m.geometry && m.geometry.parameters && (m.geometry.parameters.width || 0) * (m.geometry.parameters.height || 0) > 900) SOLIDS.push(m); return m; };
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 
 let woodLattice = null;
@@ -25,17 +26,17 @@ function latticeMat() {
   return woodLattice;
 }
 // Kerala four-sided roof (as in town3d): a 4-sided cone stretched to a w x d footprint
-function hip(w, d, rise, m) {
+export function hip(w, d, rise, m) {
   const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1); g.rotateY(Math.PI / 4);
   const mesh = SH(new THREE.Mesh(g, m)); mesh.scale.set(w, rise, d); return mesh;
 }
 // a long ridge roof (wall coping, cloister roofs): triangle section along x
-function ridge(L, width, rise, m) {
+export function ridge(L, width, rise, m) {
   const sh = new THREE.Shape([new THREE.Vector2(-width / 2, 0), new THREE.Vector2(width / 2, 0), new THREE.Vector2(0, rise)]);
   const g = new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false }); g.translate(0, 0, -L / 2); g.rotateY(Math.PI / 2);
   return SH(new THREE.Mesh(g, m));
 }
-function kalasham(y) {
+export function kalasham(y) {
   const g = new THREE.Group();
   g.add(at(new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), brass), 0, y + 4, 0));
   g.add(at(new THREE.Mesh(new THREE.ConeGeometry(2.4, 12, 8), brass), 0, y + 14, 0));
@@ -57,14 +58,15 @@ export function buildTempleWall(b, ctx) {
 
 // a Kerala gopuram over a gate: white piers, a carved wooden upper storey, two tiled roofs and
 // a gabled front (mukhappu). `a` is the outward direction of the gate.
-function gopuram(x, z, a, W, D, gapW, ctx) {
+export function gopuram(x, z, a, W, D, gapW, ctx) {
+  void 0;
   const g = new THREE.Group();
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(D + 10, 14, W + 10), ctx.laterite)), 0, 7, 0));
   const pierW = (W - gapW) / 2;
   for (const s of [-1, 1]) g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(D, 84, pierW), lam("#f4efe2"))), 0, 14 + 42, s * (gapW / 2 + pierW / 2)));
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(D + 6, 16, W + 6), lam("#5a3820"))), 0, 106, 0));
   const upper = SH(new THREE.Mesh(new THREE.BoxGeometry(D - 18, 52, W - 26), latticeMat())); upper.position.y = 140; g.add(upper);
-  const r1 = hip(D + 70, W + 70, 54, ctx.tileMat); r1.position.y = 114 + 27; g.add(r1);
+  const r1 = hip(D + 70, W + 70, 54, ctx.tileMat); r1.position.y = 114 + 27; g.add(r1); if (SOLIDS) SOLIDS.push(r1);
   const r2 = hip(D + 24, W + 18, 84, ctx.tileMat); r2.position.y = 166 + 42; g.add(r2);
   // gabled front on the top roof, facing out
   const sh = new THREE.Shape([new THREE.Vector2(-W * 0.24, 0), new THREE.Vector2(W * 0.24, 0), new THREE.Vector2(0, 46)]);
@@ -78,7 +80,7 @@ function gopuram(x, z, a, W, D, gapW, ctx) {
   g.position.set(x, 0, z);
   return g;
 }
-function roundShrine(x, z, ctx) {
+export function roundShrine(x, z, ctx) {
   const g = new THREE.Group();
   g.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(40, 42, 14, 28), ctx.laterite)), 0, 7, 0));
   g.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(33, 33, 54, 28), lam("#f4efe2"))), 0, 14 + 27, 0));
@@ -90,7 +92,7 @@ function roundShrine(x, z, ctx) {
   g.position.set(x, 0, z);
   return g;
 }
-function squareShrine(x, z, s, ctx) {
+export function squareShrine(x, z, s, ctx) {
   const g = new THREE.Group();
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(s + 10, 14, s + 10), ctx.laterite)), 0, 7, 0));
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(s, 52, s), lam("#f4efe2"))), 0, 40, 0));
@@ -101,7 +103,7 @@ function squareShrine(x, z, s, ctx) {
   g.position.set(x, 0, z);
   return g;
 }
-function deepasthambham(x, z) {
+export function deepasthambham(x, z) {
   const g = new THREE.Group();
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(10, 12, 10, 12), brass), 0, 5, 0));
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.4, 120, 10), brass), 0, 70, 0));
@@ -111,7 +113,19 @@ function deepasthambham(x, z) {
   return g;
 }
 
+const flameMat = new THREE.MeshBasicMaterial({ color: "#ffb030" }); flameMat.userData.shared = true;
+export function nilavilakku(x, z) {
+  const g = new THREE.Group();
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(6, 8, 3, 12), brass), 0, 1.5, 0));
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2, 34, 8), brass), 0, 19, 0));
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 3, 3, 12), brass), 0, 37, 0));
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; const f = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.4, 6), flameMat); f.position.set(Math.cos(a) * 5, 40.5, Math.sin(a) * 5); g.add(f); }
+  g.add(at(new THREE.Mesh(new THREE.ConeGeometry(2.2, 6, 8), brass), 0, 41, 0));
+  g.position.set(x, 0, z);
+  return g;
+}
 export function buildThrissur(T, add, ctx) {
+  SOLIDS = ctx.solids || null;
   const P = T.parts, h2 = T.WALL / 2;
   // Vadakkunnathan: four gopurams on the wall, facing out
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(gopuram(T.cx + dx * h2, T.cy + dz * h2, Math.atan2(dz, dx), 170, 96, P.gap - 30, ctx));
@@ -122,7 +136,7 @@ export function buildThrissur(T, add, ctx) {
     g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(L, 12, NT + 14), ctx.laterite)), 0, 6, 0));
     g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(L, 56, NT), lam("#f4efe2"))), 0, 12 + 28, 0));
     for (let k = -L / 2 + 10; k <= L / 2 - 10; k += 22) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 56, 4), lam("#5a3820")), k, 40, NT / 2 + 4));
-    const r = ridge(L + 20, NT + 54, 44, ctx.tileMat); r.position.y = 68; g.add(r);
+    const r = ridge(L + 20, NT + 54, 44, ctx.tileMat); r.position.y = 68; g.add(r); if (SOLIDS) SOLIDS.push(r);
     if (!along) g.rotation.y = Math.PI / 2;
     g.position.set(x, 0, z);
     add(g);
@@ -142,6 +156,11 @@ export function buildThrissur(T, add, ctx) {
     g.position.set(kx, 0, kz); add(g);
   }
   add(deepasthambham(P.deepa[0], P.deepa[1]));
+  // brass nilavilakku lamps, lit, on both sides of every sreekovil door
+  for (const sh of ctx.shrines || []) {
+    const fx = Math.cos(sh.a), fz = Math.sin(sh.a), sx = -fz, sz = fx;
+    for (const side of [-1, 1]) add(nilavilakku(sh.x + fx * 26 + sx * side * 22, sh.y + fz * 26 + sz * side * 22));
+  }
   // shops round the outside, facing the maidan
   for (const s of T.shops) {
     const sb = buildStreetBuilding({ x: -s.w / 2, y: -s.d / 2, w: s.w, h: s.d, kind: "bldg", face: 1, fl: s.fl, roof: s.roof, col: s.col, sign: s.sign }, ctx);
