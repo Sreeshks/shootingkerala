@@ -331,7 +331,7 @@ class AdventureRoom extends Room {
         this.dayPlan = { rain: wet ? [start, start + rand(0.07, 0.16)] : null, mist: Math.random() < 0.45 ? [0.14, rand(0.22, 0.3)] : null };
       }
       const P = this.dayPlan, t = this.tod;
-      const want = P && P.rain && t >= P.rain[0] && t < P.rain[1] ? "rain" : P && P.mist && t >= P.mist[0] && t < P.mist[1] ? "mist" : "clear";
+      const want = process.env.ADV_WEATHER ? process.env.ADV_WEATHER : P && P.rain && t >= P.rain[0] && t < P.rain[1] ? "rain" : P && P.mist && t >= P.mist[0] && t < P.mist[1] ? "mist" : "clear";
       if (want !== this.weather && now >= (this.weatherAt || 0)) {
         this.weather = want; this.weatherAt = now + 40000;       // never flip again within 40 s
         this.emit({ type: "weather", w: this.weather });
@@ -401,6 +401,19 @@ class AdventureRoom extends Room {
       }
     }
     super.tick(dt);
+    // bodies: players and bots push each other apart instead of walking through
+    {
+      const list = [...this.players.values()].filter((q) => q.alive && !q.car && q.onTrain == null && !(q.jailUntil > now));
+      const R = C.PLAYER_R * 2 - 2;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j], dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+        const d = Math.hypot(dx, dy); if (d >= R || d < 0.01) continue;
+        const k = (R - d) / 2, ux = dx / d, uy = dy / d;
+        const pa = SK.resolveCircle(this.map, a.x - ux * k, a.y - uy * k, C.PLAYER_R), pb = SK.resolveCircle(this.map, b.x + ux * k, b.y + uy * k, C.PLAYER_R);
+        a.x = pa.x; a.y = pa.y; b.x = pb.x; b.y = pb.y;
+      }
+    }
     for (const p of this.players.values()) {
       if (p.jailUntil > now && J) {
         p.x = SK.clamp(p.x, J.x + 26, J.x + J.w - 26);

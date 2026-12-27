@@ -240,7 +240,7 @@ class Room {
         left: w.range * (w.pellets ? rand(0.8, 1) : 1), dmg: w.dmg, kind: w.id, boom: w.boom || 0, slow: w.slow || 0, knock: w.knock || 0,
       });
     }
-    this.emit({ type: "shot", id: p.id, w: w.id, x: Math.round(ox), y: Math.round(oy) });
+    this.emit({ type: "shot", id: p.id, w: w.id, x: Math.round(ox), y: Math.round(oy), a: +p.a.toFixed(3) });
   }
 
   updateBullets(dt, now) {

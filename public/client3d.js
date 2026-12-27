@@ -8,6 +8,7 @@ import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
 import { buildStation } from "./station3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
+import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
 import { buildSites, buildFortWall } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
@@ -437,7 +438,7 @@ function handleEvents(s) {
     if (curMode === "police" && policeEvent(e, s)) continue;
     if (e.type.startsWith("m_") && missionEvent(e)) continue;
     switch (e.type) {
-      case "shot": { const W = WEAPONS[e.w] || {}; if (!W.thrown && !W.melee) fxFlash(e.x, e.y); sfx(W.thrown || W.melee ? "hop" : "shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break; }
+      case "shot": { const W = WEAPONS[e.w] || {}; if (e.id === myId && curMode === "adventure" && street && e.a != null && e.w !== "kai") street.shoot(e.x, e.y, e.a, W.range || 600); if (!W.thrown && !W.melee) fxFlash(e.x, e.y); sfx(W.thrown || W.melee ? "hop" : "shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break; }
       case "spark": fxSpark(e.x, e.y); break;
       case "boom": fxBoom(e.x, e.y, e.r); sfx("boom", e.x, e.y); break;
       case "blocked": fxRing(e.x, e.y); break;
@@ -674,14 +675,23 @@ scene.onBeforeRender = () => {
   u.time.value += dt;
   tickWater(dt);
   watchGfx(now);
-  if (!street) street = createStreetLife(scene, { isTouch, getMap: () => MAP, groundY: (x, z) => (world.groundY ? world.groundY(x, z) : 0), sfx: (k, x, y) => sfx(k, x, y) });
+  if (!(inGame && curMode === "adventure") || muted) setRainSound(actx, 0);
+  if (!street) street = createStreetLife(scene, {
+    isTouch, getMap: () => MAP, groundY: (x, z) => (world.groundY ? world.groundY(x, z) : 0), sfx: (k, x, y) => sfx(k, x, y),
+    getDrive: () => { const mn = inGame && curMode === "adventure" && latest && latest.players.find((p) => p.id === myId); return mn && mn.cr && myDrive.ready ? { x: myDrive.x, y: myDrive.y, h: myDrive.h, s: myDrive.s, r: (VEHICLES[myDrive.veh] || {}).r || 40 } : null; },
+    onCarHit: (f) => { if (myDrive.ready) { myDrive.s *= 1 - f * 0.8; if (myDrive.vx != null) { myDrive.vx *= 1 - f * 0.8; myDrive.vy *= 1 - f * 0.8; } if (performance.now() - (onCarHitAt || 0) > 600) { onCarHitAt = performance.now(); sfx("hit"); shake = Math.max(shake, 6); } } },
+    onCivKill: (x, y) => socket.emit("civkill", Math.round(x), Math.round(y)),
+    speak: speakMl,
+  });
   {
     const live = inGame && curMode === "adventure" && latest;
     streetPeople.length = 0;
     const mineP = live && latest.players.find((p) => p.id === myId);
     const focus = mineP && mineP.cr && myDrive.ready ? myDrive : me;
-    if (live) for (const p of latest.players) if (p.al) streetPeople.push(p.id === myId ? { x: focus.x, y: focus.y } : { x: p.x, y: p.y });
-    street.update(dt, focus, streetPeople, live);
+    if (live) for (const p of latest.players) if (p.al && p.tn == null && p.id !== myId) streetPeople.push({ x: p.x, y: p.y });
+    const vx = (focus.x - (streetVel.x ?? focus.x)) / Math.max(dt, 0.001), vy = (focus.y - (streetVel.y ?? focus.y)) / Math.max(dt, 0.001);
+    streetVel.x = focus.x; streetVel.y = focus.y; streetVel.vx += (vx - streetVel.vx) * Math.min(1, dt * 10); streetVel.vy += (vy - streetVel.vy) * Math.min(1, dt * 10);
+    street.update(dt, { x: focus.x, y: focus.y, vx: streetVel.vx, vy: streetVel.vy }, streetPeople, live && !(mineP && mineP.tn != null));
   }
   if (grassOn() && !gfxLow) grass.update(camera.position.x, camera.position.z, world.groundY || (() => 0), grassAllowed, true);
   else grass.mesh.visible = false;
@@ -2966,6 +2976,19 @@ function updateDeath(mine) {
 }
 
 let lastRegion = "";
+let onCarHitAt = 0;
+const streetVel = { x: null, y: null, vx: 0, vy: 0 };
+// people's lines spoken aloud in Malayalam when the device has a Malayalam voice
+let mlVoice;
+function speakMl(text) {
+  try {
+    if (muted || !window.speechSynthesis) return;
+    if (mlVoice === undefined || !mlVoice) mlVoice = speechSynthesis.getVoices().find((v) => /^ml/i.test(v.lang)) || null;
+    if (!mlVoice) return;
+    const u = new SpeechSynthesisUtterance(text); u.voice = mlVoice; u.lang = mlVoice.lang; u.rate = 1.12; u.pitch = 0.9 + Math.random() * 0.3; u.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch { /* no speech here */ }
+}
 // ---------------- adventure shops ----------------
 let storeAt = null;
 function openStore(sto) {
@@ -3339,14 +3362,25 @@ function updateWeatherFx(dt) {
   hemi.intensity = updateWeatherFx.hemi;
   sun.intensity = updateWeatherFx.sun;
   // Monsoon lightning & thunder during rain
+  setRainSound(actx && !muted ? actx : null, updateWeatherFx.rain || 0);
   if (w === "rain") {
-    if (!updateWeatherFx.lAt) updateWeatherFx.lAt = performance.now() + 6000 + Math.random() * 12000;
     const nowP = performance.now();
-    if (nowP > updateWeatherFx.lAt) {
-      updateWeatherFx.lAt = nowP + 10000 + Math.random() * 18000;
-      if (updateWeatherFx.rain > 0.6) { updateWeatherFx.flashUntil = nowP + 120; sfx("boom", me.x, me.y); }
+    if (!updateWeatherFx.lAt) updateWeatherFx.lAt = nowP + 5000 + Math.random() * 9000;
+    if (nowP > updateWeatherFx.lAt && updateWeatherFx.rain > 0.6) {
+      updateWeatherFx.lAt = nowP + 7000 + Math.random() * 15000;
+      const a = Math.random() * Math.PI * 2, d = 1400 + Math.random() * 4200, bx = me.x + Math.cos(a) * d, bz = me.y + Math.sin(a) * d;
+      const bolt = makeBolt(bx, SK.heightAt(MAP, bx, bz), bz); bolt.visible = false; scene.add(bolt);
+      updateWeatherFx.bolt = { g: bolt, t0: nowP, d };
+      if (actx && !muted) setTimeout(() => thunder(actx, d), 200 + (d / 1700) * 1000);
     }
-    if (nowP < (updateWeatherFx.flashUntil || 0) && updateWeatherFx.rain > 0.6) { hemi.intensity = 2.4; }
+    const B = updateWeatherFx.bolt;
+    if (B) {
+      const t = nowP - B.t0, on = (t < 70) || (t > 130 && t < 200) || (t > 290 && t < 420);
+      B.g.visible = on;
+      B.g.children.forEach((m) => { m.material.opacity = (m === B.g.children[1] ? 1 : 0.35) * (t > 290 ? 1 - (t - 290) / 160 : 1); });
+      if (on) hemi.intensity = 1.2 + 1.6 * Math.max(0, 1 - B.d / 6000) + 0.6;
+      if (t > 480) { scene.remove(B.g); B.g.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); updateWeatherFx.bolt = null; }
+    }
   }
   // Thrissur Pooram nighttime fireworks
   if (isNight && MAP.landmarks) {
