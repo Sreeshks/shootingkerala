@@ -747,6 +747,7 @@ const groundCv = document.createElement("canvas");
 
 function disposeTree(o) {
   o.traverse((n) => {
+    if (n.isInstancedMesh) n.dispose();
     if (n.geometry && !n.geometry.userData.shared) n.geometry.dispose();
     if (n.material) { const ms = Array.isArray(n.material) ? n.material : [n.material]; ms.forEach((m) => { if (m.userData.shared) return; if (m.map) m.map.dispose(); m.dispose(); }); }
   });
@@ -1181,12 +1182,103 @@ function buildWorld(map, decoys = false) {
     c.position.y += SK.heightAt(map, c.position.x, c.position.z);
   }
   bakeStatic(worldGroup, map.adventure ? 1800 : CHUNK);
+  if (map.groves && map.groves.length) buildGroves(map, add);
+  if (map.adventure && map.paths && map.paths[0]) buildPoles(map.paths[0], add);
   // big map on a phone: render at native-ish resolution to keep the frame rate up
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? (map.adventure ? 1 : 1.25) : map.adventure ? 1.5 : 2));
   renderer.shadowMap.enabled = !isTouch;
   // nothing beyond the fog needs drawing (adventure draws further for the LED boards; far chunks are hidden by distance)
   camera.far = map.adventure ? 16000 : map.theme.fog[1] + 300; camera.updateProjectionMatrix();
   world.cullAt = 0;
+}
+
+// Thousands of extra coconut palms, drawn as instanced meshes in 3000-unit squares
+// (2 draw calls per square) and hidden past a distance (closer on phones).
+function buildGroves(map, add) {
+  const F = getFoliage();
+  if (!F.groveCrown) {
+    const parts = [];
+    for (let k = 0; k < 10; k++) {
+      const g = F.frond.clone(); const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, (k / 10) * Math.PI * 2 + (k % 2) * 0.2, k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25, "YXZ"));
+      g.applyMatrix4(m); parts.push(g);
+    }
+    F.groveCrown = mergeGeometries(parts, false); F.groveCrown.userData.shared = true;
+    const t = new THREE.CylinderGeometry(6.5, 11, 1, 7, 1, true); t.translate(0, 0.5, 0); t.userData.shared = true; F.groveTrunk = t;
+  }
+  const SQ = 3000, buckets = new Map();
+  for (const p of map.groves) { const k = Math.floor(p[0] / SQ) * 1000 + Math.floor(p[1] / SQ); let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(p); }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), top = new THREE.Vector3(), col = new THREE.Color();
+  const lim = isTouch ? 3800 : 6800;
+  for (const list of buckets.values()) {
+    const trunks = new THREE.InstancedMesh(F.groveTrunk, F.ring, list.length);
+    const crowns = new THREE.InstancedMesh(F.groveCrown, F.frondMat, list.length);
+    let cx = 0, cz = 0;
+    list.forEach(([x, z], i) => {
+      seed = (x * 7 + z * 13) % 99991;
+      const h = 220 + srand() * 90, lean = (srand() - 0.5) * 0.22, ld = srand() * Math.PI * 2, gy = world.groundY ? world.groundY(x, z) : 0;
+      e.set(Math.cos(ld) * lean, srand() * Math.PI * 2, Math.sin(ld) * lean); q.setFromEuler(e);
+      pos.set(x, gy, z); sc.set(1, h, 1); m4.compose(pos, q, sc); trunks.setMatrixAt(i, m4);
+      top.set(0, h, 0).applyQuaternion(q).add(pos);
+      const s2 = 0.85 + srand() * 0.3; sc.set(s2, s2, s2); m4.compose(top, q, sc); crowns.setMatrixAt(i, m4);
+      col.setHSL(0.27 + srand() * 0.05, 0.35 + srand() * 0.25, 0.42 + srand() * 0.16); crowns.setColorAt(i, col);
+      cx += x; cz += z;
+    });
+    cx /= list.length; cz /= list.length;
+    for (const im of [trunks, crowns]) {
+      im.castShadow = !isTouch; im.receiveShadow = true;
+      im.computeBoundingSphere(); add(im);
+      world.chunks.push({ mesh: im, x: cx, z: cz, r: SQ * 0.75, lim });
+    }
+    crowns.customDepthMaterial = F.frondMat.userData.depthMat || (F.frondMat.userData.depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: F.frondMat.map, alphaTest: F.frondMat.alphaTest }));
+  }
+}
+
+// KSEB electric posts with sagging wires along the highway (instanced posts, merged wires per area)
+function buildPoles(path, add) {
+  const P = path.pts, SPAN = 380, side = 1, off = path.w / 2 + 12;
+  const posts = [];
+  let acc = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    const [x1, y1] = P[i], [x2, y2] = P[i + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    while (acc <= L) {
+      const t = acc / L, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t, nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
+      posts.push([x + nx * off * side, y + ny * off * side, Math.atan2(y2 - y1, x2 - x1)]);
+      acc += SPAN;
+    }
+    acc -= L;
+  }
+  const postGeo = new THREE.BoxGeometry(7, 270, 9); postGeo.translate(0, 135, 0);
+  const armGeo = new THREE.BoxGeometry(5, 5, 60); armGeo.translate(0, 250, 0);
+  const geo = mergeGeometries([postGeo, armGeo], false); geo.userData.shared = true;
+  const SQ = 3000, buckets = new Map();
+  posts.forEach((p, i) => { const k = Math.floor(p[0] / SQ) * 1000 + Math.floor(p[1] / SQ); let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(i); });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
+  const wireMat = new THREE.LineBasicMaterial({ color: "#222222" });
+  const gy = (x, z) => (world.groundY ? world.groundY(x, z) : 0);
+  for (const idx of buckets.values()) {
+    const im = new THREE.InstancedMesh(geo, lambert("#b7b2a6"), idx.length);
+    const lp = [];
+    let cx = 0, cz = 0;
+    idx.forEach((pi, n) => {
+      const [x, z, a] = posts[pi];
+      e.set(0, -a, 0); q.setFromEuler(e); pos.set(x, gy(x, z), z); m4.compose(pos, q, one); im.setMatrixAt(n, m4);
+      cx += x; cz += z;
+      const nxt = posts[pi + 1]; if (!nxt) return;
+      // three wires, each sagging in the middle of the span
+      for (const wz of [-26, 0, 26]) {
+        const ax = x + Math.sin(a) * -wz, az = z + Math.cos(a) * wz, bx = nxt[0] + Math.sin(nxt[2]) * -wz, bz = nxt[1] + Math.cos(nxt[2]) * wz;
+        const ya = gy(x, z) + 250, yb = gy(nxt[0], nxt[1]) + 250;
+        let px = ax, py = ya, pz = az;
+        for (let k = 1; k <= 4; k++) { const t = k / 4, qx = ax + (bx - ax) * t, qz = az + (bz - az) * t, qy = ya + (yb - ya) * t - Math.sin(t * Math.PI) * 22; lp.push(px, py, pz, qx, qy, qz); px = qx; py = qy; pz = qz; }
+      }
+    });
+    cx /= idx.length; cz /= idx.length;
+    im.castShadow = !isTouch; im.computeBoundingSphere(); add(im);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); lg.computeBoundingSphere();
+    const wires = new THREE.LineSegments(lg, wireMat); add(wires);
+    const lim = isTouch ? 2600 : 4500;
+    world.chunks.push({ mesh: im, x: cx, z: cz, r: SQ * 0.75, lim }, { mesh: wires, x: cx, z: cz, r: SQ * 0.75, lim });
+  }
 }
 
 // Merge all static scenery into a few big meshes per area (chunk) and material.
@@ -1236,6 +1328,8 @@ function bakeStatic(group, size = CHUNK) {
     merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, b.mat);
     mesh.castShadow = b.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+    // cut-out leaves cast leaf-shaped shadows, not rectangles
+    if (b.mat.alphaTest && b.mat.map) mesh.customDepthMaterial = b.mat.userData.depthMat || (b.mat.userData.depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: b.mat.map, alphaTest: b.mat.alphaTest }));
     group.add(mesh);
     world.chunks.push({ mesh, x: merged.boundingSphere.center.x, z: merged.boundingSphere.center.z, r: merged.boundingSphere.radius });
   }
@@ -1354,17 +1448,75 @@ function buildBoat(b) {
   return g;
 }
 
+// ---- foliage: leafy textures and lumpy, smooth canopy shapes instead of flat-shaded balls ----
+function leafCanvas(base, dark, light, n, seedN) {
+  return makeTex(256, 256, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    seed = seedN;
+    for (let i = 0; i < n; i++) {
+      const x = srand() * w, y = srand() * h, r = 4 + srand() * 7, a = srand() * Math.PI;
+      g.fillStyle = srand() < 0.35 ? dark : srand() < 0.5 ? light : base;
+      g.beginPath(); g.ellipse(x, y, r, r * 0.45, a, 0, Math.PI * 2); g.fill();
+      if (x < 12 || y < 12 || x > w - 12 || y > h - 12) { g.beginPath(); g.ellipse((x + w / 2) % w, (y + h / 2) % h, r, r * 0.45, a, 0, Math.PI * 2); g.fill(); }
+    }
+  });
+}
+let foliage = null;
+function getFoliage() {
+  if (foliage) return foliage;
+  const mk = (cv, rep) => { const m = new THREE.MeshLambertMaterial({ map: canvasTex(cv, rep) }); m.userData.shared = true; return m; };
+  // lumpy blobs: an icosphere pushed in and out a little, smooth-shaded
+  const blobs = [];
+  for (let v = 0; v < 4; v++) {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; seed = 77 + v * 13;
+    const bump = []; for (let k = 0; k < 6; k++) bump.push([srand() * 2 - 1, srand() * 2 - 1, srand() * 2 - 1, 0.1 + srand() * 0.14]);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let f = 0.9;
+      for (const [bx, by, bz, a] of bump) f += a * Math.max(0, x * bx + y * by + z * bz);
+      p.setXYZ(i, x * f, y * f * 0.85, z * f);
+    }
+    g.computeVertexNormals(); g.userData.shared = true; blobs.push(g);
+  }
+  // a coconut frond: a long strip bent down along its length, with a feathered leaflet texture
+  const frond = new THREE.PlaneGeometry(130, 36, 8, 1); frond.translate(65, 0, 0); frond.rotateX(-Math.PI / 2);
+  { const p = frond.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = x / 130; p.setY(i, -t * t * 46 + Math.abs(p.getZ(i)) * 0.25); } frond.computeVertexNormals(); }
+  frond.userData.shared = true;
+  const frondCv = makeTex(256, 64, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "#6d6a2a"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    seed = 5;
+    for (let x = 6; x < w - 4; x += 4) {
+      const len = (h / 2 - 2) * Math.min(1, (w - x) / 60 + 0.25) * (0.85 + srand() * 0.15);
+      for (const sgn of [-1, 1]) {
+        g.strokeStyle = srand() < 0.5 ? "#3f8a36" : "#2f7a2c"; g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(x, h / 2); g.lineTo(x + 12, h / 2 + sgn * len); g.stroke();
+      }
+    }
+  });
+  const frondMat = new THREE.MeshLambertMaterial({ map: canvasTex(frondCv), alphaTest: 0.45, side: THREE.DoubleSide }); frondMat.userData.shared = true;
+  const ringCv = makeTex(32, 128, (g, w, h) => { g.fillStyle = "#7d6446"; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 9) { g.fillStyle = "rgba(40,28,16,0.45)"; g.fillRect(0, y, w, 2); g.fillStyle = "rgba(255,240,210,0.12)"; g.fillRect(0, y + 3, w, 2); } });
+  foliage = {
+    blobs, frond, frondMat,
+    ring: mk(ringCv, [2, 6]),
+    mango: [mk(leafCanvas("#2f6b2c", "#1d4a1d", "#4a8a3c", 1500, 3), [2, 2]), mk(leafCanvas("#3a7a33", "#24561f", "#5a9a46", 1500, 4), [2, 2])],
+    euca: [mk(leafCanvas("#6d9873", "#4c7555", "#93b896", 1300, 5), [2, 3]), mk(leafCanvas("#7fa985", "#5a8463", "#a3c4a5", 1300, 6), [2, 3])],
+    bark: mk(makeTex(64, 128, (g, w, h) => { g.fillStyle = "#4e3520"; g.fillRect(0, 0, w, h); seed = 8; for (let i = 0; i < 160; i++) { g.fillStyle = srand() < 0.5 ? "rgba(0,0,0,0.25)" : "rgba(255,220,180,0.1)"; g.fillRect(srand() * w, srand() * h, 2, 6 + srand() * 14); } }), [2, 2]),
+  };
+  return foliage;
+}
 const eucaMat = lambert("#d8d0bf");
-const eucaLeaf = [lambert("#6f9b78", { flatShading: true }), lambert("#86b28e", { flatShading: true })];
 function buildEuca(t, i, solid = true) {
   const g = new THREE.Group();
   seed = 700 + i;
   const h = 300 + srand() * 80;
   const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(5, 9, h, 7), eucaMat));
   trunk.position.y = h / 2; g.add(trunk);
+  const F = getFoliage();
   for (let k = 0; k < 5; k++) {
-    const s = shadow(new THREE.Mesh(new THREE.IcosahedronGeometry(22 + srand() * 16, 0), eucaLeaf[k % 2]), true, false);
-    s.position.set((srand() - 0.5) * 50, h - 60 + srand() * 90, (srand() - 0.5) * 50); s.scale.y = 1.6; g.add(s);
+    const r = 24 + srand() * 16;
+    const s = shadow(new THREE.Mesh(F.blobs[(i + k) % 4], F.euca[k % 2]), true, false);
+    s.scale.set(r, r * 1.5, r); s.rotation.y = srand() * 6;
+    s.position.set((srand() - 0.5) * 50, h - 60 + srand() * 90, (srand() - 0.5) * 50); g.add(s);
   }
   g.position.set(t.x, 0, t.y);
   if (solid) solids.push(trunk);
@@ -1398,13 +1550,15 @@ function buildCoconut(t, i, solid = true) {
   const g = new THREE.Group();
   seed = 300 + i;
   const h = 240 + srand() * 70, lean = (srand() - 0.5) * 0.18, leanDir = srand() * Math.PI * 2;
-  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 12, h, 8), trunkMat));
+  const F = getFoliage();
+  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 12, h, 9), F.ring));
   trunk.position.y = h / 2;
   const crown = new THREE.Group();
   crown.position.y = h;
-  for (let k = 0; k < 10; k++) {
-    const f = shadow(new THREE.Mesh(frondGeo, frondMats[k % 2]), true, false);
-    f.rotation.set(0, (k / 10) * Math.PI * 2 + srand() * 0.3, -0.35 - srand() * 0.35, "YXZ");
+  for (let k = 0; k < 12; k++) {
+    const f = shadow(new THREE.Mesh(F.frond, F.frondMat), true, false);
+    // fronds fan out all round; upper ones point up, lower ones droop
+    f.rotation.set(0, (k / 12) * Math.PI * 2 + srand() * 0.3, (k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25) + (srand() - 0.5) * 0.2, "YXZ");
     crown.add(f);
   }
   for (let k = 0; k < 5; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(7, 8, 6), lambert("#6b4a1f")); c.position.set(Math.cos(k * 1.3) * 8, -8, Math.sin(k * 1.3) * 8); crown.add(c); }
@@ -1418,14 +1572,21 @@ function buildCoconut(t, i, solid = true) {
 function buildMango(t, i) {
   const g = new THREE.Group();
   seed = 500 + i;
-  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(16, 24, 120, 10), lambert("#5a3b22")));
+  const F = getFoliage();
+  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(13, 22, 120, 10), F.bark));
   trunk.position.y = 60;
   g.add(trunk);
-  const leaf = [lambert("#2c6b2f", { flatShading: true }), lambert("#3d8240", { flatShading: true })];
-  for (let k = 0; k < 9; k++) {
-    const a = srand() * Math.PI * 2, d = srand() * 60;
-    const s = shadow(new THREE.Mesh(new THREE.IcosahedronGeometry(55 + srand() * 25, 1), leaf[k % 2]));
-    s.position.set(Math.cos(a) * d, 150 + srand() * 60, Math.sin(a) * d); g.add(s);
+  // three thick branches spreading out under the crown
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + srand();
+    const br = shadow(new THREE.Mesh(new THREE.CylinderGeometry(6, 10, 80, 7), F.bark));
+    br.position.set(Math.cos(a) * 20, 140, Math.sin(a) * 20); br.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7); g.add(br);
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = srand() * Math.PI * 2, d = srand() * 62, r = 48 + srand() * 26;
+    const s = shadow(new THREE.Mesh(F.blobs[(i + k) % 4], F.mango[k % 2]));
+    s.scale.set(r, r, r); s.rotation.y = srand() * 6;
+    s.position.set(Math.cos(a) * d, 158 + srand() * 58, Math.sin(a) * d); g.add(s);
   }
   for (let k = 0; k < 10; k++) {
     const a = srand() * Math.PI * 2, d = 50 + srand() * 50;
@@ -1524,7 +1685,7 @@ function cullChunks() {
   if (!MAP.adventure || !world.chunks || performance.now() - world.cullAt < 200) return;
   world.cullAt = performance.now();
   const lim = scene.fog.far - 300, cx = camera.position.x, cz = camera.position.z;
-  for (const c of world.chunks) c.mesh.visible = Math.hypot(c.x - cx, c.z - cz) - c.r < lim;
+  for (const c of world.chunks) c.mesh.visible = Math.hypot(c.x - cx, c.z - cz) - c.r < Math.min(lim, c.lim || lim);
 }
 
 const SKIN = "#8d5a3b";

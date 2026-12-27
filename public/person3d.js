@@ -67,11 +67,11 @@ export function buildPerson(outfitId, color, glasses) {
   const footMat = (o.id === "theyyam" || o.id === "kathakali" || o.id === "pulikali") ? skin : trousers ? mat("#141414") : mat("#5a3a22");
   const mkLeg = (z) => {
     const leg = new THREE.Group(); leg.position.set(0, -1, z); hips.add(leg);
-    leg.add(S(new THREE.Mesh(thighG, legMatTop)));
+    const thigh = S(new THREE.Mesh(thighG, legMatTop)); leg.add(thigh);
     const knee = new THREE.Group(); knee.position.y = -21; leg.add(knee);
-    knee.add(S(new THREE.Mesh(shinG, legMatLow)));
+    const shin = S(new THREE.Mesh(shinG, legMatLow)); knee.add(shin);
     knee.add(S(new THREE.Mesh(footG, footMat)));
-    return { leg, knee };
+    return { leg, knee, thigh, shin };
   };
   const L = mkLeg(-5.4), R = mkLeg(5.4);
   // pelvis
@@ -198,7 +198,7 @@ export function buildPerson(outfitId, color, glasses) {
   // seeker headband (hide & seek)
   const band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 16), mat("#d6362b")); band.visible = false; hs(band, 0, 82);
   g.userData.band = band;
-  g.userData.rig = { hips, torso, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow, head: headSpace, neck, skirt, phase: 0, amt: 0 };
+  g.userData.rig = { hips, torso, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow, head: headSpace, neck, skirt, phase: 0, amt: 0, thighs: [L.thigh, R.thigh], shins: [L.shin, R.shin], lowMat, wrap: wrap || gown || bigSkirt };
   poseRig(g.userData.rig, 0, 0, false);
   return g;
 }
@@ -230,9 +230,22 @@ function poseRig(r, phase, amt, armed) {
     r.elbowR.rotation.set(0, 0, 0.18 + Math.max(0, s) * 0.45 * amt);
   }
 }
-export function animatePerson(person, phase, moving, armed, dt) {
+// sitting on a seat with hands forward on handlebars/steering; the mundu now covers the thighs
+export function seatPerson(person) {
   const r = person && person.userData.rig;
   if (!r) return;
+  r.seated = true;
+  if (r.skirt) r.skirt.visible = false;
+  if (r.wrap) { for (const m of r.thighs) m.material = r.lowMat; for (const m of r.shins) m.material = r.lowMat; }
+  r.legL.rotation.set(0.12, 0, 1.5); r.legR.rotation.set(-0.12, 0, 1.5);
+  r.kneeL.rotation.set(0, 0, -1.45); r.kneeR.rotation.set(0, 0, -1.45);
+  r.armL.rotation.set(-0.25, 0, 1.05); r.armR.rotation.set(0.25, 0, 1.05);
+  r.elbowL.rotation.set(0, 0, 0.45); r.elbowR.rotation.set(0, 0, 0.45);
+  r.torso.rotation.set(0, 0, 0); r.hips.rotation.set(0, 0, 0);
+}
+export function animatePerson(person, phase, moving, armed, dt) {
+  const r = person && person.userData.rig;
+  if (!r || r.seated) return;
   r.amt += ((moving ? 1 : 0) - r.amt) * Math.min(1, dt * 8);
   poseRig(r, phase, r.amt, armed);
 }

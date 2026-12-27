@@ -969,6 +969,57 @@
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;
       }
+      // ---- coconut groves: thousands of extra palms (thick by the coast, round every home,
+      // thinner inland). Solid like trees, drawn by the client as instanced palms. ----
+      {
+        let gs = 777; const gr = () => ((gs = (gs * 16807) % 2147483647) / 2147483647);
+        const C = 120, block = new Set(), key = (x, y) => Math.floor(x / C) * 100000 + Math.floor(y / C);
+        const markLine = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 40); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; for (let dx = -rad; dx <= rad; dx += C / 2) for (let dy = -rad; dy <= rad; dy += C / 2) block.add(key(x + dx, y + dy)); } } };
+        for (const pth of map.paths) markLine(pth.pts, pth.w / 2 + 50);
+        if (map.railway) markLine(map.railway, 90);
+        const boxOut = (x0, y0, x1, y1) => { for (let x = x0; x <= x1; x += C / 2) for (let y = y0; y <= y1; y += C / 2) block.add(key(x, y)); };
+        for (const r of map.roads) boxOut(r.x - 40, r.y - 40, r.x + r.w + 40, r.y + r.h + 40);
+        for (const f of map.floors) if (!f.pts) boxOut(f.x - 30, f.y - 30, f.x + f.w + 30, f.y + f.h + 30);
+        for (const ap of map.airports || []) boxOut(ap.x - 460, ap.y - 1340, ap.x + 560, ap.y + 1340);
+        for (const st of map.stations || []) boxOut(st.x - 280, st.y - 340, st.x + 280, st.y + 340);
+        for (const pm of map.pumps || []) boxOut(pm.x - 240, pm.y - 240, pm.x + 240, pm.y + 240);
+        for (const pt of map.portals || []) boxOut(pt.x - 210, pt.y - 210, pt.x + 210, pt.y + 210);
+        for (const tw of map.towns) boxOut(tw.ox - 100, tw.oy - 440, tw.ox + 860, tw.oy + 440);
+        if (map.zoo) boxOut(map.zoo.x - 440, map.zoo.y - 380, map.zoo.x + 440, map.zoo.y + 380);
+        if (map.jail) boxOut(map.jail.x - 260, map.jail.y - 240, map.jail.x + map.jail.w + 60, map.jail.y + map.jail.h + 60);
+        const groves = [];
+        const ok = (x, y) => {
+          if (x < coastX(y) + 230 || x > eastX(y) - 80 || y < 60 || y > H2 - 60 || block.has(key(x, y))) return false;
+          const z = zoneAt(map, x, y); if (z && z.type !== "land") return false;
+          if (map.landmarks.some((l) => Math.abs(l.x - x) < l.r + 140 && Math.abs(l.y - y) < l.r + 140)) return false;
+          const near = nearby(map, x, y);
+          for (const r of near.rects) if (x > r.x - 46 && x < r.x + r.w + 46 && y > r.y - 46 && y < r.y + r.h + 46) return false;
+          for (const t of near.trees) if (Math.abs(t.x - x) < 60 && Math.abs(t.y - y) < 60) return false;
+          return heightAt(map, x, y) < 320;
+        };
+        const S2 = 170;
+        for (let y = 100; y < H2 - 100; y += S2) {
+          const cx = coastX(y), ex = eastX(y);
+          for (let x = cx + 240; x < ex - 100; x += S2) {
+            const d = x - cx, p = d < 2600 ? 0.24 : d < 9000 ? 0.07 : 0.016;
+            if (gr() > p) continue;
+            const px = Math.round(x + (gr() - 0.5) * S2 * 0.8), py = Math.round(y + (gr() - 0.5) * S2 * 0.8);
+            if (!ok(px, py)) continue;
+            if (groves.length && Math.abs(groves[groves.length - 1][0] - px) < 70 && Math.abs(groves[groves.length - 1][1] - py) < 70) continue;
+            groves.push([px, py]);
+          }
+        }
+        // two or three palms round every house
+        for (const r of map.rects) {
+          if (r.kind !== "home") continue;
+          for (let k = 0; k < 3; k++) {
+            const a = gr() * Math.PI * 2, rr = Math.max(r.w, r.h) / 2 + 70 + gr() * 60;
+            const px = Math.round(r.x + r.w / 2 + Math.cos(a) * rr), py = Math.round(r.y + r.h / 2 + Math.sin(a) * rr);
+            if (ok(px, py) && !groves.some(([gx, gy]) => Math.abs(gx - px) < 60 && Math.abs(gy - py) < 60)) groves.push([px, py]);
+          }
+        }
+        map.groves = groves;
+      }
       // spawn points along the highway
       map.spawns = [];
       for (const [x, y] of map.paths[0].pts) for (const off of [-150, 150]) if (!blocked2(x + off, y, 30) && map.spawns.length < 400 && Math.round(y) % 2 === 0) map.spawns.push([Math.round(x + off), Math.round(y)]);
@@ -1143,9 +1194,20 @@
     if (z.shape === "poly") {
       if (!z.bb) { z.bb = z.pts.reduce((b, [px, py]) => [Math.min(b[0], px), Math.min(b[1], py), Math.max(b[2], px), Math.max(b[3], py)], [Infinity, Infinity, -Infinity, -Infinity]); }
       if (x < z.bb[0] || y < z.bb[1] || x > z.bb[2] || y > z.bb[3]) return false;
+      // edges sorted into horizontal bands, so a long coastline only tests the few edges at this y
+      if (!z._eb) {
+        const B = 400, eb = new Map();
+        for (let i = 0, j = z.pts.length - 1; i < z.pts.length; j = i++) {
+          const y0 = Math.min(z.pts[i][1], z.pts[j][1]), y1 = Math.max(z.pts[i][1], z.pts[j][1]);
+          for (let b = Math.floor(y0 / B); b <= Math.floor(y1 / B); b++) { let l = eb.get(b); if (!l) eb.set(b, (l = [])); l.push(i, j); }
+        }
+        Object.defineProperty(z, "_eb", { value: eb, enumerable: false });
+      }
+      const list = z._eb.get(Math.floor(y / 400));
+      if (!list) return false;
       let inside = false;
-      for (let i = 0, j = z.pts.length - 1; i < z.pts.length; j = i++) {
-        const [xi, yi] = z.pts[i], [xj, yj] = z.pts[j];
+      for (let k = 0; k < list.length; k += 2) {
+        const [xi, yi] = z.pts[list[k]], [xj, yj] = z.pts[list[k + 1]];
         if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
       }
       return inside;
@@ -1165,7 +1227,7 @@
   // what's nearby instead of every building and tree in Kerala. Rebuilt if the lists change size.
   function nearby(map, x, y) {
     let g = map._cg;
-    if (!g || g.nr !== map.rects.length || g.nt !== map.trees.length) {
+    if (!g || g.nr !== map.rects.length || g.nt !== map.trees.length || g.ng !== (map.groves || []).length) {
       const cells = new Map(), P = 64, put = (key, it, bx0, by0, bx1, by1) => {
         for (let cx = Math.floor((bx0 - P) / 256); cx <= Math.floor((bx1 + P) / 256); cx++)
           for (let cy = Math.floor((by0 - P) / 256); cy <= Math.floor((by1 + P) / 256); cy++) {
@@ -1174,7 +1236,8 @@
       };
       for (const b of map.rects) put("rects", b, b.x, b.y, b.x + b.w, b.y + b.h);
       for (const t of map.trees) put("trees", t, t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r);
-      g = { cells, nr: map.rects.length, nt: map.trees.length };
+      for (const [x, y] of map.groves || []) put("trees", { x, y, r: 12 }, x - 12, y - 12, x + 12, y + 12);
+      g = { cells, nr: map.rects.length, nt: map.trees.length, ng: (map.groves || []).length };
       Object.defineProperty(map, "_cg", { value: g, enumerable: false, writable: true, configurable: true });
     }
     return g.cells.get(Math.floor(x / 256) * 65536 + Math.floor(y / 256)) || g.none || (g.none = { rects: [], trees: [] });

@@ -1,53 +1,62 @@
 /* Low-poly Kerala vehicles, built from simple shapes. Every model faces +x. */
 import * as THREE from "three";
+import { buildPerson, seatPerson } from "./person3d.js";
 
 const mats = new Map();
 const mat = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
 const box = (w, h, d, c) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-const SKIN = "#8d5a3b";
 
 function wheel(r, w = 6) {
-  const g = new THREE.CylinderGeometry(r, r, w, 14);
-  g.rotateX(Math.PI / 2);
-  const m = new THREE.Mesh(g, mat("#1e1e1e"));
-  const hub = new THREE.Mesh(new THREE.BoxGeometry(r * 1.2, r * 0.35, w + 0.5), mat("#9a9a9a"));
-  m.add(hub);
+  // tyre with a rounded edge, a silver rim and a hub (spokes show the wheel turning)
+  const tyre = new THREE.TorusGeometry(r - w * 0.28, w * 0.42, 8, 18);
+  const m = new THREE.Mesh(tyre, mat("#1b1b1b"));
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w * 0.7, 14), mat("#b9bcbf")); rim.rotation.x = Math.PI / 2; m.add(rim);
+  const hub = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, r * 0.22, w * 0.8), mat("#6d7073")); m.add(hub);
+  const hub2 = hub.clone(); hub2.rotation.z = Math.PI / 2; m.add(hub2);
   m.userData.wheel = true;
   return m;
 }
+// a side silhouette (x forward, y up) pushed out across the width, with soft rounded edges
+function slab(pts, width, c, bevel = 2) {
+  const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(sh, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 6 });
+  g.translate(0, 0, -(width - bevel * 2) / 2);
+  return new THREE.Mesh(g, typeof c === "string" ? mat(c) : c);
+}
+const glassMat = new THREE.MeshPhongMaterial({ color: "#1d2b36", specular: "#ffffff", shininess: 90, transparent: true, opacity: 0.72 });
 
-// sitting rider in banian + mundu with a thorthu in the player's colour
+// sitting rider: the same person as on foot (banian, mundu, thorthu in the player's colour), seated
 function rider(color) {
   const g = new THREE.Group();
   g.userData.rider = true;
-  const legs = box(18, 8, 14, "#f4f1e6"); legs.position.set(4, 0, 0);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(9, 8, 22, 10), mat("#f4f1e6")); torso.position.set(-2, 14, 0);
-  const towel = box(4, 22, 18.5, color); towel.position.set(-2, 15, 0); towel.rotation.x = 0.55;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(7.5, 12, 10), mat(SKIN)); head.position.set(-1, 31, 0);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), mat("#1b1410")); hair.position.set(-2, 32, 0); hair.rotation.z = 0.35;
-  const stache = box(1.6, 1.6, 7, "#1b1410"); stache.position.set(6.6, 29, 0);
-  const armGeo = new THREE.CylinderGeometry(2.6, 2.4, 20, 6); armGeo.rotateZ(Math.PI / 2.6);
-  const armL = new THREE.Mesh(armGeo, mat(SKIN)); armL.position.set(8, 17, -8);
-  const armR = new THREE.Mesh(armGeo, mat(SKIN)); armR.position.set(8, 17, 8);
-  g.add(legs, torso, towel, head, hair, stache, armL, armR);
+  const p = buildPerson("mundu", color, "");
+  seatPerson(p);
+  p.position.set(-2, -44, 0);
+  g.add(p);
   return g;
 }
-
 function auto(color) {
+  // Kerala auto: rounded yellow tub, narrow nose with one headlamp, black canopy on thin pillars
   const g = new THREE.Group();
-  const body = box(50, 26, 40, "#f4c430"); body.position.set(0, 22, 0);
-  const nose = box(16, 22, 22, "#f4c430"); nose.position.set(30, 20, 0);
-  const stripe = box(51, 4, 41, color); stripe.position.set(0, 14, 0);
-  const canopy = box(46, 6, 44, "#1c1c1c"); canopy.position.set(-2, 62, 0);
-  const pillarF = box(3, 30, 36, "#1c1c1c"); pillarF.position.set(20, 48, 0);
-  const pillarB = box(3, 30, 40, "#1c1c1c"); pillarB.position.set(-24, 48, 0);
-  const glass = box(2, 18, 30, "#cfe8ff"); glass.position.set(22, 48, 0);
-  const seat = box(14, 8, 36, "#3a2a20"); seat.position.set(-12, 38, 0);
-  const driver = rider(color); driver.scale.setScalar(0.8); driver.position.set(6, 36, 0);
-  const wf = wheel(8); wf.position.set(32, 8, 0);
-  const wl = wheel(9); wl.position.set(-16, 9, -20);
-  const wr = wheel(9); wr.position.set(-16, 9, 20);
-  g.add(body, nose, stripe, canopy, pillarF, pillarB, glass, seat, driver, wf, wl, wr);
+  const yellow = "#f4c430";
+  const tub = slab([[-31, 9], [14, 9], [14, 31], [-31, 31]], 42, yellow, 3);
+  const nose = slab([[12, 9], [31, 9], [37, 15], [38, 34], [30, 44], [18, 46], [12, 46]], 26, yellow, 3);
+  const stripe = slab([[-31, 15], [13, 15], [13, 19], [-31, 19]], 43, color, 0.6);
+  const seatBack = slab([[-30, 31], [-22, 31], [-24, 52], [-31, 52]], 38, "#3a2a20", 2);
+  const seat = slab([[-24, 31], [-8, 31], [-8, 38], [-24, 38]], 36, "#3a2a20", 2);
+  const roof = slab([[-34, 70], [-33, 76], [-22, 82], [18, 82], [27, 76], [28, 70]], 46, "#1c1c1c", 2);
+  const back = slab([[-34, 31], [-31, 31], [-31, 72], [-34, 72]], 44, "#1c1c1c", 1);
+  const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 30, 6), mat("#1c1c1c")); pillarL.position.set(24, 58, -12);
+  const pillarR = pillarL.clone(); pillarR.position.z = 12;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(24, 26), glassMat); glass.rotation.y = Math.PI / 2; glass.rotation.z = 0.12; glass.position.set(25, 58, 0);
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 2, 12), mat("#fff3b0")); lamp.rotation.z = Math.PI / 2; lamp.position.set(41.2, 30, 0);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 24, 6), mat("#9a9a9a")); bar.rotation.x = Math.PI / 2; bar.position.set(18, 50, 0);
+  const meter = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 8), mat("#222")); meter.position.set(20, 50, 6);
+  const driver = rider(color); driver.scale.setScalar(0.8); driver.position.set(6, 39, 0);
+  const wf = wheel(8.5); wf.position.set(30, 8.5, 0);
+  const wl = wheel(9.5, 7); wl.position.set(-17, 9.5, -21.5);
+  const wr = wheel(9.5, 7); wr.position.set(-17, 9.5, 21.5);
+  g.add(tub, nose, stripe, seatBack, seat, roof, back, pillarL, pillarR, glass, lamp, bar, meter, driver, wf, wl, wr);
   return g;
 }
 
@@ -85,19 +94,22 @@ function scooty(color) {
 
 function jeep(color) {
   const g = new THREE.Group();
-  const body = box(64, 22, 44, "#5b6b3a"); body.position.set(0, 22, 0);
-  const hood = box(20, 8, 40, "#4e5d31"); hood.position.set(24, 36, 0);
-  const grill = box(2, 16, 34, "#2a2a2a"); grill.position.set(33, 26, 0);
-  const lampL = new THREE.Mesh(new THREE.SphereGeometry(3.5, 10, 8), mat("#fff3b0")); lampL.position.set(33, 28, -14);
-  const lampR = lampL.clone(); lampR.position.z = 14;
-  const glass = box(2, 14, 40, "#cfe8ff"); glass.position.set(13, 42, 0); glass.rotation.z = 0.2;
-  const roll = box(4, 30, 44, "#2a2a2a"); roll.position.set(-18, 46, 0);
-  const rollTop = box(30, 4, 44, "#2a2a2a"); rollTop.position.set(-4, 60, 0);
-  const stripe = box(65, 4, 45, color); stripe.position.set(0, 26, 0);
-  const spare = wheel(10, 6); spare.rotation.y = Math.PI / 2; spare.position.set(-35, 28, 0); spare.userData.wheel = false;
-  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(-2, 30, -9);
-  const ws = [[22, -24], [22, 24], [-20, -24], [-20, 24]].map(([x, z]) => { const w = wheel(11, 8); w.position.set(x, 11, z); return w; });
-  g.add(body, hood, grill, lampL, lampR, glass, roll, rollTop, stripe, spare, driver, ...ws);
+  const body = slab([[-34, 12], [33, 12], [36, 18], [36, 33], [14, 35], [12, 40], [-34, 40]], 46, "#5b6b3a", 3);
+  const hood = slab([[12, 33], [35, 31], [35, 36], [12, 38]], 42, "#4e5d31", 1.5);
+  const arches = [[22, -23.6], [22, 23.6], [-20, -23.6], [-20, 23.6]].map(([x, z]) => { const a = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 3, 14, 1, false, 0, Math.PI), mat("#2a2a2a")); a.rotation.x = Math.PI / 2; a.rotation.z = Math.PI / 2; a.rotation.y = 0; a.position.set(x, 12, z); a.rotation.set(Math.PI / 2, 0, 0); return a; });
+  const grill = slab([[37, 16], [39.6, 16], [39.6, 30], [37, 30]], 30, "#2a2a2a", 0.5);
+  const lampL = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 2, 12), mat("#fff3b0")); lampL.rotation.z = Math.PI / 2; lampL.position.set(39.6, 27, -15);
+  const lampR = lampL.clone(); lampR.position.z = 15;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(40, 16), glassMat); glass.rotation.y = Math.PI / 2; glass.rotation.z = 0.2; glass.position.set(12.5, 47, 0);
+  const frame = slab([[11, 39], [14, 39], [11.5, 56], [8.5, 56]], 44, "#2a2a2a", 0.8);
+  const roll = slab([[-21, 40], [-17, 40], [-17, 62], [-21, 62]], 44, "#2a2a2a", 1);
+  const rollTop = slab([[-21, 59], [10, 55], [10, 58], [-21, 62]], 44, "#2a2a2a", 1);
+  const stripe = slab([[-34, 24], [36, 24], [36, 28], [-34, 28]], 47, color, 0.5);
+  const seats = slab([[-30, 30], [4, 30], [4, 36], [-30, 36]], 38, "#3a2a20", 2);
+  const spare = wheel(10, 7); spare.rotation.y = Math.PI / 2; spare.position.set(-37, 28, 0); spare.userData.wheel = false;
+  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(-2, 34, -9);
+  const ws = [[22, -23], [22, 23], [-20, -23], [-20, 23]].map(([x, z]) => { const w = wheel(11.5, 8); w.position.set(x, 11.5, z); return w; });
+  g.add(body, hood, ...arches, grill, lampL, lampR, glass, frame, roll, rollTop, stripe, seats, spare, driver, ...ws);
   return g;
 }
 
@@ -160,19 +172,21 @@ function signTex(text) {
 }
 let busSign = null;
 function bus(color) {
+  // Kerala private bus: rounded red body, cream band, a long row of windows, destination board
   const g = new THREE.Group();
-  const lower = box(118, 30, 54, "#c62828"); lower.position.set(0, 28, 0);
-  const band = box(119, 8, 55, "#f2c230"); band.position.set(0, 46, 0);
-  const windows = box(110, 22, 55.5, "#2b3a44"); windows.position.set(0, 61, 0);
-  const pillars = [];
-  for (let x = -48; x <= 40; x += 16) { const p = box(3, 22, 56, "#c62828"); p.position.set(x, 61, 0); pillars.push(p); }
-  const roof = box(118, 6, 54, "#efe6d2"); roof.position.set(0, 75, 0);
-  const front = box(2, 22, 46, "#9fd0e8"); front.position.set(59.5, 60, 0);
+  const body = slab([[-60, 8], [58, 8], [61, 14], [62, 72], [58, 80], [-58, 80], [-61, 76], [-61, 12]], 56, "#c62828", 4);
+  const band = slab([[-61, 44], [62, 44], [62, 50], [-61, 50]], 57.5, "#f2c230", 0.5);
+  const roof = slab([[-58, 78], [57, 78], [55, 84], [-56, 84]], 50, "#efe6d2", 2);
+  const stripe = slab([[-61, 18], [61, 18], [61, 22], [-61, 22]], 57, color, 0.5);
+  const win = [];
+  for (let x = -52; x <= 40; x += 15.5) for (const z of [-28.4, 28.4]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(13, 20), glassMat); w.position.set(x, 62, z); if (z < 0) w.rotation.y = Math.PI; win.push(w); }
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(48, 26), glassMat); front.rotation.y = Math.PI / 2; front.position.set(66.3, 58, 0);
   if (!busSign) busSign = new THREE.MeshBasicMaterial({ map: signTex("ERNAKULAM") });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(40, 8), busSign); sign.rotation.y = Math.PI / 2; sign.position.set(60.6, 70, 0);
-  const stripe = box(119, 4, 55, color); stripe.position.set(0, 18, 0);
-  const ws = [[38, -27], [38, 27], [-36, -27], [-36, 27]].map(([x, z]) => { const w = wheel(12, 8); w.position.set(x, 12, z); return w; });
-  g.add(lower, band, windows, ...pillars, roof, front, sign, stripe, ...ws);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(40, 8), busSign); sign.rotation.y = Math.PI / 2; sign.position.set(66.4, 76, 0);
+  const lampL = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 2, 12), mat("#fff3b0")); lampL.rotation.z = Math.PI / 2; lampL.position.set(65.6, 22, -20);
+  const lampR = lampL.clone(); lampR.position.z = 20;
+  const ws = [[38, -26], [38, 26], [-36, -26], [-36, 26]].map(([x, z]) => { const w = wheel(12, 8); w.position.set(x, 12, z); return w; });
+  g.add(body, band, roof, stripe, ...win, front, sign, lampL, lampR, ...ws);
   return g;
 }
 
