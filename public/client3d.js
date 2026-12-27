@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson } from "./person3d.js";
-import { buildStreetBuilding } from "./town3d.js";
+import { buildStreetBuilding, setTownNight } from "./town3d.js";
+import { createStreetLife } from "./street3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
@@ -634,6 +635,9 @@ const grass = createGrass(scene, isTouch);
 const skyLook = { cloud: 0.42, cloudCol: new THREE.Color("#ffffff"), sunVis: 1, sunDir: new THREE.Vector3(-0.45, 0.8, -0.3).normalize() };
 const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#02060f"), _tmpC = new THREE.Color();
 let lastSkyT = performance.now();
+// walking people and self-driving traffic (Adventure, while playing)
+let street = null;
+const streetPeople = [];
 scene.onBeforeRender = () => {
   const now = performance.now(), dt = Math.min(0.1, (now - lastSkyT) / 1000); lastSkyT = now;
   const u = sky.uni, hz = scene.background && scene.background.isColor ? scene.background : SKY;
@@ -648,6 +652,15 @@ scene.onBeforeRender = () => {
   u.time.value += dt;
   tickWater(dt);
   watchGfx(now);
+  if (!street) street = createStreetLife(scene, { isTouch, getMap: () => MAP, groundY: (x, z) => (world.groundY ? world.groundY(x, z) : 0), sfx: (k, x, y) => sfx(k, x, y) });
+  {
+    const live = inGame && curMode === "adventure" && latest;
+    streetPeople.length = 0;
+    const mineP = live && latest.players.find((p) => p.id === myId);
+    const focus = mineP && mineP.cr && myDrive.ready ? myDrive : me;
+    if (live) for (const p of latest.players) if (p.al) streetPeople.push(p.id === myId ? { x: focus.x, y: focus.y } : { x: p.x, y: p.y });
+    street.update(dt, focus, streetPeople, live);
+  }
   if (grassOn() && !gfxLow) grass.update(camera.position.x, camera.position.z, world.groundY || (() => 0), grassAllowed, true);
   else grass.mesh.visible = false;
 };
@@ -808,6 +821,7 @@ function buildWorld(map, decoys = false) {
   polFx = null;
   forgetWater();
   groundMats.clear();
+  updateWeatherFx.snap = true;
   const gm = (m) => { m.userData.lite = gfxLow; groundMats.add(m); return m; };
   grassHash = map.adventure ? buildGrassHash(map) : null;
   if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
@@ -1233,6 +1247,20 @@ function buildGroves(map, add) {
   }
 }
 
+const lampHeadGeo = (() => { const g = new THREE.BoxGeometry(18, 5, 9); g.userData.shared = true; return g; })();
+const lampPoolGeo = (() => { const g = new THREE.CircleGeometry(70, 20); g.rotateX(-Math.PI / 2); g.userData.shared = true; return g; })();
+const lampMats = {
+  head: new THREE.MeshBasicMaterial({ color: "#8f8b82" }),
+  pool: new THREE.MeshBasicMaterial({ color: "#ffcf7a", transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4 }),
+};
+lampMats.head.userData.shared = lampMats.pool.userData.shared = true;
+let lampGlow = 0;
+function setLampGlow(v) {
+  lampGlow = v;
+  lampMats.head.color.set("#8f8b82").lerp(new THREE.Color("#fff1c4"), v);
+  lampMats.pool.opacity = v * 0.32;
+  setTownNight(v);
+}
 // KSEB electric posts with sagging wires along the highway (instanced posts, merged wires per area)
 function buildPoles(path, add) {
   const P = path.pts, SPAN = 380, side = 1, off = path.w / 2 + 12;
@@ -1274,6 +1302,23 @@ function buildPoles(path, add) {
     });
     cx /= idx.length; cz /= idx.length;
     im.castShadow = !isTouch; im.computeBoundingSphere(); add(im);
+    // street lamp on every post: a lamp head that glows at night and a pool of light on the road
+    {
+      const heads = new THREE.InstancedMesh(lampHeadGeo, lampMats.head, idx.length), pools = new THREE.InstancedMesh(lampPoolGeo, lampMats.pool, idx.length);
+      idx.forEach((pi, n) => {
+        const [x, z, a] = posts[pi], nx = -Math.sin(-a), nz = Math.cos(-a);
+        // the arm points across the road (towards -side); lamp at its end
+        const lx = x - Math.cos(a + Math.PI / 2) * 28, lz = z - Math.sin(a + Math.PI / 2) * 28;
+        e.set(0, -a, 0); q.setFromEuler(e); pos.set(lx, gy(lx, lz) + 246, lz); m4.compose(pos, q, one); heads.setMatrixAt(n, m4);
+        const px = x - Math.cos(a + Math.PI / 2) * 50, pz = z - Math.sin(a + Math.PI / 2) * 50;
+        pos.set(px, gy(px, pz) + 2.2, pz); m4.compose(pos, q, one); pools.setMatrixAt(n, m4);
+        void nx; void nz;
+      });
+      heads.computeBoundingSphere(); pools.computeBoundingSphere(); pools.renderOrder = 2;
+      add(heads); add(pools);
+      const lim2 = isTouch ? 2600 : 4500;
+      world.chunks.push({ mesh: heads, x: posts[idx[0]][0], z: posts[idx[0]][1], r: SQ, lim: lim2 }, { mesh: pools, x: posts[idx[0]][0], z: posts[idx[0]][1], r: SQ, lim: lim2 });
+    }
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); lg.computeBoundingSphere();
     const wires = new THREE.LineSegments(lg, wireMat); add(wires);
     const lim = isTouch ? 2600 : 4500;
@@ -3122,9 +3167,13 @@ function updateWeatherFx(dt) {
     mist:  { sky: isNight ? "#111f38" : "#dce9ed", near: 1400 + airBoost, far: 4200 + airBoost },
   }[w] || { sky: baseSky, near: 3500, far: 7500 };
   // everything eases in over several seconds: weather (rain/mist/clear) and the day/night light
-  const ease = Math.min(1, dt * 0.35);
+  // right after joining, jump straight to the current light instead of fading in from morning
+  const snapNow = !!updateWeatherFx.snap && latest && latest.tod != null; if (snapNow) updateWeatherFx.snap = false;
+  const ease = snapNow ? 1 : Math.min(1, dt * 0.35);
+  // street lamps come on at dusk and go off in the morning
+  { const want = isNight ? 1 : isSunset && tod > 0.5 ? 0.55 : 0; const v = snapNow ? want : lampGlow + (want - lampGlow) * Math.min(1, dt * 0.5); if (Math.abs(v - lampGlow) > 0.002 || (want === 0 && lampGlow > 0)) setLampGlow(v < 0.003 ? 0 : v); }
   const wet = w === "rain" ? 1 : 0;
-  updateWeatherFx.rain = (updateWeatherFx.rain || 0) + (wet - (updateWeatherFx.rain || 0)) * Math.min(1, dt * 0.25);
+  updateWeatherFx.rain = snapNow ? wet : (updateWeatherFx.rain || 0) + (wet - (updateWeatherFx.rain || 0)) * Math.min(1, dt * 0.25);
   const dim = w === "clear" ? 1 : w === "rain" ? 0.75 : 0.88;
   updateWeatherFx.hemi = (updateWeatherFx.hemi ?? 1.15) + ((isNight ? 0.32 : isSunset ? 0.85 : 1.15) * dim - (updateWeatherFx.hemi ?? 1.15)) * ease;
   updateWeatherFx.sun = (updateWeatherFx.sun ?? 2) + ((isNight ? 0.35 : isSunset ? 1.45 : 2.0) * dim - (updateWeatherFx.sun ?? 2)) * ease;

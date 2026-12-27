@@ -1,18 +1,23 @@
 /* Low-poly Kerala vehicles, built from simple shapes. Every model faces +x. */
 import * as THREE from "three";
-import { buildPerson, seatPerson } from "./person3d.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { buildPerson, seatPerson, compactModel } from "./person3d.js";
 
 const mats = new Map();
 const mat = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
 const box = (w, h, d, c) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
 
+const wheelGeos = new Map(), wheelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 function wheel(r, w = 6) {
   // tyre with a rounded edge, a silver rim and a hub (spokes show the wheel turning)
-  const tyre = new THREE.TorusGeometry(r - w * 0.28, w * 0.42, 8, 18);
-  const m = new THREE.Mesh(tyre, mat("#1b1b1b"));
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w * 0.7, 14), mat("#b9bcbf")); rim.rotation.x = Math.PI / 2; m.add(rim);
-  const hub = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, r * 0.22, w * 0.8), mat("#6d7073")); m.add(hub);
-  const hub2 = hub.clone(); hub2.rotation.z = Math.PI / 2; m.add(hub2);
+  // one mesh: tyre, rim and the spoke cross, coloured per vertex
+  const key = r + "|" + w;
+  if (!wheelGeos.has(key)) {
+    const part = (gm, c, rotX) => { let x = gm.index ? gm.toNonIndexed() : gm; if (rotX) x.rotateX(rotX); x.deleteAttribute("uv"); const n = x.attributes.position.count, col = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; } x.setAttribute("color", new THREE.BufferAttribute(col, 3)); return x; };
+    const hubA = new THREE.BoxGeometry(r * 1.05, r * 0.22, w * 0.8), hubB = new THREE.BoxGeometry(r * 0.22, r * 1.05, w * 0.8);
+    wheelGeos.set(key, mergeGeometries([part(new THREE.TorusGeometry(r - w * 0.28, w * 0.42, 8, 18), "#1b1b1b"), part(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w * 0.7, 14), "#b9bcbf", Math.PI / 2), part(hubA, "#6d7073"), part(hubB, "#6d7073")], false));
+  }
+  const m = new THREE.Mesh(wheelGeos.get(key), wheelMat);
   m.userData.wheel = true;
   return m;
 }
@@ -29,7 +34,7 @@ const glassMat = new THREE.MeshPhongMaterial({ color: "#1d2b36", specular: "#fff
 function rider(color) {
   const g = new THREE.Group();
   g.userData.rider = true;
-  const p = buildPerson("mundu", color, "");
+  const p = buildPerson("mundu", color, "", { seat: true });
   seatPerson(p);
   p.position.set(-2, -44, 0);
   g.add(p);
@@ -60,35 +65,50 @@ function auto(color) {
   return g;
 }
 
+const tube = (r, len, c) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), typeof c === "string" ? mat(c) : c); return m; };
+const chrome = new THREE.MeshPhongMaterial({ color: "#c9ccd0", specular: "#ffffff", shininess: 120 });
 function bike(color) {
+  // classic Kerala bullet: teardrop tank, finned engine, chrome exhaust, round headlamp
   const g = new THREE.Group();
-  const frame = box(42, 8, 8, "#262626"); frame.position.set(0, 20, 0);
-  const tank = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 8), mat(color)); tank.scale.set(1.4, 0.8, 0.9); tank.position.set(8, 28, 0);
-  const seat = box(18, 5, 10, "#3a2a20"); seat.position.set(-10, 28, 0);
-  const engine = box(14, 12, 10, "#7a7a7a"); engine.position.set(0, 13, 0);
-  const fork = box(4, 26, 4, "#9a9a9a"); fork.position.set(24, 20, 0); fork.rotation.z = -0.35;
-  const bar = box(4, 4, 30, "#9a9a9a"); bar.position.set(20, 34, 0);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(4, 10, 8), mat("#fff3b0")); lamp.position.set(26, 30, 0);
-  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 26, 8), mat("#b8b8b8")); exhaust.rotation.z = Math.PI / 2; exhaust.position.set(-10, 10, 8);
+  const frame1 = tube(1.6, 40, "#1d1d1d"); frame1.rotation.z = Math.PI / 2 - 0.12; frame1.position.set(2, 24, 0);
+  const frame2 = tube(1.6, 26, "#1d1d1d"); frame2.rotation.z = 0.7; frame2.position.set(8, 15, 0);
+  const tank = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 12), new THREE.MeshPhongMaterial({ color, specular: "#ffffff", shininess: 80 })); tank.scale.set(1.45, 0.72, 0.85); tank.position.set(9, 29, 0);
+  const badge = new THREE.Mesh(new THREE.CircleGeometry(2.2, 12), chrome); badge.position.set(9, 29, 6.9);
+  const seat = slab([[-20, 26], [-2, 26], [0, 30], [-18, 31]], 11, "#2a1d14", 1.5);
+  const engine = slab([[-6, 6], [10, 6], [12, 20], [-4, 21]], 12, "#6d7073", 1.2);
+  for (let k = 0; k < 4; k++) { const fin = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 13), chrome); fin.position.set(4, 12 + k * 2.4, 0); g.add(fin); }
+  const exhaust = tube(2, 34, chrome); exhaust.rotation.z = Math.PI / 2 - 0.06; exhaust.position.set(-12, 9, 7.5);
+  const forkL = tube(1.2, 28, chrome); forkL.rotation.z = -0.38; forkL.position.set(24, 22, -3.5);
+  const forkR = forkL.clone(); forkR.position.z = 3.5;
+  const bar = tube(0.9, 30, chrome); bar.rotation.x = Math.PI / 2; bar.position.set(20, 37, 0);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 10), chrome); lamp.scale.set(0.8, 1, 1); lamp.position.set(26, 31, 0);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(3.4, 14), mat("#fff3b0")); lens.rotation.y = Math.PI / 2; lens.position.set(29.3, 31, 0);
+  const guardF = new THREE.Mesh(new THREE.TorusGeometry(12, 1.6, 6, 14, Math.PI * 0.9), mat(color)); guardF.position.set(27, 11, 0); guardF.rotation.z = 0.15;
+  const guardB = new THREE.Mesh(new THREE.TorusGeometry(12.5, 2, 6, 14, Math.PI * 0.9), mat(color)); guardB.position.set(-22, 11, 0); guardB.rotation.z = 0.3;
   const wf = wheel(11, 5); wf.position.set(27, 11, 0);
   const wb = wheel(11, 6); wb.position.set(-22, 11, 0);
-  const r = rider(color); r.position.set(-6, 26, 0); r.rotation.z = -0.15;
-  g.add(frame, tank, seat, engine, fork, bar, lamp, exhaust, wf, wb, r);
+  const r = rider(color); r.position.set(-8, 29, 0);
+  g.add(frame1, frame2, tank, badge, seat, engine, exhaust, forkL, forkR, bar, lamp, lens, guardF, guardB, wf, wb, r);
   return g;
 }
 
 function scooty(color) {
+  // step-through scooter: rounded side panels, front apron, flat floor, small wheels
   const g = new THREE.Group();
-  const deck = box(30, 6, 16, "#2a2a2a"); deck.position.set(0, 10, 0);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(12, 14, 10), mat(color)); body.scale.set(1.5, 0.9, 0.8); body.position.set(-10, 22, 0);
-  const shield = box(6, 30, 18, color); shield.position.set(16, 24, 0); shield.rotation.z = -0.25;
-  const bar = box(4, 4, 24, "#d0d0d0"); bar.position.set(18, 40, 0);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(3.5, 10, 8), mat("#fff3b0")); lamp.position.set(21, 37, 0);
-  const seat = box(18, 5, 12, "#3a2a20"); seat.position.set(-10, 32, 0);
-  const wf = wheel(8, 5); wf.position.set(18, 8, 0);
-  const wb = wheel(8, 6); wb.position.set(-16, 8, 0);
-  const r = rider(color); r.position.set(-6, 30, 0);
-  g.add(deck, body, shield, bar, lamp, seat, wf, wb, r);
+  const shiny = new THREE.MeshPhongMaterial({ color, specular: "#ffffff", shininess: 70 });
+  const body = slab([[-25, 14], [-8, 14], [-7, 21], [-10, 29], [-23, 30], [-28, 23]], 15, shiny, 2.5);
+  const floor = slab([[-6, 9], [14, 9], [14, 13], [-6, 13]], 16, "#2a2a2a", 1);
+  const apron = slab([[12, 9], [18, 9], [22, 34], [20, 44], [15, 44], [14, 30]], 20, shiny, 2.5);
+  const seat = slab([[-26, 31], [-6, 30], [-5, 34], [-24, 36]], 14, "#2a1d14", 2);
+  const head = slab([[16, 42], [24, 42], [25, 47], [16, 48]], 18, shiny, 2);
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), mat("#fff3b0")); lamp.rotation.y = Math.PI / 2; lamp.position.set(26.2, 44.5, 0);
+  const bar = tube(0.8, 26, chrome); bar.rotation.x = Math.PI / 2; bar.position.set(18, 47, 0);
+  const mirrorL = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), chrome); mirrorL.position.set(17, 54, -9);
+  const mirrorR = mirrorL.clone(); mirrorR.position.z = 9;
+  const wf = wheel(8, 5); wf.position.set(20, 8, 0);
+  const wb = wheel(8, 6); wb.position.set(-18, 8, 0);
+  const r = rider(color); r.position.set(-12, 34, 0);
+  g.add(body, floor, apron, seat, head, lamp, bar, mirrorL, mirrorR, wf, wb, r);
   return g;
 }
 
@@ -274,6 +294,8 @@ export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);
   if (noRider) { const riders = []; g.traverse((o) => { if (o.userData && o.userData.rider) riders.push(o); }); riders.forEach((o) => o.parent.remove(o)); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+  // merge the plain-coloured body parts (not wheels, rotors, sirens or riders, which move or change)
+  compactModel(g, (o) => o.userData.wheel || o.userData.rotor || o.userData.siren);
   g.userData.wheels = [];
   g.traverse((o) => { if (o.userData && o.userData.wheel) g.userData.wheels.push(o); });
   g.userData.rotors = [];

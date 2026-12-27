@@ -77,6 +77,13 @@ function makeAssets(renderer, signs) {
   T.sign.map.wrapS = T.sign.map.wrapT = THREE.ClampToEdgeWrapping;
   for (const m of [T.shop, T.sign]) m.userData.shared = true;
 }
+// shops light up after dark (the lit shop interior and sign boards glow a little)
+export function setTownNight(v) {
+  if (!T) return;
+  T.shop.emissive.setRGB(0.55 * v, 0.45 * v, 0.28 * v);
+  if (T.shop.emissiveMap !== T.shop.map) { T.shop.emissiveMap = T.shop.map; T.shop.needsUpdate = true; }
+  T.sign.emissive.setRGB(0.13 + 0.35 * v, 0.13 + 0.35 * v, 0.13 + 0.35 * v);
+}
 const tinted = (map, store, col) => {
   if (!store.has(col)) { const m = new THREE.MeshLambertMaterial({ map, color: col }); m.userData.shared = true; store.set(col, m); }
   return store.get(col);

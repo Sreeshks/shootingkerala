@@ -52,7 +52,7 @@ class AdventureRoom extends Room {
     this.botTarget = 3;
     this.weather = "clear";
     this.weatherAt = Date.now() + 150000;
-    this.tod = 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night)
+    this.tod = process.env.ADV_TOD ? +process.env.ADV_TOD : 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night); ADV_TOD for testing
     // three Kerala Express trains run the coastal line, stopping at every station
     const rwN = (this.map.railway || []).length;
     this.trains = [0.05, 0.45, 0.8].map((f, k) => ({ u: f * Math.max(0, rwN - 1), dir: k % 2 ? -1 : 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2, lastStop: -1 }));

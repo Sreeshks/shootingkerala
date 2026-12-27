@@ -1,5 +1,6 @@
 /* Player characters (with shop outfits) and the weapon models. Everything faces +x. */
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const SK = window.SK;
 const mats = new Map();
@@ -32,7 +33,8 @@ const HIP_Y = 47, HEAD_Y = 84.5, HEAD_S = 0.72;
 const geoCache = new Map();
 const geo = (key, make) => { if (!geoCache.has(key)) { const g = make(); g.userData.shared = true; geoCache.set(key, g); } return geoCache.get(key); };
 // lathe profiles must run bottom-to-top for the faces to point outwards
-const lathe = (pts, seg = 20) => { const p = pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts; return new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), seg); };
+const lathe = (pts, seg = 20, ps = 0, pl = Math.PI * 2) => { const p = pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts; return new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), seg, ps, pl); };
+const tint = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return "#" + c.getHexString(); };
 function stripeMat(base, line) {
   const key = "st" + base + line;
   if (!texCache.has(key)) {
@@ -43,113 +45,222 @@ function stripeMat(base, line) {
   }
   return texCache.get(key);
 }
+// a thin cloth band that follows a 3D path (towel on the shoulder, saree pallu, banian straps).
+// Its width runs across the path, flat against the body (outward = away from the spine line).
+function ribbon(pts, width, m, axis = [0, 22, 0]) {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+  const N = 18, pos = [], idx = [], t = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i <= N; i++) {
+    const p = curve.getPoint(i / N); curve.getTangent(i / N, t);
+    n.set(p.x - axis[0], Math.max(0, p.y - 26) * 1.4, 0); if (n.lengthSq() < 0.01) n.set(1, 0, 0); n.normalize();
+    w.crossVectors(t, n).normalize().multiplyScalar(width / 2);
+    pos.push(p.x - w.x, p.y - w.y, p.z - w.z, p.x + w.x, p.y + w.y, p.z + w.z);
+    if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const mm = m.clone ? m : m; const mesh = new THREE.Mesh(g, dbl(m)); return mesh;
+}
+const dblCache = new Map();
+const dbl = (m) => { if (!dblCache.has(m)) { const d = m.clone(); d.side = THREE.DoubleSide; dblCache.set(m, d); } return dblCache.get(m); };
+const SKINS = ["#8d5a3b", "#9c6644", "#7a4b2f", "#a8714c", "#6e4329"];
 const SLEEVES = { mundu: 0, lungi: 0, kallan: 0, chumattu: 0, pulikali: 0, chef: 2, santa: 2, kathakali: 2, theyyam: 2, yakshi: 2, kasavu: 1 };
 const TROUSERS = new Set(["police", "chef", "kallan", "santa"]);
+const SHIRTS = new Set(["police", "gulf", "groom", "fisher", "kasavu", "chef", "santa"]);
+// street looks for people who walk the towns (not in the shop): men in shirt & mundu, trousers,
+// women in saree or churidar
+export const STREET_LOOKS = [
+  { id: "s_shirtmundu", top: "#7fa7d6", bottom: "#f4f1e6", border: "#c9962b", shirt: true },
+  { id: "s_shirtmundu2", top: "#e6d3a8", bottom: "#f4f1e6", border: "#c9962b", shirt: true },
+  { id: "s_pants", top: "#ffffff", bottom: "#2f3440", shirt: true, pants: true },
+  { id: "s_pants2", top: "#b04a4a", bottom: "#4a4a52", shirt: true, pants: true },
+  { id: "s_lungi", top: "#f4f1e6", bottom: "#2f7a5a", check: "#1a4a36", border: "#1a4a36" },
+  { id: "s_saree", female: true, top: "#c8302a", bottom: "#f3d27a", border: "#c8302a", saree: true },
+  { id: "s_saree2", female: true, top: "#2a5fa8", bottom: "#7fb8e6", border: "#e0b23a", saree: true },
+  { id: "s_kasavu", female: true, top: "#e0b23a", bottom: "#fbf6e6", border: "#e0b23a", saree: true },
+  { id: "s_churidar", female: true, top: "#e07ab0", bottom: "#f4e6ee", dupatta: "#fbd3e6", churidar: true },
+  { id: "s_churidar2", female: true, top: "#3a9a8a", bottom: "#e6f2ee", dupatta: "#f2c12e", churidar: true },
+];
 
-export function buildPerson(outfitId, color, glasses) {
-  const o = SK.OUTFITS[outfitId] || SK.OUTFITS.mundu;
+export function buildPerson(outfitId, color, glasses, opts = {}) {
+  const o = typeof outfitId === "object" ? outfitId : (SK.OUTFITS[outfitId] || SK.OUTFITS.mundu);
+  const female = !!(o.female || opts.female);
   const g = new THREE.Group();
-  const skin = mat(SKIN), black = mat("#1b1410");
-  const paint = o.face && o.id === "pulikali" ? mat(o.top) : skin;          // pulikali paints the whole body
+  let hsh = 0; for (const ch of String(color) + (o.id || "")) hsh = (hsh * 31 + ch.charCodeAt(0)) | 0;
+  const skinHex = opts.skin || SKINS[Math.abs(hsh) % SKINS.length];
+  const skin = mat(skinHex), black = mat("#17110c");
+  const paint = o.id === "pulikali" ? mat(o.top) : skin;
   const topMat = o.stripes ? stripeMat(o.top, o.stripes) : mat(o.top);
   const lowMat = o.check ? checkMat(o.bottom, o.check) : mat(o.bottom);
-  const sleeves = SLEEVES[o.id] ?? 1;                                        // 0 banian, 1 short, 2 long
-  const trousers = TROUSERS.has(o.id), shorts = !!o.shorts, bigSkirt = !!o.skirt, gown = !!o.long;
-  const wrap = !trousers && !shorts && !bigSkirt && !gown;                    // mundu / lungi style
+  const saree = !!o.saree, churidar = !!o.churidar;
+  const sleeves = saree ? 1 : churidar ? 1 : o.shirt ? 1 : (SLEEVES[o.id] ?? 1);   // 0 banian, 1 short, 2 long
+  const trousers = TROUSERS.has(o.id) || !!o.pants || churidar, shorts = !!o.shorts, bigSkirt = !!o.skirt, gown = !!o.long || saree;
+  const wrap = !trousers && !shorts && !bigSkirt && !gown;
+  const shirt = !female && (o.shirt || SHIRTS.has(o.id));
+  const banian = !female && sleeves === 0 && o.id !== "pulikali";
   const S = (m) => { m.castShadow = true; return m; };
+  const shW = female ? 10.9 : 12.8;                 // shoulder half-width
 
-  // ---- hips & legs ----
+  // ---------------- hips & legs ----------------
   const hips = new THREE.Group(); hips.position.y = HIP_Y; g.add(hips);
-  const thighG = geo("thigh", () => { const c = new THREE.CapsuleGeometry(4.9, 13, 4, 10); c.translate(0, -10, 0); return c; });
-  const shinG = geo("shin", () => { const c = new THREE.CapsuleGeometry(3.7, 13.5, 4, 10); c.translate(0, -9.5, 0); return c; });
-  const footG = geo("foot", () => { const c = new THREE.BoxGeometry(12, 3.6, 5.4); c.translate(2.6, -20.6, 0); return c; });
-  const legMatTop = trousers ? lowMat : shorts ? lowMat : skin, legMatLow = trousers ? lowMat : skin;
-  const footMat = (o.id === "theyyam" || o.id === "kathakali" || o.id === "pulikali") ? skin : trousers ? mat("#141414") : mat("#5a3a22");
+  const legTop = trousers ? lowMat : shorts ? lowMat : skin, legLow = trousers ? lowMat : skin;
+  const cloth = trousers ? 1.08 : 1;
+  const thighG = geo("thigh" + cloth + female, () => { const c = new THREE.CylinderGeometry(5.6 * cloth * (female ? 0.96 : 1), 4.1 * cloth, 21.5, 12); c.translate(0, -10.75, 0); return c; });
+  const kneeG = geo("knee" + cloth, () => new THREE.SphereGeometry(4.05 * cloth, 12, 8));
+  const calfG = geo("calf" + cloth, () => lathe([[4.0, 0], [4.35, -4], [4.0, -9], [3.1, -14], [2.55, -18.5], [2.6, -21.2]].map(([r, y]) => [r * cloth, y]), 12));
+  const footG = geo("foot", () => { const c = new THREE.SphereGeometry(1, 12, 8); c.scale(5.7, 1.9, 2.55); c.translate(2.9, -22.6, 0); return c; });
+  const soleG = geo("sole", () => { const c = new THREE.BoxGeometry(12.6, 1.2, 5.8); c.translate(2.7, -23.9, 0); return c; });
+  const shoeish = trousers && !churidar;
+  const bare = o.id === "theyyam" || o.id === "kathakali" || o.id === "pulikali";
+  const footMat = bare ? skin : shoeish ? mat("#151515") : skin;
+  const soleMat = bare ? skin : shoeish ? mat("#0e0e0e") : mat(female ? "#8a3a2a" : "#4a3020");
   const mkLeg = (z) => {
     const leg = new THREE.Group(); leg.position.set(0, -1, z); hips.add(leg);
-    const thigh = S(new THREE.Mesh(thighG, legMatTop)); leg.add(thigh);
-    const knee = new THREE.Group(); knee.position.y = -21; leg.add(knee);
-    const shin = S(new THREE.Mesh(shinG, legMatLow)); knee.add(shin);
-    knee.add(S(new THREE.Mesh(footG, footMat)));
+    const thigh = S(new THREE.Mesh(thighG, legTop)); leg.add(thigh);
+    if (shorts) { const sh = S(new THREE.Mesh(geo("shortleg", () => { const c = new THREE.CylinderGeometry(6.3, 5.8, 12, 12); c.translate(0, -6, 0); return c; }), lowMat)); leg.add(sh); }
+    const knee = new THREE.Group(); knee.position.y = -21.5; leg.add(knee);
+    knee.add(new THREE.Mesh(kneeG, legLow));
+    const shin = S(new THREE.Mesh(calfG, legLow)); knee.add(shin);
+    knee.add(S(new THREE.Mesh(footG, shoeish ? footMat : skin)));
+    knee.add(new THREE.Mesh(soleG, soleMat));
+    if (!bare && !shoeish) { const strap = new THREE.Mesh(geo("strap", () => { const c = new THREE.TorusGeometry(2.6, 0.55, 5, 10, Math.PI); c.rotateY(Math.PI / 2); c.translate(4.2, -22.8, 0); return c; }), soleMat); knee.add(strap); }
     return { leg, knee, thigh, shin };
   };
-  const L = mkLeg(-5.4), R = mkLeg(5.4);
-  // pelvis
-  hips.add(S(new THREE.Mesh(geo("pelvis", () => { const c = lathe([[0, -6], [9.5, -5], [10.8, 0], [10.6, 3]]); c.scale(0.72, 1, 1); return c; }), trousers || shorts ? lowMat : wrap ? lowMat : topMat)));
+  const L = mkLeg(-5.3), R = mkLeg(5.3);
+  const pelvisG = geo("pelvis" + female, () => { const c = lathe([[0.1, -6], [6.4, -5.6], [female ? 10.6 : 9.6, -2.5], [female ? 11.4 : 10.6, 0], [female ? 10.8 : 10.5, 2]], 18); c.scale(female ? 0.74 : 0.7, 1, 1); return c; });
+  hips.add(S(new THREE.Mesh(pelvisG, wrap || gown || bigSkirt ? lowMat : trousers || shorts ? lowMat : topMat)));
 
-  // ---- lower garment ----
+  // ---------------- lower garment ----------------
   let skirt = null;
   if (wrap || gown || bigSkirt) {
     skirt = new THREE.Group(); skirt.position.y = 2; hips.add(skirt);
     const prof = bigSkirt ? [[11, 0], [15, -10], [21, -24], [27, -40], [27.5, -44], [0.1, -44]]
-      : gown ? [[11, 0], [11.5, -12], [13.5, -26], [16, -40], [16.4, -44], [0.1, -44]]
-      : [[11.2, 0], [11.8, -10], [12.6, -22], [13.4, -34], [13.8, -41], [0.1, -41.2]];
-    const key = bigSkirt ? "skirtBig" : gown ? "gown" : "mundu";
-    skirt.add(S(new THREE.Mesh(geo(key, () => { const c = lathe(prof, 22); c.scale(bigSkirt ? 1 : 0.8, 1, 1); return c; }), lowMat)));
+      : gown ? [[10.6, 0], [11.4, -9], [12.6, -20], [14.6, -32], [15.8, -42], [16, -44.6], [0.1, -44.8]]
+      : [[11.1, 0], [11.7, -7], [12.3, -18], [13.0, -30], [13.6, -40], [13.8, -42.4], [0.1, -42.6]];
+    const key = bigSkirt ? "skirtBig" : gown ? "gown" : "mundu", xs = bigSkirt ? 1 : 0.9;
+    skirt.add(S(new THREE.Mesh(geo(key, () => { const c = lathe(prof, 26); c.scale(xs, 1, 1); return c; }), lowMat)));
+    const bottom = prof[prof.length - 2][1], rr = prof[prof.length - 2][0];
+    if (wrap) {
+      // the overlapping front fold of the mundu and the rolled waist
+      const fold = new THREE.Mesh(geo("fold", () => { const c = lathe(prof.slice(0, -1).map(([r, y]) => [r + 0.3, y]), 3, Math.PI / 2 - 0.62, 0.2); c.scale(xs, 1, 1); return c; }), o.check ? lowMat : mat(tint(o.bottom, 0.9)));
+      skirt.add(fold);
+      const roll = new THREE.Mesh(geo("roll", () => { const c = new THREE.TorusGeometry(11.05, 0.7, 6, 24); c.rotateX(Math.PI / 2); c.scale(xs, 1, 1); c.translate(0, -0.6, 0); return c; }), lowMat); skirt.add(roll);
+    }
     if (o.border) {
-      const bh = o.id === "kasavu" || o.id === "groom" ? 6 : 3;
-      const bottom = bigSkirt ? -44 : gown ? -44 : -41.2, rr = bigSkirt ? 27.6 : gown ? 16.5 : 13.9;
-      const band = new THREE.Mesh(geo("band" + key + bh, () => { const c = lathe([[rr - 0.4, bottom + bh], [rr + 0.25, bottom + bh], [rr + 0.25, bottom + 0.2]], 22); c.scale(bigSkirt ? 1 : 0.8, 1, 1); return c; }), mat(o.border));
-      skirt.add(band);
-      if (bigSkirt) { const b2 = new THREE.Mesh(geo("band2", () => lathe([[18.5, -18], [19.5, -18], [20.2, -24], [19.2, -24]], 22)), mat("#c8302a")); skirt.add(b2); }
+      const bh = o.id === "kasavu" || o.id === "groom" || saree ? 6 : 3;
+      skirt.add(new THREE.Mesh(geo("band" + key + bh, () => { const c = lathe([[rr - 0.4, bottom + bh], [rr + 0.3, bottom + bh], [rr + 0.3, bottom + 0.2]], 26); c.scale(xs, 1, 1); return c; }), mat(o.border)));
+      if (bigSkirt) skirt.add(new THREE.Mesh(geo("band2", () => lathe([[18.5, -18], [19.5, -18], [20.2, -24], [19.2, -24]], 22)), mat("#c8302a")));
+      if (saree) {
+        // front pleats: a fan of narrow folds below the navel
+        for (let k = -2; k <= 2; k++) { const pl = new THREE.Mesh(geo("pleat", () => { const c = new THREE.BoxGeometry(0.8, 38, 2.2); c.translate(0, -21, 0); return c; }), mat(tint(o.bottom, 0.92))); pl.position.set(9.4 + Math.abs(k) * -0.4, 0, k * 2.3); pl.rotation.z = 0.07; skirt.add(pl); }
+      }
     }
   }
-
-  // ---- torso ----
-  const torso = new THREE.Group(); torso.position.y = HIP_Y; g.add(torso);
-  const chest = S(new THREE.Mesh(geo("torso", () => { const c = lathe([[10.6, 0], [10.1, 5], [10.6, 11], [12.4, 19], [13.2, 24], [12.6, 27.5], [9, 29.5], [3.6, 30.6], [0.1, 30.8]], 22); c.scale(0.64, 1, 1); return c; }), o.face && o.id === "pulikali" ? topMat : topMat));
-  torso.add(chest);
-  if (o.belly) { const b = S(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), topMat)); b.scale.set(0.75, 0.85, 1); b.position.set(4.5, 9, 0); torso.add(b); const nav = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), mat("#1b1b1b")); nav.position.set(12, 9, 0); torso.add(nav); }
-  if (o.belt) { const belt = new THREE.Mesh(geo("belt", () => { const c = new THREE.CylinderGeometry(11, 11, 3.2, 20); c.scale(0.68, 1, 1); return c; }), mat("#3a2a1a")); belt.position.y = 2.2; torso.add(belt); const buckle = new THREE.Mesh(new THREE.BoxGeometry(1, 2.6, 3.4), mat("#d9b34a")); buckle.position.set(7.6, 2.2, 0); torso.add(buckle); }
-  if (o.shawl) { for (const side of [1, -1]) { const sh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 30, 5.5), mat(o.shawl)); sh.position.set(side * 7.4, 16, -1); sh.rotation.x = -0.62 * side; g.add(sh); sh.position.y += HIP_Y; } }
-  else if (!o.crown) {
-    // the player's colour: a thorthu (towel) over the left shoulder
-    const tw = mat(color);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 6.5), tw); top.position.set(0, 28.6, -8.6); top.rotation.x = 0.35;
-    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 18, 6), tw); fr.position.set(7.4, 19.5, -8.4); fr.rotation.z = -0.08;
-    const bk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 16, 6), tw); bk.position.set(-7.4, 20.5, -8.4);
-    torso.add(top, fr, bk);
+  if (churidar) {
+    // knee-length kurta over the leggings
+    const kurta = new THREE.Group(); kurta.position.y = 2; hips.add(kurta); skirt = kurta;
+    kurta.add(S(new THREE.Mesh(geo("kurta", () => { const c = lathe([[10.6, 0], [11.6, -8], [12.8, -18], [13.6, -24], [0.1, -24.2]], 22); c.scale(0.8, 1, 1); return c; }), topMat)));
+    kurta.add(new THREE.Mesh(geo("kurtahem", () => { const c = lathe([[13.3, -21.5], [13.9, -21.5], [13.9, -24]], 22); c.scale(0.8, 1, 1); return c; }), mat(tint(o.top, 0.75))));
   }
-  if (outfitId === "jersey") { const num = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 7), mat("#1f4fa3")); num.position.set(-8.3, 18, 0); torso.add(num); }
+
+  // ---------------- torso ----------------
+  const torso = new THREE.Group(); torso.position.y = HIP_Y; g.add(torso);
+  const torsoProf = female
+    ? [[10.4, 0], [9.0, 6], [9.2, 11], [11.0, 17], [11.4, 21], [11.2, 24], [10.2, 27.2], [8.2, 29.4], [4.4, 30.8], [0.1, 31.1]]
+    : [[10.5, 0], [10.0, 5], [10.3, 10], [11.6, 16], [12.8, 21], [13.1, 24.5], [12.2, 27.6], [9.6, 29.7], [5.0, 31], [0.1, 31.3]];
+  const torsoG = geo("torso" + female, () => { const c = lathe(torsoProf, 24); c.scale(female ? 0.6 : 0.62, 1, 1); return c; });
+  const upperBare = banian;               // banian: skin shows above the chest
+  torso.add(S(new THREE.Mesh(torsoG, upperBare ? paint : o.id === "pulikali" ? topMat : topMat)));
+  if (banian) {
+    // the banian: covers belly and chest, two straps over the shoulders
+    const bm = topMat;
+    torso.add(S(new THREE.Mesh(geo("banian", () => { const c = lathe(torsoProf.filter(([, y]) => y <= 27.6).map(([r, y]) => [r + 0.25, y]), 24); c.scale(0.62, 1, 1); return c; }), bm)));
+    for (const z of [-6.6, 6.6]) torso.add(ribbon([[7.4, 26.5, z], [5.2, 29.6, z * 1.04], [0, 31.4, z * 1.07], [-5.2, 29.6, z * 1.04], [-7.4, 26.5, z]], 2.4, bm));
+  }
+  if (female) for (const z of [-3.7, 3.7]) { const b = S(new THREE.Mesh(geo("bust", () => new THREE.SphereGeometry(4.3, 12, 10)), topMat)); b.scale.set(0.62, 0.78, 0.92); b.position.set(4.2, 19.6, z); torso.add(b); }
+  if (shirt) {
+    // collar, button line and a pocket
+    const collar = new THREE.Mesh(geo("collar", () => { const c = new THREE.TorusGeometry(4.6, 1.1, 6, 16, Math.PI * 1.55); c.rotateX(Math.PI / 2); c.rotateY(Math.PI * 0.27 + Math.PI / 2); c.translate(0, 30.4, 0); return c; }), topMat);
+    torso.add(collar);
+    torso.add(new THREE.Mesh(geo("placket", () => { const c = lathe(torsoProf.filter(([, y]) => y >= 1 && y <= 29).map(([r, y]) => [r + 0.22, y]), 2, Math.PI / 2 - 0.05, 0.1); c.scale(0.62, 1, 1); return c; }), mat(tint(o.top, 0.85))));
+    for (let y = 6; y <= 26; y += 5) { const b = new THREE.Mesh(geo("button", () => new THREE.SphereGeometry(0.45, 6, 4)), mat("#f2efe6")); const r = torsoProf.reduce((a, [rr, yy]) => (Math.abs(yy - y) < Math.abs(a[1] - y) ? [rr, yy] : a), [0, 0])[0]; b.position.set(r * 0.62 + 0.45, y, 0); torso.add(b); }
+    torso.add(new THREE.Mesh(geo("pocket", () => { const c = lathe(torsoProf.filter(([, y]) => y >= 16 && y <= 23).map(([r, y]) => [r + 0.2, y]), 2, Math.PI / 2 - 0.62, 0.3); c.scale(0.62, 1, 1); return c; }), mat(tint(o.top, 0.88))));
+  }
+  if (o.belly) { const b = S(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), topMat)); b.scale.set(0.75, 0.85, 1); b.position.set(4.5, 9, 0); torso.add(b); const nav = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), mat("#1b1b1b")); nav.position.set(12, 9, 0); torso.add(nav); }
+  if (o.belt) { const belt = new THREE.Mesh(geo("belt", () => { const c = new THREE.CylinderGeometry(10.9, 10.9, 3.2, 20); c.scale(0.68, 1, 1); return c; }), mat("#3a2a1a")); belt.position.y = 1.6; torso.add(belt); const buckle = new THREE.Mesh(new THREE.BoxGeometry(1, 2.6, 3.4), mat("#d9b34a")); buckle.position.set(7.5, 1.6, 0); torso.add(buckle); }
+  if (o.id === "police") for (const z of [-9.5, 9.5]) { const ep = new THREE.Mesh(new THREE.BoxGeometry(6, 0.9, 3), mat("#5b4a24")); ep.position.set(0, 29.6, z); ep.rotation.x = z > 0 ? -0.35 : 0.35; torso.add(ep); }
+  if (o.shawl) torso.add(ribbon([[7.4, 6, 8], [8.2, 14, 4], [7.6, 22, -2], [5, 28.6, -7.5], [0, 31, -9.6], [-5, 28.6, -8.2], [-7.8, 20, -6], [-7.6, 10, -2]], 6, mat(o.shawl)));
+  else if (saree) torso.add(ribbon([[8.4, 1, 8.5], [9.2, 9, 5.5], [8.4, 18, 0], [6.4, 26, -6.5], [0, 31.2, -9.4], [-6.4, 26, -9], [-8.6, 12, -8.5], [-9.2, -4, -8], [-9.6, -18, -7.5]], 9, mat(o.top)));
+  else if (churidar) torso.add(ribbon([[6.5, 27, 7.6], [8.6, 22, 6], [9.2, 17, 0], [8.6, 22, -6], [6.5, 27, -7.6], [0, 30.8, -9.2], [-6.5, 27, -7.8], [-8.6, 12, -7.2], [-8.8, -2, -6.8]], 7, mat(o.dupatta || "#ffffff")));
+  else if (!o.crown && !female) {
+    // the player's colour: a thorthu draped over the left shoulder, front and back
+    torso.add(ribbon([[8.2, 8, -8.2], [8.6, 18, -8.8], [7.4, 26, -9.4], [3.4, 30.9, -9.8], [-3.4, 30.9, -9.8], [-7.4, 26, -9.4], [-8.6, 18, -8.8], [-8.2, 10, -8.2]], 7.2, mat(color)));
+  }
+  if (outfitId === "jersey") { const num = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 7), mat("#1f4fa3")); num.position.set(-8.2, 18, 0); torso.add(num); }
   if (o.chain) { const ch = new THREE.Mesh(new THREE.TorusGeometry(6, 0.8, 6, 18), mat("#e0b23a")); ch.rotation.x = Math.PI / 2; ch.rotation.y = 0.45; ch.scale.set(0.9, 1.25, 1); ch.position.set(3.4, 25.5, 0); torso.add(ch); }
   if (o.garland) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(1.9, 6, 5), mat(i % 2 ? "#ffffff" : "#f08a24")); f.position.set(Math.cos(a) * 8.5 + 1, 26 + Math.sin(a) * 1.5 - (Math.cos(a) > 0 ? Math.cos(a) * 9 : 0), Math.sin(a) * 11); torso.add(f); } }
   if (o.tail) { const t = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 30, 6), topMat); t.position.set(-13, 0, 0); t.rotation.z = -0.9; torso.add(t); const tip = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 6), mat("#1b1b1b")); tip.position.set(-25, 9, 0); torso.add(tip); }
   if (o.longHair) { const hr = S(new THREE.Mesh(new THREE.BoxGeometry(5, 40, 17), mat("#111111"))); hr.position.set(-8, 16, 0); torso.add(hr); }
+  if (female) {
+    // a long plait down the back with jasmine at the top
+    for (let k = 0; k < 7; k++) { const pb = new THREE.Mesh(geo("plait", () => { const c = new THREE.SphereGeometry(2.3, 8, 6); c.scale(0.9, 1.3, 0.9); return c; }), black); pb.position.set(-8.2 - k * 0.15, 31 - k * 4.2, 0); pb.scale.setScalar(1 - k * 0.07); torso.add(pb); }
+    for (let k = 0; k < 6; k++) { const fl = new THREE.Mesh(geo("jas", () => new THREE.SphereGeometry(1, 6, 4)), mat("#fffdf2")); fl.position.set(-8.6, 33 - k * 1.2, -3 + k * 1.2); torso.add(fl); }
+  }
 
-  // ---- arms ----
-  const upG = geo("uparm", () => { const c = new THREE.CapsuleGeometry(3.3, 10, 4, 10); c.translate(0, -7.2, 0); return c; });
-  const sleeveG = geo("sleeve", () => { const c = new THREE.CylinderGeometry(4.1, 3.9, 8, 12); c.translate(0, -3.6, 0); return c; });
-  const foreG = geo("forearm", () => { const c = new THREE.CapsuleGeometry(2.8, 9.5, 4, 10); c.translate(0, -6.4, 0); return c; });
-  const handG = geo("hand", () => { const c = new THREE.SphereGeometry(2.7, 10, 8); c.scale(0.8, 1.15, 0.6); c.translate(0.4, -14.6, 0); return c; });
-  const armSkin = paint;
+  // ---------------- arms ----------------
+  const fs = female ? 0.9 : 1;
+  const upG = geo("uparm" + female, () => { const c = new THREE.CylinderGeometry(3.5 * fs, 3.0 * fs, 14.4, 10); c.translate(0, -7.3, 0); return c; });
+  const deltG = geo("delt" + female, () => { const c = new THREE.SphereGeometry(4.3 * fs, 12, 8); c.scale(1, 1.05, 0.95); return c; });
+  const sleeveG = geo("sleeve" + female, () => { const c = new THREE.CylinderGeometry(4.5 * fs, 4.1 * fs, 8, 12); c.translate(0, -3.4, 0); return c; });
+  const elbowG = geo("elbow" + female, () => new THREE.SphereGeometry(2.98 * fs, 10, 8));
+  const foreG = geo("fore" + female, () => { const c = new THREE.CylinderGeometry(2.95 * fs, 2.15 * fs, 12.6, 10); c.translate(0, -6.3, 0); return c; });
+  const handG = geo("hand" + female, () => { const c = new THREE.SphereGeometry(2.6 * fs, 10, 8); c.scale(0.85, 1.3, 0.48); c.translate(0.2, -14.6, 0); return c; });
+  const thumbG = geo("thumb" + female, () => { const c = new THREE.CapsuleGeometry(0.62 * fs, 2.2, 3, 6); c.rotateZ(0.5); c.translate(1.8, -13.6, 0); return c; });
+  const armUp = sleeves === 2 ? topMat : paint, armLow = sleeves === 2 ? topMat : paint;
   const mkArm = (z) => {
     const arm = new THREE.Group(); arm.position.set(0, HIP_Y + 26.2, z); g.add(arm);
-    arm.add(S(new THREE.Mesh(upG, sleeves === 2 ? topMat : armSkin)));
+    arm.add(S(new THREE.Mesh(deltG, sleeves >= 1 ? topMat : banian ? paint : paint)));
+    arm.add(S(new THREE.Mesh(upG, armUp)));
     if (sleeves === 1) arm.add(S(new THREE.Mesh(sleeveG, topMat)));
     const elbow = new THREE.Group(); elbow.position.y = -14.6; arm.add(elbow);
-    elbow.add(S(new THREE.Mesh(foreG, sleeves === 2 ? topMat : armSkin)));
-    elbow.add(S(new THREE.Mesh(handG, armSkin)));
+    elbow.add(new THREE.Mesh(elbowG, armUp));
+    elbow.add(S(new THREE.Mesh(foreG, armLow)));
+    if (sleeves === 2) elbow.add(new THREE.Mesh(geo("cuff", () => { const c = new THREE.CylinderGeometry(2.5, 2.5, 1.6, 10); c.translate(0, -12, 0); return c; }), mat(tint(o.top, 0.8))));
+    elbow.add(S(new THREE.Mesh(handG, paint)));
+    const th = new THREE.Mesh(thumbG, paint); th.position.z = z > 0 ? -0.9 : 0.9; elbow.add(th);
+    if (female) { const bang = new THREE.Mesh(geo("bangle", () => { const c = new THREE.TorusGeometry(2.5, 0.42, 5, 12); c.rotateX(Math.PI / 2); c.translate(0, -11.8, 0); return c; }), mat("#e0b23a")); elbow.add(bang); }
     return { arm, elbow };
   };
-  const AL = mkArm(-13.4), AR = mkArm(13.4);
+  const AL = mkArm(-shW), AR = mkArm(shW);
 
-  // ---- neck & head ----
-  const neck = S(new THREE.Mesh(geo("neck", () => new THREE.CylinderGeometry(3.1, 3.5, 7, 10)), paint)); neck.position.y = HIP_Y + 31.5; g.add(neck);
+  // ---------------- neck & head ----------------
+  const neck = S(new THREE.Mesh(geo("neck", () => new THREE.CylinderGeometry(3.0, 3.6, 7.5, 12)), paint)); neck.position.y = HIP_Y + 31.6; g.add(neck);
   const headSpace = new THREE.Group(); headSpace.position.set(0.6, HEAD_Y, 0); headSpace.scale.setScalar(HEAD_S); g.add(headSpace);
   const hs = (mesh, x, y, z = 0) => { mesh.position.set(x, y - 78, z); headSpace.add(mesh); return mesh; };
   const faceMat = o.face ? mat(o.face) : skin;
-  const head = S(new THREE.Mesh(geo("head", () => { const c = new THREE.SphereGeometry(10, 22, 16); c.scale(0.94, 1.1, 0.86); return c; }), faceMat));
-  hs(head, 0, 78);
-  const jaw = new THREE.Mesh(geo("jaw", () => { const c = new THREE.SphereGeometry(6.6, 14, 10); c.scale(0.9, 0.75, 1.05); return c; }), faceMat); hs(jaw, 3.4, 72.5);
-  for (const z of [-8.4, 8.4]) { const ear = new THREE.Mesh(geo("ear", () => { const c = new THREE.SphereGeometry(2.4, 8, 6); c.scale(0.55, 1, 0.45); return c; }), faceMat); hs(ear, 0, 77.5, z); }
-  const nose = new THREE.Mesh(geo("nose", () => { const c = new THREE.ConeGeometry(1.6, 4.6, 6); c.rotateZ(-Math.PI / 2 + 0.25); return c; }), faceMat); hs(nose, 9.6, 77);
+  hs(S(new THREE.Mesh(geo("head", () => { const c = new THREE.SphereGeometry(10, 24, 18); c.scale(0.94, 1.1, 0.86); return c; }), faceMat)), 0, 78);
+  hs(new THREE.Mesh(geo("jaw" + female, () => { const c = new THREE.SphereGeometry(6.6, 16, 12); c.scale(0.9, female ? 0.7 : 0.78, female ? 0.95 : 1.06); return c; }), faceMat), 3.4, 72.6);
+  for (const z of [-8.3, 8.3]) hs(new THREE.Mesh(geo("ear", () => { const c = new THREE.SphereGeometry(2.4, 8, 6); c.scale(0.5, 1, 0.42); return c; }), faceMat), 0, 77.3, z);
+  // nose: bridge, tip and the two nostril wings
+  hs(new THREE.Mesh(geo("nosebr", () => { const c = new THREE.BoxGeometry(1.6, 4.6, 1.6); c.rotateZ(-0.32); return c; }), faceMat), 8.9, 77.6);
+  hs(new THREE.Mesh(geo("nosetip", () => new THREE.SphereGeometry(1.35, 10, 8)), faceMat), 9.9, 75.8);
+  for (const z of [-1.25, 1.25]) hs(new THREE.Mesh(geo("nostril", () => { const c = new THREE.SphereGeometry(1, 8, 6); c.scale(0.8, 0.75, 0.9); return c; }), faceMat), 9.3, 75.4, z);
   if (!o.mask) {
-    for (const z of [-3.3, 3.3]) {
-      hs(new THREE.Mesh(geo("eyeW", () => new THREE.SphereGeometry(1.7, 10, 8)), mat("#f6f1e8")), 7.6, 79.6, z);
-      hs(new THREE.Mesh(geo("iris", () => new THREE.SphereGeometry(1.05, 8, 6)), mat("#2a1a10")), 8.95, 79.6, z);
-      const brow = hs(new THREE.Mesh(geo("brow", () => new THREE.BoxGeometry(1.2, 1, 4.2)), black), 8.4, 82.6, z); brow.rotation.x = z > 0 ? -0.12 : 0.12;
+    for (const z of [-3.25, 3.25]) {
+      hs(new THREE.Mesh(geo("eyeW", () => { const c = new THREE.SphereGeometry(1.55, 12, 8); c.scale(0.55, 0.78, 1); return c; }), mat("#f3eee4")), 8.05, 79.5, z);
+      hs(new THREE.Mesh(geo("iris", () => { const c = new THREE.SphereGeometry(0.98, 10, 8); c.scale(0.45, 1, 1); return c; }), mat("#24160d")), 8.68, 79.45, z);
+      hs(new THREE.Mesh(geo("glint", () => new THREE.SphereGeometry(0.24, 6, 4)), mat("#ffffff")), 9.05, 79.85, z - 0.25);
+      // upper eyelid: a skin cap over the top of the eye so it looks calm, not goggly
+      const lid = hs(new THREE.Mesh(geo("lid", () => { const c = new THREE.SphereGeometry(1.72, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.4); c.scale(0.62, 0.8, 1.06); return c; }), faceMat), 8.0, 79.55, z); lid.rotation.z = -0.35;
+      if (female) hs(new THREE.Mesh(geo("lash", () => { const c = new THREE.CapsuleGeometry(0.28, 2.6, 3, 5); c.rotateX(Math.PI / 2); return c; }), black), 8.6, 80.5, z);
+      const brow = hs(new THREE.Mesh(geo("brow" + female, () => { const c = new THREE.CapsuleGeometry(female ? 0.35 : 0.55, 3.2, 3, 6); c.rotateX(Math.PI / 2); return c; }), black), 8.55, 82.4, z);
+      brow.rotation.x = z > 0 ? -0.16 : 0.16;
     }
-    hs(new THREE.Mesh(geo("mouth", () => new THREE.BoxGeometry(1, 0.9, 4.4)), mat("#5a2a20")), 8.7, 72.6);
+    hs(new THREE.Mesh(geo("lipU", () => { const c = new THREE.CapsuleGeometry(0.5, 3.0, 3, 6); c.rotateX(Math.PI / 2); return c; }), mat(female ? "#9a3a3a" : "#5e2c22")), 8.85, 73.5);
+    hs(new THREE.Mesh(geo("lipL", () => { const c = new THREE.CapsuleGeometry(0.62, 2.6, 3, 6); c.rotateX(Math.PI / 2); return c; }), mat(female ? "#a84444" : "#6e3428")), 8.6, 72.6);
+  }
+  if (female) {
+    hs(new THREE.Mesh(geo("bindi", () => new THREE.SphereGeometry(0.5, 6, 4)), mat("#c8202a")), 9.15, 82.2);
+    for (const z of [-8.4, 8.4]) hs(new THREE.Mesh(geo("ering", () => new THREE.SphereGeometry(0.85, 6, 4)), mat("#e0b23a")), 0.6, 74.2, z);
   }
   if (o.crown) {
     const halo = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 24), mat("#e0b23a")); halo.rotation.z = Math.PI / 2; hs(halo, -6, 86);
@@ -157,13 +268,23 @@ export function buildPerson(outfitId, color, glasses) {
     hs(new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 14, 12), mat("#e0b23a")), 0, 92);
     hs(new THREE.Mesh(new THREE.ConeGeometry(5, 10, 10), mat("#c8302a")), 0, 104);
     const chutti = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 16, Math.PI), mat("#ffffff")); chutti.rotation.set(0, Math.PI / 2, Math.PI); hs(chutti, 5, 75);
-    hs(new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 5), mat("#c8302a")), 9.8, 73);
+  } else if (female) {
+    // hair parted in the middle, smooth over the head and tied back
+    const hair = new THREE.Mesh(geo("fhair", () => new THREE.SphereGeometry(10.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9)), black);
+    hair.scale.set(0.97, 1.08, 0.92); hair.rotation.z = 0.42; hs(hair, -0.8, 79);
+    hs(new THREE.Mesh(geo("fback", () => { const c = new THREE.SphereGeometry(9.8, 14, 10); c.scale(0.72, 1.0, 0.9); return c; }), black), -3.4, 76.4);
+    hs(new THREE.Mesh(geo("part", () => new THREE.BoxGeometry(5, 0.4, 0.5)), mat("#c8202a")), 6, 88.8);
   } else {
-    // short black hair, a little longer at the back; Kerala moustache
-    const hair = new THREE.Mesh(geo("hair", () => new THREE.SphereGeometry(10.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.05)), black);
-    hair.scale.set(0.95, 1.05, 0.9); hair.rotation.z = 0.32; hs(hair, -1.2, 79.3);
-    const back = new THREE.Mesh(geo("hairback", () => { const c = new THREE.SphereGeometry(9.6, 14, 10); c.scale(0.7, 0.95, 0.88); return c; }), black); hs(back, -3.6, 76.8);
-    if (!o.beard && !o.mask && !o.longHair) hs(new THREE.Mesh(geo("stache", () => { const c = new THREE.CapsuleGeometry(0.9, 4.6, 3, 6); c.rotateX(Math.PI / 2); return c; }), black), 9.1, 74.6);
+    // short hair with a little volume at the front, sideburns; the Kerala moustache
+    const hair = new THREE.Mesh(geo("hair", () => new THREE.SphereGeometry(10.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2.05)), black);
+    hair.scale.set(0.96, 1.06, 0.9); hair.rotation.z = 0.3; hs(hair, -1.1, 79.4);
+    hs(new THREE.Mesh(geo("quiff", () => { const c = new THREE.SphereGeometry(6, 12, 8); c.scale(0.75, 0.42, 1.25); return c; }), black), 4.6, 87.6);
+    hs(new THREE.Mesh(geo("hairback", () => { const c = new THREE.SphereGeometry(9.6, 14, 10); c.scale(0.7, 0.95, 0.88); return c; }), black), -3.6, 76.8);
+    for (const z of [-8.35, 8.35]) hs(new THREE.Mesh(geo("burn", () => new THREE.BoxGeometry(2.2, 4.2, 0.8)), black), 2.6, 78, z);
+    if (!o.beard && !o.mask && !o.longHair) {
+      const st = hs(new THREE.Mesh(geo("stache2", () => { const c = new THREE.TorusGeometry(2.3, 0.78, 6, 12, Math.PI); c.rotateY(Math.PI / 2); c.scale(1, 0.55, 1.05); return c; }), black), 9.3, 73.2);
+      void st;
+    }
   }
   if (o.cap) { hs(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 6, 16), mat(o.cap)), 0, 88); hs(new THREE.Mesh(new THREE.BoxGeometry(8, 1.5, 16), mat("#1b1b1b")), 10, 85.5); }
   if (o.mask) hs(new THREE.Mesh(new THREE.CylinderGeometry(10.6, 10.6, 4.5, 16), mat("#111111")), 0, 79.5);
@@ -176,7 +297,7 @@ export function buildPerson(outfitId, color, glasses) {
   const ex = new Set(SK.parseExtras(glasses));
   const hatY = o.toque ? 118 : o.crown ? 110 : o.headload ? 104 : o.cap ? 92 : 87;
   const put = (gm, c, x, y, z = 0) => hs(new THREE.Mesh(gm, mat(c)), x, y, z);
-  if (ex.has("glasses")) { put(new THREE.BoxGeometry(1.6, 3.6, 15), "#111", 9.2, 80); put(new THREE.BoxGeometry(1, 0.8, 18), "#111", 8.6, 81.4); }
+  if (ex.has("glasses")) { put(new THREE.BoxGeometry(1.6, 3.6, 15), "#111", 9.4, 80); put(new THREE.BoxGeometry(1, 0.8, 18), "#111", 8.8, 81.4); }
   if (ex.has("mesha")) { for (const s2 of [-1, 1]) { const m = put(new THREE.CapsuleGeometry(1.8, 9, 4, 8), "#1b1410", 9.8, 74.5, s2 * 5.5); m.rotation.x = s2 * 1.25; put(new THREE.SphereGeometry(1.9, 6, 5), "#1b1410", 9.4, 77, s2 * 11); } }
   if (ex.has("thorthu")) { put(new THREE.CylinderGeometry(11.3, 11.3, 5, 16), "#f4f1e6", 0, 84); put(new THREE.CylinderGeometry(11.5, 11.5, 1.4, 16), "#d62839", 0, 82); const k = put(new THREE.BoxGeometry(5, 8, 6), "#f4f1e6", -12, 84); k.rotation.z = 0.5; }
   if (ex.has("panayola")) { put(new THREE.ConeGeometry(24, 14, 16), "#d8b56a", 0, hatY + 6); put(new THREE.CylinderGeometry(24.5, 24.5, 1.2, 16), "#a8853a", 0, hatY - 0.5); }
@@ -184,7 +305,6 @@ export function buildPerson(outfitId, color, glasses) {
   if (ex.has("kuda")) { put(new THREE.SphereGeometry(26, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), "#d62839", 0, hatY + 6); put(new THREE.SphereGeometry(26.3, 16, 6, 0, Math.PI * 2, Math.PI / 4, Math.PI / 30), "#f2c12e", 0, hatY + 6); put(new THREE.CylinderGeometry(1, 1, 16, 6), "#2b2b2b", 0, hatY + 2); put(new THREE.CylinderGeometry(11.3, 11.3, 2, 14), "#2b2b2b", 0, hatY - 4); }
   if (ex.has("mullappoo")) { for (let i = 0; i < 9; i++) { const a = -1.2 + (i / 8) * 2.4; put(new THREE.SphereGeometry(2.1, 6, 5), "#fffdf2", -10.5 + Math.abs(a) * 1.5, 82 - Math.abs(a) * 4, Math.sin(a) * 9); } }
   if (ex.has("rudraksham")) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const b = new THREE.Mesh(new THREE.SphereGeometry(1.5, 6, 5), mat("#5a2a12")); b.position.set(Math.cos(a) * 8 + 1, 25.5 - (Math.cos(a) > 0 ? Math.cos(a) * 8 : 0), Math.sin(a) * 10.5); torso.add(b); } }
-  // birds sit on the shoulders (body space)
   const bird = (z, body, headC, beak, extra) => {
     const bg = new THREE.Group(); bg.position.set(-1, HIP_Y + 30, z); g.add(bg);
     const add2 = (gm, c, x, y) => { const m = new THREE.Mesh(gm, mat(c)); m.position.set(x, y, 0); bg.add(m); return m; };
@@ -193,14 +313,52 @@ export function buildPerson(outfitId, color, glasses) {
     const bk = add2(new THREE.ConeGeometry(1.2, 3.2, 6), beak, 7.8, 7.9); bk.rotation.z = -Math.PI / 2;
     const tail = add2(new THREE.ConeGeometry(2, 8, 6), extra || body, -7, 5); tail.rotation.z = Math.PI / 2 + 0.5;
   };
-  if (ex.has("kozhi")) { bird(13, "#f4f1e6", "#f4f1e6", "#f08a24", "#3a2a1a"); }
-  if (ex.has("thatha")) bird(-13, "#3fae4a", "#3fae4a", "#d62839", "#2f7fd0");
-  // seeker headband (hide & seek)
+  if (ex.has("kozhi")) bird(shW, "#f4f1e6", "#f4f1e6", "#f08a24", "#3a2a1a");
+  if (ex.has("thatha")) bird(-shW, "#3fae4a", "#3fae4a", "#d62839", "#2f7fd0");
   const band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 16), mat("#d6362b")); band.visible = false; hs(band, 0, 82);
   g.userData.band = band;
-  g.userData.rig = { hips, torso, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow, head: headSpace, neck, skirt, phase: 0, amt: 0, thighs: [L.thigh, R.thigh], shins: [L.shin, R.shin], lowMat, wrap: wrap || gown || bigSkirt };
+  band.userData.keep = true;
+  if (opts.seat) L.thigh.userData.keep = R.thigh.userData.keep = L.shin.userData.keep = R.shin.userData.keep = true;
+  g.userData.rig = { hips, torso, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow, head: headSpace, neck, skirt, phase: 0, amt: 0, thighs: [L.thigh, R.thigh], shins: [L.shin, R.shin], lowMat, wrap: wrap || gown || bigSkirt, female };
   poseRig(g.userData.rig, 0, 0, false);
+  if (!opts.noCompact) compactModel(g);
   return g;
+}
+
+// ---- fewer draw calls: inside every joint, all the plain-coloured parts become one mesh ----
+// (a person goes from ~70 meshes to ~14). Textured cloth, the seeker band and the leg parts
+// that change colour when sitting stay separate.
+const vcMats = {};
+const vcMat = (side) => vcMats[side] || (vcMats[side] = Object.assign(new THREE.MeshLambertMaterial({ vertexColors: true, side }), { userData: { shared: true } }));
+export function compactModel(root, skip = () => false) {
+  const groups = [];
+  root.traverse((o) => { if (!o.isMesh || o === root) groups.push(o); });
+  for (const parent of groups) {
+    const kids = parent.children.filter((c) => c.isMesh && !c.children.length && !c.userData.keep && !skip(c) && c.material && c.material.isMeshLambertMaterial && !c.material.map && !c.material.transparent && !c.material.vertexColors && c.material.emissive.getHex() === 0);
+    const bySide = new Map();
+    for (const c of kids) { const k = c.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(c); }
+    for (const [side, list] of bySide) {
+      if (list.length < 2) continue;
+      const geos = [];
+      let cast = false;
+      for (const c of list) {
+        c.updateMatrix();
+        let gm = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+        for (const k of Object.keys(gm.attributes)) if (k !== "position" && k !== "normal") gm.deleteAttribute(k);
+        if (!gm.attributes.normal) gm.computeVertexNormals();
+        gm.applyMatrix4(c.matrix);
+        const n = gm.attributes.position.count, col = new Float32Array(n * 3), cc = c.material.color;
+        for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; }
+        gm.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        geos.push(gm); cast = cast || c.castShadow;
+        parent.remove(c);
+      }
+      const merged = mergeGeometries(geos, false); geos.forEach((x) => x.dispose());
+      const m = new THREE.Mesh(merged, vcMat(side)); m.castShadow = cast; m.userData.compact = true;
+      parent.add(m);
+    }
+  }
+  return root;
 }
 
 // Walk cycle: `phase` advances with distance walked, `amt` 0..1 is how much we're walking
@@ -208,7 +366,7 @@ export function buildPerson(outfitId, color, glasses) {
 function poseRig(r, phase, amt, armed) {
   const s = Math.sin(phase), c = Math.cos(phase);
   // shorter steps inside a mundu or a long skirt, so knees don't poke through the cloth
-  const la = r.skirt ? 0.26 : 0.52, ka = r.skirt ? 0.35 : 0.85;
+  const la = r.skirt ? 0.19 : 0.52, ka = r.skirt ? 0.22 : 0.85;
   r.legL.rotation.z = s * la * amt;
   r.legR.rotation.z = -s * la * amt;
   r.kneeL.rotation.z = -(0.06 + Math.max(0, c) * ka * amt);
