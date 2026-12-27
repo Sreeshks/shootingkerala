@@ -78,7 +78,7 @@ function render() {
   $("#couponIn").value = coupon;
   document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
   const byPrice = (a, b) => a.price - b.price;
-  const list = tab === "guns" ? Object.values(SK.WEAPONS).sort(byPrice).map((w) => card("w", w))
+  const list = tab === "guns" ? Object.values(SK.WEAPONS).filter((w) => !w.hidden).sort(byPrice).map((w) => card("w", w))
     : tab === "dress" ? Object.values(SK.OUTFITS).filter((o) => !o.hidden).sort(byPrice).map((o) => card("o", o))
       : Object.values(SK.EXTRAS).sort(byPrice).map((x) => card("g", x));
   $("#shopList").innerHTML = list.join("");

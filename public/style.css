@@ -1279,3 +1279,6 @@ body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-p
 .stars-hud.hot i.on { animation: starblink .5s steps(2) infinite; }
 @keyframes starblink { 50% { background: #f5c542; } }
 @media (pointer: coarse) and (orientation: landscape) { .stars-hud { top: 50px; right: 50%; transform: translateX(50%); } .stars-hud i { width: 16px; height: 16px; } }
+
+/* Adventure: coins live in the bottom row; the old items strip is not shown */
+#advItems { display: none !important; }

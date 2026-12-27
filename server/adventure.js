@@ -55,7 +55,7 @@ class AdventureRoom extends Room {
     this.tod = process.env.ADV_TOD ? +process.env.ADV_TOD : 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night); ADV_TOD for testing
     // three Kerala Express trains run the coastal line, stopping at every station
     const rwN = (this.map.railway || []).length;
-    this.trains = [0.05, 0.45, 0.8].map((f, k) => ({ u: f * Math.max(0, rwN - 1), dir: k % 2 ? -1 : 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2, lastStop: -1 }));
+    this.trains = [0.05, 0.3, 0.55, 0.8].map((f, k) => ({ u: f * Math.max(0, rwN - 1), dir: k % 2 ? -1 : 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2, lastStop: -1 }));
     this.train = this.trains[0];
     this.stationU = (this.map.stations || []).map((st) => {
       let best = 0, bd = Infinity;
@@ -179,6 +179,7 @@ class AdventureRoom extends Room {
   // E: do jail work if jailed, ignore if under arrest, else get out of a car, else portal/job/car
   useE(p) {
     if (p.arrested) return;
+    if (p.onTrain != null) { this.trainLeave(p.id); return; }
     if (p.jailUntil > Date.now()) { this.jailAction(p.id, "work"); return; }
     if (p.car) return this.toggleCar(p);
     if (this.portalAt(p)) return; // handled by portal_join on client
@@ -341,6 +342,7 @@ class AdventureRoom extends Room {
       if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
       if (p.jailUntil > 0 && now >= p.jailUntil) this.releaseJail(p, "time");
       const c = p.car && this.cars.find((q) => q.id === p.car);
+      if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
       if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
       if (c) {
         if (p.input.cs) this.acceptCarState(p, c, p.input.cs, now);
@@ -406,6 +408,7 @@ class AdventureRoom extends Room {
       }
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c) { p.x = c.x; p.y = c.y; }
+      if (p.onTrain != null) { const T = this.trains[p.onTrain]; if (T) { p.x = T.x - Math.cos(T.h) * 120; p.y = T.y - Math.sin(T.h) * 120; p.a = T.h; } }
       const moved = Math.hypot(p.x - p._px, p.y - p._py);
       p.moving = moved > 0.4;
       if (this.phase === "results") continue;
@@ -440,14 +443,14 @@ class AdventureRoom extends Room {
     for (const T of this.trains) {
       if (now >= T.waitUntil) {
         const before = T.u;
-        T.u += T.dir * dt * 2.2;                     // about 660 units a second
+        T.u += T.dir * dt * 4.4;                     // about 660 units a second
         if (T.u >= end) { T.u = end; T.dir = -1; T.waitUntil = now + 6000; T.lastStop = -1; }
         else if (T.u <= 0) { T.u = 0; T.dir = 1; T.waitUntil = now + 6000; T.lastStop = -1; }
         else {
           // stop at a station we just reached (not the one we're leaving)
           for (let k = 0; k < this.stationU.length; k++) {
             const su = this.stationU[k];
-            if (k !== T.lastStop && (before - su) * (T.u - su) <= 0) { T.u = su; T.waitUntil = now + 7000; T.lastStop = k; break; }
+            if (k !== T.lastStop && (before - su) * (T.u - su) <= 0) { T.u = su; T.waitUntil = now + 16000; T.lastStop = k; break; }
           }
         }
       }
@@ -456,6 +459,34 @@ class AdventureRoom extends Room {
       T.x = x0 + (x1 - x0) * f; T.y = y0 + (y1 - y0) * f;
       T.h = Math.atan2((y1 - y0) * T.dir, (x1 - x0) * T.dir);
     }
+  }
+
+  // get on a train standing at the platform, ride it, get off at any station it stops at
+  trainBoard(id) {
+    const p = this.players.get(id), now = Date.now();
+    if (!p || p.jailUntil > now || p.arrested || p.onTrain != null) return { ok: false };
+    const sts = this.map.stations || [];
+    let k = -1; sts.forEach((st, i) => { if (Math.hypot(st.x + 90 - p.x, st.y - p.y) < 330) k = i; });
+    if (k < 0) return { ok: false, why: "far" };
+    const ti = this.trains.findIndex((T) => now < T.waitUntil && T.lastStop === k);
+    if (ti < 0) return { ok: false, why: "none" };
+    if (p.car) this.toggleCar(p);
+    if (p.job) this.quitJob(p);
+    p.onTrain = ti;
+    this.emit({ type: "train_board", id: p.id, st: sts[k].name });
+    return { ok: true, st: sts[k].name };
+  }
+  trainLeave(id) {
+    const p = this.players.get(id), now = Date.now();
+    if (!p || p.onTrain == null) return { ok: false };
+    const T = this.trains[p.onTrain];
+    if (!(now < T.waitUntil) || T.lastStop < 0) return { ok: false, why: "moving" };
+    const st = this.map.stations[T.lastStop];
+    p.onTrain = null;
+    const pos = SK.resolveCircle(this.map, st.x + 85, st.y + rand(-80, 80), C.PLAYER_R);
+    p.x = pos.x; p.y = pos.y;
+    this.emit({ type: "train_off", id: p.id, st: st.name, ml: st.ml });
+    return { ok: true, st: st.name };
   }
 
   buyHouse(id, houseId) {
@@ -814,6 +845,8 @@ class AdventureRoom extends Room {
 
   addPlayer(info) {
     const p = super.addPlayer(info);
+    // walk about with free hands; Q brings out a gun
+    if (!p.bot) { p.loadout = ["kai", ...p.loadout.filter((w) => w !== "kai")]; p.wi = 0; p.weapon = "kai"; p.ammo = 99; p.ammoBy.kai = 99; }
     const saved = info && info.returnToken && this.savedAdventurers.get(info.returnToken);
     if (saved) {
       this.savedAdventurers.delete(info.returnToken);
@@ -941,11 +974,11 @@ class AdventureRoom extends Room {
     snap.mode = "adventure";
     const byId = this.players;
     const now = Date.now();
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; } }
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; if (q.onTrain != null) p.tn = q.onTrain; } }
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);
-    snap.trs = this.trains.map((T) => [Math.round(T.x), Math.round(T.y), +T.h.toFixed(2), now < T.waitUntil ? 1 : 0]);
+    snap.trs = this.trains.map((T) => [Math.round(T.x), Math.round(T.y), +T.h.toFixed(2), now < T.waitUntil ? 1 : 0, T.lastStop, T.dir, Math.max(0, Math.round((T.waitUntil - now) / 1000))]);
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;

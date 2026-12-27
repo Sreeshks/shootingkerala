@@ -25,6 +25,7 @@
 
   // price in coins (0 = free). pellets > 1 = shotgun spread; boom = explodes with this radius
   const WEAPONS = {
+    kai:     { id: "kai",     name: "Free hands",  ml: "കൈ",          emoji: "✋", price: 0, hidden: true, dmg: 8, interval: 650, mag: 99, reload: 400, speed: 1400, range: 70, spread: 0.2, melee: true, knock: 20, desc: "Nothing in your hands. Press Q for a gun" },
     pistol:  { id: "pistol",  name: "Pistol",      ml: "പിസ്റ്റൾ",   emoji: "🔫", price: 0,    dmg: 20, interval: 330,  mag: 12, reload: 1500, speed: 950,  range: 760,  spread: 0.035, desc: "Reliable starter gun" },
     chappal: { id: "chappal", name: "Chappal",     ml: "ചെരുപ്പ്",   emoji: "🩴", price: 50,   dmg: 35, interval: 650,  mag: 2,  reload: 1100, speed: 650,  range: 460,  spread: 0.02, thrown: true,  desc: "Throw your slipper. Hurts more than you think" },
     smg:     { id: "smg",     name: "SMG",         ml: "എസ്.എം.ജി",  emoji: "🔫", price: 150,  dmg: 12, interval: 95,   mag: 30, reload: 1900, speed: 1000, range: 650,  spread: 0.09,  desc: "Sprays bullets fast, short range" },
@@ -445,6 +446,16 @@
         (map.chayakkadas = map.chayakkadas || []).push({ x: cx, y: cy, w: cw, h: ch });
       }
       map.rects.push({ x: ox + 210, y: oy + 100, w: 64, h: 18, kind: "bench" });
+      // gun shop: open front to the north, a counter, the chettan behind it
+      {
+        const gx = ox + 320, gy = oy + 230, gw = 180, gh = 160;
+        map.rects.push({ x: gx, y: gy + gh - 14, w: gw, h: 14, kind: "tsr" });
+        map.rects.push({ x: gx, y: gy, w: 14, h: gh, kind: "tsr" });
+        map.rects.push({ x: gx + gw - 14, y: gy, w: 14, h: gh, kind: "tsr" });
+        map.rects.push({ x: gx + 25, y: gy + 50, w: gw - 50, h: 16, kind: "tsr" });
+        (map.gunshops = map.gunshops || []).push({ x: gx + gw / 2, y: gy + gh / 2, w: gw, h: gh, town: town.id });
+        map.stores.push({ id: map.stores.length, kind: "guns", x: gx + gw / 2, y: gy + 28, town: town.id });
+      }
       map.rects.push({ x: ox + 300, y: oy - 30, w: 60, h: 60, kind: "kinar" });
       map.stores.push({ id: map.stores.length, kind: "kada", x: ox + 125, y: oy - 95, town: town.id });
       map.stores.push({ id: map.stores.length, kind: "chaya", x: ox + 115, y: oy + 175, town: town.id });
@@ -1377,9 +1388,9 @@
       {
         // (the line itself was laid with the highways)
         map.stations = map.stationPlan.map(({ id, name, ml, x, y }) => {
-          map.flat.push({ x: x - 140, y: y - 160, w: 320, h: 320 });
-          map.floors.push({ x: x + 40, y: y - 120, w: 90, h: 240, kind: "stone" });
-          map.labels.push([x + 100, y - 140, `🚆 ${name}`]);
+          map.flat.push({ x: x - 220, y: y - 480, w: 620, h: 960 });
+          map.rects.push({ x: x + 158, y: y - 180, w: 200, h: 360, kind: "tsr", stn: id });
+          map.labels.push([x + 100, y - 520, `🚆 ${name}`]);
           return { id, name, ml, x, y };
         });
         const pumpAt = [];
@@ -1420,7 +1431,7 @@
           for (let px = x; px <= x + w; px += Math.max(20, w / 4)) for (let py = y; py <= y + h; py += Math.max(20, h / 4)) {
             if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 25) return false;
             if ((map.airports || []).some((ap) => px > ap.x - 440 && px < ap.x + 540 && py > ap.y - 1320 && py < ap.y + 1320)) return false;
-            if ((map.stations || []).some((st) => Math.abs(st.x - px) < 260 && Math.abs(st.y - py) < 320)) return false;
+            if ((map.stations || []).some((st) => px > st.x - 260 && px < st.x + 460 && Math.abs(st.y - py) < 520)) return false;
             if ((map.pumps || []).some((pm) => Math.hypot(pm.x - px, pm.y - py) < 240)) return false;
             if ((map.portals || []).some((pt) => Math.hypot(pt.x - px, pt.y - py) < 200)) return false;
             if (map.zoo && Math.abs(map.zoo.x - px) < 430 && Math.abs(map.zoo.y - py) < 370) return false;
@@ -1482,7 +1493,7 @@
         for (const r of map.roads) boxOut(r.x - 40, r.y - 40, r.x + r.w + 40, r.y + r.h + 40);
         for (const f of map.floors) if (!f.pts) boxOut(f.x - 30, f.y - 30, f.x + f.w + 30, f.y + f.h + 30);
         for (const ap of map.airports || []) boxOut(ap.x - 460, ap.y - 1340, ap.x + 560, ap.y + 1340);
-        for (const st of map.stations || []) boxOut(st.x - 280, st.y - 340, st.x + 280, st.y + 340);
+        for (const st of map.stations || []) boxOut(st.x - 280, st.y - 540, st.x + 480, st.y + 540);
         for (const pm of map.pumps || []) boxOut(pm.x - 240, pm.y - 240, pm.x + 240, pm.y + 240);
         for (const pt of map.portals || []) boxOut(pt.x - 210, pt.y - 210, pt.x + 210, pt.y + 210);
         for (const tw of map.towns) boxOut(tw.ox - 100, tw.oy - 440, tw.ox + 860, tw.oy + 440);

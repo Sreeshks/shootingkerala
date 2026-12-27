@@ -6,6 +6,8 @@ import { buildVehicle, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
+import { buildStation } from "./station3d.js";
+import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
 import { buildSites, buildFortWall } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
@@ -1169,15 +1171,8 @@ function buildWorld(map, decoys = false) {
       if (i % 20 === 19) flush();
     }
     flush();
-    // station platforms with a tin roof
-    for (const st of map.stations || []) {
-      const gy = SK.heightAt(map, st.x, st.y);
-      const plat = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(70, 16, 420), lambert("#c9b48f")))); plat.position.set(st.x + 70, gy + 8, st.y);
-      const edge = add(new THREE.Mesh(new THREE.BoxGeometry(8, 17, 420), lambert("#f2c12e"))); edge.position.set(st.x + 38, gy + 8.5, st.y);
-      const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(84, 6, 300), lambert("#b4472e")))); roof.position.set(st.x + 74, gy + 84, st.y);
-      for (const oz of [-130, -45, 45, 130]) { const post = add(new THREE.Mesh(new THREE.BoxGeometry(5, 68, 5), lambert("#2f3b45"))); post.position.set(st.x + 92, gy + 50, st.y + oz); }
-      const board = add(new THREE.Mesh(new THREE.BoxGeometry(4, 22, 120), lambert("#f2c12e"))); board.position.set(st.x + 110, gy + 64, st.y);
-    }
+    // big stations: two platforms, shelters, the station building, name boards and a foot over-bridge
+    for (const st of map.stations || []) add(buildStation(st, { tileMat, gy: SK.heightAt(map, st.x, st.y) }));
     // the trains: blue-and-cream engine + four coaches (they move, so they stay out of the bake)
     const mkTrain = () => {
       const tg = new THREE.Group();
@@ -1199,8 +1194,14 @@ function buildWorld(map, decoys = false) {
       tg.userData.keep = true; add(tg);
       return tg;
     };
-    for (let k = 0; k < 3; k++) world.trains.push(mkTrain());
+    for (let k = 0; k < 4; k++) world.trains.push(mkTrain());
     world.train = world.trains[0];
+  }
+  world.gunshops = [];
+  for (const gs of map.gunshops || []) {
+    const b = buildGunShop({ ...gs, rackGuns: ["pistol", "smg", "shotgun", "rifle", "sniper"] }, { gy: SK.heightAt(map, gs.x, gs.y) });
+    b.group.traverse((o) => { o.userData.keep = true; }); add(b.group);
+    world.gunshops.push({ ...gs, st: b.state });
   }
   if (!world.gpsBeam) {
     const gb = new THREE.Group();
@@ -1882,7 +1883,7 @@ class Avatar {
   }
 
   update(p, dt, isMe, leader, nowP) {
-    this.root.visible = !!p.al;
+    this.root.visible = !!p.al && p.tn == null;
     if (this.bubble) this.bubble.visible = performance.now() < this.bubbleUntil;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
@@ -1913,7 +1914,7 @@ class Avatar {
       this.body.visible = !dg;
     }
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
-    this.gun.visible = curMode !== "hide" && curMode !== "police" && !p.pr;
+    this.gun.visible = curMode !== "hide" && curMode !== "police" && !p.pr && p.w !== "kai";
     // a loot sack on a thief's back
     if (curMode === "police" && !!p.bg !== !!this.sack) {
       if (this.sack) { this.body.remove(this.sack); this.sack = null; }
@@ -2217,6 +2218,17 @@ function pressE() {
     return;
   }
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
+  if (curMode === "adventure" && actKind === "pickgun" && actStore) {
+    const id = takeGun(actStore.st);
+    if (id) { const ow = store.get("owned-w", ["pistol"]); if (!ow.includes(id)) { ow.push(id); store.set("owned-w", ow); } equipGun(id); sfx("coin"); pushFeed(`${WEAPONS[id].emoji} You picked up the ${esc(WEAPONS[id].name)}`, "me"); lastGtaKey = ""; }
+    return;
+  }
+  if (curMode === "adventure" && actKind === "board") {
+    wallet = store.get("wallet", 0);
+    if (wallet < 10) { pushFeed("Need 10 🪙 for a train ticket", "info"); return; }
+    socket.emit("train_board", (r) => { if (r && r.ok) { store.set("wallet", wallet - 10); sfx("horn"); pushFeed(`🚆 Boarded at ${esc(r.st)}. Enjoy the ride!`, "me"); } else pushFeed(r && r.why === "none" ? "The train just left. Wait for the next one" : "Stand on the platform to board", "info"); });
+    return;
+  }
   if (curMode === "adventure" && actKind === "pray" && actStore) {
     const shr = actStore;
     view.yaw = shr.a;                                   // turn to face the sreekovil
@@ -2470,7 +2482,7 @@ function renderCars(dt, myCarId) {
   for (const [id, o] of advCars) if (!live.has(id)) { scene.remove(o.mesh); advCars.delete(id); }
 }
 let actKind = null, actStore = null;
-function nearest(list, r) { let best = null, bd = r; for (const o of list || []) { const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
+function nearest(list, r, pos) { let best = null, bd = r; for (const o of list || []) { const q = pos ? pos(o) : o, d = Math.hypot(q.x - me.x, q.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
 function carPrompt() {
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
@@ -2493,12 +2505,37 @@ function carPrompt() {
       $("#carBtn").textContent = ownedHome ? "🚙 Garage" : `🏡 Buy (${hs.price}🪙)`;
       return;
     }
-    const rsn = nearest(MAP.stations, 180);
-    if (rsn) {
-      actKind = "store"; actStore = { ...rsn, kind: "station" };
+    const mineT = latest && latest.players.find((p) => p.id === myId);
+    if (mineT && mineT.tn != null) {
+      const T = latest.trs && latest.trs[mineT.tn], stopped = T && T[3], here = T && T[4] >= 0 ? MAP.stations[T[4]] : null;
+      actKind = "trainoff";
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.toggle("hidden", !stopped);
+      $("#carTip").innerHTML = stopped && here ? `🚆 Stopped at <b>${esc(here.name)}</b> · <span lang="ml">${esc(here.ml)}</span> · ${k("E")} to get off (${T[6]}s)` : `🚆 On the Kerala Express… get off at the next station`;
+      $("#carBtn").textContent = "🚶 Get off";
+      return;
+    }
+    const gsw = (world.gunshops || []).find((g) => g.st.mode === "waiting" && Math.hypot(g.x - me.x, g.y - 52 - me.y) < 150);
+    if (gsw) {
+      const w = WEAPONS[gsw.st.item];
+      actKind = "pickgun"; actStore = gsw;
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
-      $("#carTip").innerHTML = `Press ${k("E")} for Kerala Express Train 🚆`;
-      $("#carBtn").textContent = "🚆 Train";
+      $("#carTip").innerHTML = `Chettan put the ${w ? w.emoji + " " + esc(w.name) : "gun"} on the counter · ${k("E")} to pick it up`;
+      $("#carBtn").textContent = "🤲 Pick up";
+      return;
+    }
+    const rsn = nearest(MAP.stations, 330, (st) => ({ x: st.x + 90, y: st.y }));
+    if (rsn) {
+      const si = MAP.stations.indexOf(rsn), tr = (latest.trs || []).find((t) => t[3] && t[4] === si);
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
+      if (tr) {
+        actKind = "board"; actStore = rsn;
+        $("#carTip").innerHTML = `🚆 The Kerala Express is at the platform! ${k("E")} to get on (10 🪙) · leaves in ${tr[6]}s`;
+        $("#carBtn").textContent = "🚆 Board";
+      } else {
+        actKind = "store"; actStore = { ...rsn, kind: "station" };
+        $("#carTip").innerHTML = `Wait on the platform for the next train, or press ${k("E")} for the ticket counter 🎫`;
+        $("#carBtn").textContent = "🎫 Tickets";
+      }
       return;
     }
     const st = nearest(MAP.jobs, 80), sto = !st && nearest(MAP.stores, 130);
@@ -2513,9 +2550,9 @@ function carPrompt() {
     if (sto) {
       actKind = "store"; actStore = sto;
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
-      const label = sto.kind === "kada" ? "Kada 🛒" : sto.kind === "airport" ? `${sto.name} Ticket Counter ✈️` : "Chayakkada ☕";
+      const label = sto.kind === "kada" ? "Kada 🛒" : sto.kind === "guns" ? "the Gun Shop 🔫" : sto.kind === "airport" ? `${sto.name} Ticket Counter ✈️` : "Chayakkada ☕";
       $("#carTip").innerHTML = `Press ${k("E")} to open ${label}`;
-      $("#carBtn").textContent = sto.kind === "kada" ? "🛒 Kada" : sto.kind === "airport" ? "✈️ Tickets" : "☕ Chaya";
+      $("#carBtn").textContent = sto.kind === "kada" ? "🛒 Kada" : sto.kind === "guns" ? "🔫 Guns" : sto.kind === "airport" ? "✈️ Tickets" : "☕ Chaya";
       return;
     }
   }
@@ -2764,7 +2801,9 @@ function frame(nowP) {
   if (mine) {
     const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s") || mine.stn);
     const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
-    if (!live) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
+    const tg = mine.tn != null && world.trains && world.trains[mine.tn];
+    if (tg) { const h = -tg.rotation.y; me.x = tg.position.x - Math.cos(h) * 120; me.y = tg.position.z - Math.sin(h) * 120; inputHist = []; visOff.x = visOff.y = 0; }
+    else if (!live) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
     else {
       if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
       reconcile(mine);
@@ -2863,7 +2902,8 @@ function updateHud(s) {
   const secs = Math.ceil(s.timeLeft / 1000);
   const live = s.phase === "playing" || s.phase === "seeking" || s.phase === "hiding";
   const hurry = curMode !== "zombie" && curMode !== "adventure" && (s.phase === "playing" || s.phase === "seeking") && secs <= 30;
-  $("#timer").textContent = curMode === "adventure" ? "🌴 ∞" : curMode === "zombie" ? (s.phase !== "playing" ? "Night over" : s.ws === "break" ? `Wave ${s.wave + 1} in ${Math.ceil(s.breakLeft / 1000)}` : `🧟 Wave ${s.wave} · ${s.left} left`) : live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
+  $("#timer").classList.toggle("hidden", curMode === "adventure");
+  $("#timer").textContent = curMode === "adventure" ? "" : curMode === "zombie" ? (s.phase !== "playing" ? "Night over" : s.ws === "break" ? `Wave ${s.wave + 1} in ${Math.ceil(s.breakLeft / 1000)}` : `🧟 Wave ${s.wave} · ${s.left} left`) : live ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "0:00";
   $("#timer").classList.toggle("hurry", hurry);
   $("#board").classList.toggle("hurry", hurry);
   const bar = curMode === "adventure" ? Math.round(mine.en ?? 100) : Math.max(0, mine.hp);
@@ -2872,7 +2912,7 @@ function updateHud(s) {
   $("#hpTxt").textContent = curMode === "adventure" ? `⚡ ${bar}` : bar;
   const ammo = $("#ammoTxt");
   const wpn = WEAPONS[mine.w] || WEAPONS.pistol;
-  ammo.textContent = mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : wpn.melee ? "Close range" : `${mine.am} / ${wpn.mag}`;
+  ammo.textContent = mine.w === "kai" ? "" : mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : wpn.melee ? "Close range" : `${mine.am} / ${wpn.mag}`;
   $("#gunName").textContent = `${wpn.emoji} ${wpn.name}`;
   const nextW = WEAPONS[mine.w2];
   $("#swapBtn").textContent = nextW ? nextW.emoji : "";
@@ -2933,7 +2973,7 @@ function openStore(sto) {
   if (document.pointerLockElement) document.exitPointerLock();
   keys.clear(); mouseDown = false;
   bankCoins();
-  $("#stTitle").innerHTML = sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : sto.kind === "station" ? `${esc(sto.name)} <span lang="ml">തീവണ്ടി</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
+  $("#stTitle").innerHTML = sto.kind === "guns" ? `Gun Shop <span lang="ml">തോക്ക് കട</span>` : sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : sto.kind === "station" ? `${esc(sto.name)} <span lang="ml">തീവണ്ടി</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
   $("#stDressRow").classList.toggle("hidden", sto.kind !== "kada");
   $("#stMsg").textContent = "";
   renderStore();
@@ -2955,6 +2995,16 @@ function renderStore() {
         <small>Kerala Express</small><em>${FARE} 🪙</em>
       </button>`).join("");
     $("#stMine").innerHTML = `<span class="mine on">🚆 Kerala Railway · ${wallet >= FARE ? "Ready to board" : `Need ${FARE} 🪙`}</span>`;
+    return;
+  }
+  if (storeAt.kind === "guns") {
+    const ow = store.get("owned-w", ["pistol"]);
+    $("#stFoods").innerHTML = Object.values(WEAPONS).filter((w) => !w.hidden).sort((a, b) => a.price - b.price).map((w) => `
+      <button class="food" data-gun="${w.id}" ${!ow.includes(w.id) && wallet < w.price ? "data-poor" : ""}>
+        <span class="fem">${w.emoji}</span><b>${esc(w.name)}</b><span lang="ml">${esc(w.ml)}</span>
+        <small>${esc(w.desc)}</small><em>${ow.includes(w.id) ? "Yours · take it" : w.price + " 🪙"}</em>
+      </button>`).join("");
+    $("#stMine").innerHTML = `<span class="mine on">🔫 Pick a gun. Chettan will bring it to the counter</span>`;
     return;
   }
   if (storeAt.kind === "airport") {
@@ -3022,6 +3072,19 @@ document.addEventListener("click", (e) => {
       wallet = store.get("wallet", 0) - TICKET; store.set("wallet", wallet);
       closeStore();
     });
+    return;
+  }
+  const gBtn = e.target.closest("[data-gun]");
+  if (gBtn) {
+    const w = WEAPONS[gBtn.dataset.gun], ow = store.get("owned-w", ["pistol"]);
+    wallet = store.get("wallet", 0);
+    if (!w) return;
+    if (!ow.includes(w.id) && wallet < w.price) { $("#stMsg").textContent = `Need ${w.price} 🪙 for the ${w.name}. Do jobs in town to earn coins.`; return; }
+    const shop = (world.gunshops || []).find((g) => g.town === storeAt.town);
+    if (!shop || !serveGun(shop.st, w.id)) { $("#stMsg").textContent = "Chettan is busy. One moment…"; return; }
+    if (!ow.includes(w.id)) { wallet -= w.price; store.set("wallet", wallet); sfx("coin"); }
+    closeStore();
+    pushFeed(`🧔 "ഒന്ന് നിൽക്ക്, ഇപ്പോ എടുത്തു തരാം" · Chettan is fetching your ${w.emoji} ${esc(w.name)}`, "me");
     return;
   }
   const b = e.target.closest("[data-food]");
@@ -3185,7 +3248,7 @@ function renderGtaGuns(activeId) {
   const show = inGame && (curMode === "shoot" || curMode === "zombie" || curMode === "adventure");
   $("#gtaGuns").classList.toggle("hidden", !show);
   if (!show) return;
-  const ownedW = store.get("owned-w", ["pistol"]);
+  const ownedW = (curMode === "adventure" ? ["kai"] : []).concat(store.get("owned-w", ["pistol"]));
   const key = ownedW.join(",") + "|" + activeId;
   if (key === lastGtaKey) return;
   lastGtaKey = key;
@@ -3200,7 +3263,7 @@ function toggleGtaWheel(force) {
   el.classList.toggle("hidden", !open);
   if (!open) return;
   if (document.pointerLockElement) document.exitPointerLock();
-  const ownedW = store.get("owned-w", ["pistol"]);
+  const ownedW = (curMode === "adventure" ? ["kai"] : []).concat(store.get("owned-w", ["pistol"]));
   const mine = latest && latest.players.find((p) => p.id === myId);
   const act = (mine && mine.w) || "pistol";
   const R = Math.min(185, Math.max(125, ownedW.length * 14));
@@ -3222,6 +3285,7 @@ $("#gtaWheel").addEventListener("click", (e) => {
 });
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
+  for (const gs of world.gunshops || []) if (Math.abs(gs.x - me.x) < 1500 && Math.abs(gs.y - me.y) < 1500) tickGunShop(gs.st, dt);
   if (world.trains && world.trains.length && latest && latest.trs) {
     latest.trs.forEach(([tx, ty, th], k) => {
       const tg = world.trains[k]; if (!tg) return;
@@ -3359,7 +3423,8 @@ function updateAdvHud(mine) {
   const wIcon = { clear: "☀️ വെയിൽ", rain: "🌧️ മഴ", mist: "🌫️ തണുപ്പ്" }[latest.w || "clear"] || "☀️";
   const stars = "";
   { const sh = $("#starsHud"), n = mine.wn || 0; sh.classList.toggle("hidden", !n); if (n) { [...sh.children].forEach((el, i) => el.classList.toggle("on", i < n)); sh.classList.toggle("hot", (latest.cars || []).some((c) => c[9] === "p" && Math.hypot(c[2] - mine.x, c[3] - mine.y) < 900)); } }
-  $("#advItems").innerHTML = `${wIcon} · 🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0}${stars}`;
+  void wIcon; void it; void stars;
+  { const html = `🪙 <b>${mine.co ?? 0}</b>`; if (html !== updateHud._adv) { updateHud._adv = html; $("#advItems").innerHTML = html; } }
   // Top compass bar + distance to Taxi / GPS Waypoint
   const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
   const di = Math.round((((view.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
