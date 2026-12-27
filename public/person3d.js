@@ -22,102 +22,219 @@ function checkMat(base, line) {
   return texCache.get(key);
 }
 
+// ---------------------------------------------------------------------------------------------
+// The character: real human proportions with a jointed skeleton (hips, knees, shoulders, elbows,
+// neck) so they walk, swing their arms and hold a gun properly. ~92 units tall, faces +x.
+// Head extras (hats, glasses, crowns...) are written in the old head space (centre y=78,
+// radius 10) and placed inside `headSpace`, which maps that onto the new, smaller head.
+// ---------------------------------------------------------------------------------------------
+const HIP_Y = 47, HEAD_Y = 84.5, HEAD_S = 0.72;
+const geoCache = new Map();
+const geo = (key, make) => { if (!geoCache.has(key)) { const g = make(); g.userData.shared = true; geoCache.set(key, g); } return geoCache.get(key); };
+// lathe profiles must run bottom-to-top for the faces to point outwards
+const lathe = (pts, seg = 20) => { const p = pts[0][1] > pts[pts.length - 1][1] ? [...pts].reverse() : pts; return new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), seg); };
+function stripeMat(base, line) {
+  const key = "st" + base + line;
+  if (!texCache.has(key)) {
+    const c = document.createElement("canvas"); c.width = 16; c.height = 64;
+    const g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0, 0, 16, 64); g.fillStyle = line; for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 16, 7);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 2);
+    texCache.set(key, new THREE.MeshLambertMaterial({ map: t }));
+  }
+  return texCache.get(key);
+}
+const SLEEVES = { mundu: 0, lungi: 0, kallan: 0, chumattu: 0, pulikali: 0, chef: 2, santa: 2, kathakali: 2, theyyam: 2, yakshi: 2, kasavu: 1 };
+const TROUSERS = new Set(["police", "chef", "kallan", "santa"]);
+
 export function buildPerson(outfitId, color, glasses) {
   const o = SK.OUTFITS[outfitId] || SK.OUTFITS.mundu;
   const g = new THREE.Group();
   const skin = mat(SKIN), black = mat("#1b1410");
-  const lowerMat = o.check ? checkMat(o.bottom, o.check) : mat(o.bottom);
-  // lower body: mundu / lungi / shorts / trousers / kathakali skirt
-  if (o.shorts) {
-    const shorts = shade(new THREE.Mesh(new THREE.CylinderGeometry(12, 13, 16, 12), lowerMat)); shorts.position.y = 30;
-    const legs = shade(new THREE.Mesh(new THREE.CylinderGeometry(9, 8, 22, 10), skin)); legs.position.y = 12;
-    g.add(shorts, legs);
-  } else if (o.skirt) {
-    const skirt = shade(new THREE.Mesh(new THREE.CylinderGeometry(12, 26, 40, 16), lowerMat)); skirt.position.y = 20;
-    const band1 = new THREE.Mesh(new THREE.CylinderGeometry(19, 22, 5, 16), mat("#c8302a")); band1.position.y = 12;
-    const band2 = new THREE.Mesh(new THREE.CylinderGeometry(25.5, 26.5, 4, 16), mat("#e0b23a")); band2.position.y = 2;
-    g.add(skirt, band1, band2);
-  } else {
-    const lower = shade(new THREE.Mesh(new THREE.CylinderGeometry(o.long ? 12 : 11, o.long ? 17 : 15, 38, 12), lowerMat)); lower.position.y = 19;
-    const border = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 15.6, outfitId === "kasavu" ? 8 : 4, 12), mat(o.border)); border.position.y = outfitId === "kasavu" ? 5 : 3;
-    g.add(lower, border);
+  const paint = o.face && o.id === "pulikali" ? mat(o.top) : skin;          // pulikali paints the whole body
+  const topMat = o.stripes ? stripeMat(o.top, o.stripes) : mat(o.top);
+  const lowMat = o.check ? checkMat(o.bottom, o.check) : mat(o.bottom);
+  const sleeves = SLEEVES[o.id] ?? 1;                                        // 0 banian, 1 short, 2 long
+  const trousers = TROUSERS.has(o.id), shorts = !!o.shorts, bigSkirt = !!o.skirt, gown = !!o.long;
+  const wrap = !trousers && !shorts && !bigSkirt && !gown;                    // mundu / lungi style
+  const S = (m) => { m.castShadow = true; return m; };
+
+  // ---- hips & legs ----
+  const hips = new THREE.Group(); hips.position.y = HIP_Y; g.add(hips);
+  const thighG = geo("thigh", () => { const c = new THREE.CapsuleGeometry(4.9, 13, 4, 10); c.translate(0, -10, 0); return c; });
+  const shinG = geo("shin", () => { const c = new THREE.CapsuleGeometry(3.7, 13.5, 4, 10); c.translate(0, -9.5, 0); return c; });
+  const footG = geo("foot", () => { const c = new THREE.BoxGeometry(12, 3.6, 5.4); c.translate(2.6, -20.6, 0); return c; });
+  const legMatTop = trousers ? lowMat : shorts ? lowMat : skin, legMatLow = trousers ? lowMat : skin;
+  const footMat = (o.id === "theyyam" || o.id === "kathakali" || o.id === "pulikali") ? skin : trousers ? mat("#141414") : mat("#5a3a22");
+  const mkLeg = (z) => {
+    const leg = new THREE.Group(); leg.position.set(0, -1, z); hips.add(leg);
+    leg.add(S(new THREE.Mesh(thighG, legMatTop)));
+    const knee = new THREE.Group(); knee.position.y = -21; leg.add(knee);
+    knee.add(S(new THREE.Mesh(shinG, legMatLow)));
+    knee.add(S(new THREE.Mesh(footG, footMat)));
+    return { leg, knee };
+  };
+  const L = mkLeg(-5.4), R = mkLeg(5.4);
+  // pelvis
+  hips.add(S(new THREE.Mesh(geo("pelvis", () => { const c = lathe([[0, -6], [9.5, -5], [10.8, 0], [10.6, 3]]); c.scale(0.72, 1, 1); return c; }), trousers || shorts ? lowMat : wrap ? lowMat : topMat)));
+
+  // ---- lower garment ----
+  let skirt = null;
+  if (wrap || gown || bigSkirt) {
+    skirt = new THREE.Group(); skirt.position.y = 2; hips.add(skirt);
+    const prof = bigSkirt ? [[11, 0], [15, -10], [21, -24], [27, -40], [27.5, -44], [0.1, -44]]
+      : gown ? [[11, 0], [11.5, -12], [13.5, -26], [16, -40], [16.4, -44], [0.1, -44]]
+      : [[11.2, 0], [11.8, -10], [12.6, -22], [13.4, -34], [13.8, -41], [0.1, -41.2]];
+    const key = bigSkirt ? "skirtBig" : gown ? "gown" : "mundu";
+    skirt.add(S(new THREE.Mesh(geo(key, () => { const c = lathe(prof, 22); c.scale(bigSkirt ? 1 : 0.8, 1, 1); return c; }), lowMat)));
+    if (o.border) {
+      const bh = o.id === "kasavu" || o.id === "groom" ? 6 : 3;
+      const bottom = bigSkirt ? -44 : gown ? -44 : -41.2, rr = bigSkirt ? 27.6 : gown ? 16.5 : 13.9;
+      const band = new THREE.Mesh(geo("band" + key + bh, () => { const c = lathe([[rr - 0.4, bottom + bh], [rr + 0.25, bottom + bh], [rr + 0.25, bottom + 0.2]], 22); c.scale(bigSkirt ? 1 : 0.8, 1, 1); return c; }), mat(o.border));
+      skirt.add(band);
+      if (bigSkirt) { const b2 = new THREE.Mesh(geo("band2", () => lathe([[18.5, -18], [19.5, -18], [20.2, -24], [19.2, -24]], 22)), mat("#c8302a")); skirt.add(b2); }
+    }
   }
-  const feet = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 16), black); feet.position.set(4, 1, 0);
-  // upper body
-  const torso = shade(new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 30, 12), mat(o.top))); torso.position.y = 53;
-  g.add(feet, torso);
-  if (o.stripes) {
-    // the cartoon kallan's striped banian
-    for (const y of [43, 50, 57, 64]) { const rr = 11 + ((y - 38) / 30) * 2 + 0.35; const st = new THREE.Mesh(new THREE.CylinderGeometry(rr + 0.2, rr, 3, 14), mat(o.stripes)); st.position.y = y; g.add(st); }
+
+  // ---- torso ----
+  const torso = new THREE.Group(); torso.position.y = HIP_Y; g.add(torso);
+  const chest = S(new THREE.Mesh(geo("torso", () => { const c = lathe([[10.6, 0], [10.1, 5], [10.6, 11], [12.4, 19], [13.2, 24], [12.6, 27.5], [9, 29.5], [3.6, 30.6], [0.1, 30.8]], 22); c.scale(0.64, 1, 1); return c; }), o.face && o.id === "pulikali" ? topMat : topMat));
+  torso.add(chest);
+  if (o.belly) { const b = S(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), topMat)); b.scale.set(0.75, 0.85, 1); b.position.set(4.5, 9, 0); torso.add(b); const nav = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), mat("#1b1b1b")); nav.position.set(12, 9, 0); torso.add(nav); }
+  if (o.belt) { const belt = new THREE.Mesh(geo("belt", () => { const c = new THREE.CylinderGeometry(11, 11, 3.2, 20); c.scale(0.68, 1, 1); return c; }), mat("#3a2a1a")); belt.position.y = 2.2; torso.add(belt); const buckle = new THREE.Mesh(new THREE.BoxGeometry(1, 2.6, 3.4), mat("#d9b34a")); buckle.position.set(7.6, 2.2, 0); torso.add(buckle); }
+  if (o.shawl) { for (const side of [1, -1]) { const sh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 30, 5.5), mat(o.shawl)); sh.position.set(side * 7.4, 16, -1); sh.rotation.x = -0.62 * side; g.add(sh); sh.position.y += HIP_Y; } }
+  else if (!o.crown) {
+    // the player's colour: a thorthu (towel) over the left shoulder
+    const tw = mat(color);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 6.5), tw); top.position.set(0, 28.6, -8.6); top.rotation.x = 0.35;
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 18, 6), tw); fr.position.set(7.4, 19.5, -8.4); fr.rotation.z = -0.08;
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 16, 6), tw); bk.position.set(-7.4, 20.5, -8.4);
+    torso.add(top, fr, bk);
   }
-  if (o.belt) { const belt = new THREE.Mesh(new THREE.CylinderGeometry(11.4, 11.4, 4, 12), mat("#3a2a1a")); belt.position.y = 39; g.add(belt); }
-  if (o.shawl) { const sh = new THREE.Mesh(new THREE.BoxGeometry(6, 36, 27), mat(o.shawl)); sh.position.set(0, 55, 0); sh.rotation.x = 0.55; g.add(sh); }
-  else if (!o.crown) { const towel = new THREE.Mesh(new THREE.BoxGeometry(6, 34, 26.5), mat(color)); towel.position.set(0, 55, 0); towel.rotation.x = 0.55; g.add(towel); }
-  if (outfitId === "jersey") { const num = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 8), mat("#1f4fa3")); num.position.set(-13, 55, 0); g.add(num); }
-  // head
-  const head = shade(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 12), o.face ? mat(o.face) : skin)); head.position.y = 78;
-  g.add(head);
+  if (outfitId === "jersey") { const num = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 7), mat("#1f4fa3")); num.position.set(-8.3, 18, 0); torso.add(num); }
+  if (o.chain) { const ch = new THREE.Mesh(new THREE.TorusGeometry(6, 0.8, 6, 18), mat("#e0b23a")); ch.rotation.x = Math.PI / 2; ch.rotation.y = 0.45; ch.scale.set(0.9, 1.25, 1); ch.position.set(3.4, 25.5, 0); torso.add(ch); }
+  if (o.garland) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(1.9, 6, 5), mat(i % 2 ? "#ffffff" : "#f08a24")); f.position.set(Math.cos(a) * 8.5 + 1, 26 + Math.sin(a) * 1.5 - (Math.cos(a) > 0 ? Math.cos(a) * 9 : 0), Math.sin(a) * 11); torso.add(f); } }
+  if (o.tail) { const t = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 30, 6), topMat); t.position.set(-13, 0, 0); t.rotation.z = -0.9; torso.add(t); const tip = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 6), mat("#1b1b1b")); tip.position.set(-25, 9, 0); torso.add(tip); }
+  if (o.longHair) { const hr = S(new THREE.Mesh(new THREE.BoxGeometry(5, 40, 17), mat("#111111"))); hr.position.set(-8, 16, 0); torso.add(hr); }
+
+  // ---- arms ----
+  const upG = geo("uparm", () => { const c = new THREE.CapsuleGeometry(3.3, 10, 4, 10); c.translate(0, -7.2, 0); return c; });
+  const sleeveG = geo("sleeve", () => { const c = new THREE.CylinderGeometry(4.1, 3.9, 8, 12); c.translate(0, -3.6, 0); return c; });
+  const foreG = geo("forearm", () => { const c = new THREE.CapsuleGeometry(2.8, 9.5, 4, 10); c.translate(0, -6.4, 0); return c; });
+  const handG = geo("hand", () => { const c = new THREE.SphereGeometry(2.7, 10, 8); c.scale(0.8, 1.15, 0.6); c.translate(0.4, -14.6, 0); return c; });
+  const armSkin = paint;
+  const mkArm = (z) => {
+    const arm = new THREE.Group(); arm.position.set(0, HIP_Y + 26.2, z); g.add(arm);
+    arm.add(S(new THREE.Mesh(upG, sleeves === 2 ? topMat : armSkin)));
+    if (sleeves === 1) arm.add(S(new THREE.Mesh(sleeveG, topMat)));
+    const elbow = new THREE.Group(); elbow.position.y = -14.6; arm.add(elbow);
+    elbow.add(S(new THREE.Mesh(foreG, sleeves === 2 ? topMat : armSkin)));
+    elbow.add(S(new THREE.Mesh(handG, armSkin)));
+    return { arm, elbow };
+  };
+  const AL = mkArm(-13.4), AR = mkArm(13.4);
+
+  // ---- neck & head ----
+  const neck = S(new THREE.Mesh(geo("neck", () => new THREE.CylinderGeometry(3.1, 3.5, 7, 10)), paint)); neck.position.y = HIP_Y + 31.5; g.add(neck);
+  const headSpace = new THREE.Group(); headSpace.position.set(0.6, HEAD_Y, 0); headSpace.scale.setScalar(HEAD_S); g.add(headSpace);
+  const hs = (mesh, x, y, z = 0) => { mesh.position.set(x, y - 78, z); headSpace.add(mesh); return mesh; };
+  const faceMat = o.face ? mat(o.face) : skin;
+  const head = S(new THREE.Mesh(geo("head", () => { const c = new THREE.SphereGeometry(10, 22, 16); c.scale(0.94, 1.1, 0.86); return c; }), faceMat));
+  hs(head, 0, 78);
+  const jaw = new THREE.Mesh(geo("jaw", () => { const c = new THREE.SphereGeometry(6.6, 14, 10); c.scale(0.9, 0.75, 1.05); return c; }), faceMat); hs(jaw, 3.4, 72.5);
+  for (const z of [-8.4, 8.4]) { const ear = new THREE.Mesh(geo("ear", () => { const c = new THREE.SphereGeometry(2.4, 8, 6); c.scale(0.55, 1, 0.45); return c; }), faceMat); hs(ear, 0, 77.5, z); }
+  const nose = new THREE.Mesh(geo("nose", () => { const c = new THREE.ConeGeometry(1.6, 4.6, 6); c.rotateZ(-Math.PI / 2 + 0.25); return c; }), faceMat); hs(nose, 9.6, 77);
+  if (!o.mask) {
+    for (const z of [-3.3, 3.3]) {
+      hs(new THREE.Mesh(geo("eyeW", () => new THREE.SphereGeometry(1.7, 10, 8)), mat("#f6f1e8")), 7.6, 79.6, z);
+      hs(new THREE.Mesh(geo("iris", () => new THREE.SphereGeometry(1.05, 8, 6)), mat("#2a1a10")), 8.95, 79.6, z);
+      const brow = hs(new THREE.Mesh(geo("brow", () => new THREE.BoxGeometry(1.2, 1, 4.2)), black), 8.4, 82.6, z); brow.rotation.x = z > 0 ? -0.12 : 0.12;
+    }
+    hs(new THREE.Mesh(geo("mouth", () => new THREE.BoxGeometry(1, 0.9, 4.4)), mat("#5a2a20")), 8.7, 72.6);
+  }
   if (o.crown) {
-    // kathakali kireedam: big round crown with a halo disc
-    const halo = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 24), mat("#e0b23a")); halo.rotation.z = Math.PI / 2; halo.position.set(-6, 86, 0);
-    const halo2 = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 3.4, 24), mat("#c8302a")); halo2.rotation.z = Math.PI / 2; halo2.position.set(-6.3, 86, 0);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 14, 12), mat("#e0b23a")); crown.position.y = 92;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(5, 10, 10), mat("#c8302a")); tip.position.y = 104;
-    const chutti = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 16, Math.PI), mat("#ffffff")); chutti.rotation.set(0, Math.PI / 2, Math.PI); chutti.position.set(5, 75, 0);
-    const lips = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 5), mat("#c8302a")); lips.position.set(9.8, 74, 0);
-    g.add(halo, halo2, crown, tip, chutti, lips);
+    const halo = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 3, 24), mat("#e0b23a")); halo.rotation.z = Math.PI / 2; hs(halo, -6, 86);
+    const halo2 = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 3.4, 24), mat("#c8302a")); halo2.rotation.z = Math.PI / 2; hs(halo2, -6.3, 86);
+    hs(new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 14, 12), mat("#e0b23a")), 0, 92);
+    hs(new THREE.Mesh(new THREE.ConeGeometry(5, 10, 10), mat("#c8302a")), 0, 104);
+    const chutti = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 16, Math.PI), mat("#ffffff")); chutti.rotation.set(0, Math.PI / 2, Math.PI); hs(chutti, 5, 75);
+    hs(new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, 5), mat("#c8302a")), 9.8, 73);
   } else {
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(10.6, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.2), black); hair.position.set(-1.5, 79, 0); hair.rotation.z = 0.35;
-    const stache = new THREE.Mesh(new THREE.BoxGeometry(2, 2.2, 9), black); stache.position.set(9.6, 75.5, 0);
-    g.add(hair, stache);
+    // short black hair, a little longer at the back; Kerala moustache
+    const hair = new THREE.Mesh(geo("hair", () => new THREE.SphereGeometry(10.5, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.05)), black);
+    hair.scale.set(0.95, 1.05, 0.9); hair.rotation.z = 0.32; hs(hair, -1.2, 79.3);
+    const back = new THREE.Mesh(geo("hairback", () => { const c = new THREE.SphereGeometry(9.6, 14, 10); c.scale(0.7, 0.95, 0.88); return c; }), black); hs(back, -3.6, 76.8);
+    if (!o.beard && !o.mask && !o.longHair) hs(new THREE.Mesh(geo("stache", () => { const c = new THREE.CapsuleGeometry(0.9, 4.6, 3, 6); c.rotateX(Math.PI / 2); return c; }), black), 9.1, 74.6);
   }
-  if (o.cap) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 6, 14), mat(o.cap)); cap.position.y = 88;
-    const peak = new THREE.Mesh(new THREE.BoxGeometry(8, 1.5, 16), mat("#1b1b1b")); peak.position.set(10, 85.5, 0);
-    g.add(cap, peak);
-  }
-  if (o.belly) { const b = shade(new THREE.Mesh(new THREE.SphereGeometry(13, 14, 12), mat(o.top))); b.scale.set(0.9, 0.85, 1); b.position.set(8, 46, 0); g.add(b); const nav = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), mat("#1b1b1b")); nav.position.set(19.5, 46, 0); g.add(nav); }
-  if (o.tail) { const t = new THREE.Mesh(new THREE.CylinderGeometry(2, 3, 34, 6), mat(o.top)); t.position.set(-16, 34, 0); t.rotation.z = -0.9; g.add(t); const tip = new THREE.Mesh(new THREE.SphereGeometry(3.2, 6, 6), mat("#1b1b1b")); tip.position.set(-30, 45, 0); g.add(tip); }
-  if (o.chain) { const ch = new THREE.Mesh(new THREE.TorusGeometry(9, 1.3, 6, 18), mat("#e0b23a")); ch.rotation.x = Math.PI / 2; ch.rotation.y = 0.5; ch.position.set(3, 64, 0); g.add(ch); }
-  if (o.garland) { for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), mat(i % 2 ? "#ffffff" : "#f08a24")); f.position.set(Math.cos(a) * 12 + 2, 58 + Math.sin(a) * 3 - (Math.cos(a) > 0 ? Math.cos(a) * 8 : 0), Math.sin(a) * 12); g.add(f); } }
-  if (o.mask) { const mk = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 4.5, 14), mat("#111111")); mk.position.y = 80; g.add(mk); }
-  if (o.beard) { const bd = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 10), mat("#ffffff")); bd.scale.set(0.7, 1, 1); bd.position.set(6, 70, 0); g.add(bd); }
-  if (o.pompom) { const pp = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#ffffff")); pp.position.set(-4, 94, 0); g.add(pp); const rim = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.6, 3, 14), mat("#ffffff")); rim.position.y = 85.5; g.add(rim); }
-  if (o.toque) { const tq = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 22, 14), mat("#ffffff")); tq.position.y = 96; const puff = new THREE.Mesh(new THREE.SphereGeometry(12, 12, 8), mat("#ffffff")); puff.position.y = 108; g.add(tq, puff); }
-  if (o.headload) { const sack = shade(new THREE.Mesh(new THREE.SphereGeometry(15, 12, 10), mat("#b89a62"))); sack.scale.set(1.4, 0.7, 1.1); sack.position.y = 96; const tie = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 4, 8), mat("#6b4426")); tie.position.set(0, 104, 0); g.add(sack, tie); }
-  if (o.longHair) { const hr = shade(new THREE.Mesh(new THREE.BoxGeometry(8, 52, 22), mat("#111111"))); hr.position.set(-9, 58, 0); g.add(hr); }
-  if (o.headband) { const hb = new THREE.Mesh(new THREE.CylinderGeometry(11.2, 11.2, 5, 14), mat(color)); hb.position.y = 83; g.add(hb); }
-  // accessories from the Extras tab (the old glasses flag may be true, or a list like "glasses,kozhi")
+  if (o.cap) { hs(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 6, 16), mat(o.cap)), 0, 88); hs(new THREE.Mesh(new THREE.BoxGeometry(8, 1.5, 16), mat("#1b1b1b")), 10, 85.5); }
+  if (o.mask) hs(new THREE.Mesh(new THREE.CylinderGeometry(10.6, 10.6, 4.5, 16), mat("#111111")), 0, 79.5);
+  if (o.beard) { const bd = new THREE.Mesh(new THREE.SphereGeometry(9, 12, 10), mat("#ffffff")); bd.scale.set(0.7, 1, 1); hs(bd, 6, 70); }
+  if (o.pompom) { hs(new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#ffffff")), -4, 94); hs(new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.6, 3, 16), mat("#ffffff")), 0, 85.5); }
+  if (o.toque) { hs(new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 22, 14), mat("#ffffff")), 0, 96); hs(new THREE.Mesh(new THREE.SphereGeometry(12, 12, 8), mat("#ffffff")), 0, 108); }
+  if (o.headload) { const sack = S(new THREE.Mesh(new THREE.SphereGeometry(15, 12, 10), mat("#b89a62"))); sack.scale.set(1.4, 0.7, 1.1); hs(sack, 0, 96); hs(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 4, 8), mat("#6b4426")), 0, 104); }
+  if (o.headband) hs(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 5, 16), mat(color)), 0, 84);
+  // accessories from the Extras tab
   const ex = new Set(SK.parseExtras(glasses));
-  const hatY = o.toque ? 118 : o.crown ? 110 : o.headload ? 104 : o.cap ? 92 : 86;
-  const put = (geo, c, x, y, z = 0) => { const m = new THREE.Mesh(geo, mat(c)); m.position.set(x, y, z); g.add(m); return m; };
-  if (ex.has("glasses")) { put(new THREE.BoxGeometry(2, 4, 16), "#111", 9.4, 80); }
-  if (ex.has("mesha")) { for (const s of [-1, 1]) { const m = put(new THREE.CapsuleGeometry(1.8, 9, 4, 8), "#1b1410", 10.2, 74.5, s * 5.5); m.rotation.x = s * 1.25; const tip = put(new THREE.SphereGeometry(1.9, 6, 5), "#1b1410", 9.8, 77, s * 11); void tip; } }
-  if (ex.has("thorthu")) { put(new THREE.CylinderGeometry(11.3, 11.3, 5, 14), "#f4f1e6", 0, 84); put(new THREE.CylinderGeometry(11.5, 11.5, 1.4, 14), "#d62839", 0, 82); const k = put(new THREE.BoxGeometry(5, 8, 6), "#f4f1e6", -12, 84); k.rotation.z = 0.5; }
-  if (ex.has("panayola")) { put(new THREE.ConeGeometry(24, 14, 14), "#d8b56a", 0, hatY + 6); put(new THREE.CylinderGeometry(24.5, 24.5, 1.2, 14), "#a8853a", 0, hatY - 0.5); }
+  const hatY = o.toque ? 118 : o.crown ? 110 : o.headload ? 104 : o.cap ? 92 : 87;
+  const put = (gm, c, x, y, z = 0) => hs(new THREE.Mesh(gm, mat(c)), x, y, z);
+  if (ex.has("glasses")) { put(new THREE.BoxGeometry(1.6, 3.6, 15), "#111", 9.2, 80); put(new THREE.BoxGeometry(1, 0.8, 18), "#111", 8.6, 81.4); }
+  if (ex.has("mesha")) { for (const s2 of [-1, 1]) { const m = put(new THREE.CapsuleGeometry(1.8, 9, 4, 8), "#1b1410", 9.8, 74.5, s2 * 5.5); m.rotation.x = s2 * 1.25; put(new THREE.SphereGeometry(1.9, 6, 5), "#1b1410", 9.4, 77, s2 * 11); } }
+  if (ex.has("thorthu")) { put(new THREE.CylinderGeometry(11.3, 11.3, 5, 16), "#f4f1e6", 0, 84); put(new THREE.CylinderGeometry(11.5, 11.5, 1.4, 16), "#d62839", 0, 82); const k = put(new THREE.BoxGeometry(5, 8, 6), "#f4f1e6", -12, 84); k.rotation.z = 0.5; }
+  if (ex.has("panayola")) { put(new THREE.ConeGeometry(24, 14, 16), "#d8b56a", 0, hatY + 6); put(new THREE.CylinderGeometry(24.5, 24.5, 1.2, 16), "#a8853a", 0, hatY - 0.5); }
   if (ex.has("chiratta")) { put(new THREE.SphereGeometry(11.6, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#6b4a1f", -0.5, hatY - 4); for (const z of [-3, 3]) put(new THREE.SphereGeometry(1.3, 6, 5), "#2b1d12", 6, hatY + 4, z); }
   if (ex.has("kuda")) { put(new THREE.SphereGeometry(26, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), "#d62839", 0, hatY + 6); put(new THREE.SphereGeometry(26.3, 16, 6, 0, Math.PI * 2, Math.PI / 4, Math.PI / 30), "#f2c12e", 0, hatY + 6); put(new THREE.CylinderGeometry(1, 1, 16, 6), "#2b2b2b", 0, hatY + 2); put(new THREE.CylinderGeometry(11.3, 11.3, 2, 14), "#2b2b2b", 0, hatY - 4); }
   if (ex.has("mullappoo")) { for (let i = 0; i < 9; i++) { const a = -1.2 + (i / 8) * 2.4; put(new THREE.SphereGeometry(2.1, 6, 5), "#fffdf2", -10.5 + Math.abs(a) * 1.5, 82 - Math.abs(a) * 4, Math.sin(a) * 9); } }
-  if (ex.has("rudraksham")) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; put(new THREE.SphereGeometry(2.2, 6, 5), "#5a2a12", Math.cos(a) * 11 + 2, 64 - (Math.cos(a) > 0 ? Math.cos(a) * 9 : 0), Math.sin(a) * 11); } }
-  const bird = (z, body, head, beak, extra) => {
-    put(new THREE.SphereGeometry(6, 10, 8), body, -1, 74, z).scale.set(1.25, 1, 1);
-    put(new THREE.SphereGeometry(3.8, 10, 8), head, 5, 80, z);
-    const bk = put(new THREE.ConeGeometry(1.6, 4, 6), beak, 9.5, 79.5, z); bk.rotation.z = -Math.PI / 2;
-    const tail = put(new THREE.ConeGeometry(2.6, 10, 6), extra || body, -9, 76, z); tail.rotation.z = Math.PI / 2 + 0.5;
+  if (ex.has("rudraksham")) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const b = new THREE.Mesh(new THREE.SphereGeometry(1.5, 6, 5), mat("#5a2a12")); b.position.set(Math.cos(a) * 8 + 1, 25.5 - (Math.cos(a) > 0 ? Math.cos(a) * 8 : 0), Math.sin(a) * 10.5); torso.add(b); } }
+  // birds sit on the shoulders (body space)
+  const bird = (z, body, headC, beak, extra) => {
+    const bg = new THREE.Group(); bg.position.set(-1, HIP_Y + 30, z); g.add(bg);
+    const add2 = (gm, c, x, y) => { const m = new THREE.Mesh(gm, mat(c)); m.position.set(x, y, 0); bg.add(m); return m; };
+    add2(new THREE.SphereGeometry(4.6, 10, 8), body, 0, 3.5).scale.set(1.25, 1, 1);
+    add2(new THREE.SphereGeometry(3, 10, 8), headC, 4.4, 8.2);
+    const bk = add2(new THREE.ConeGeometry(1.2, 3.2, 6), beak, 7.8, 7.9); bk.rotation.z = -Math.PI / 2;
+    const tail = add2(new THREE.ConeGeometry(2, 8, 6), extra || body, -7, 5); tail.rotation.z = Math.PI / 2 + 0.5;
   };
-  if (ex.has("kozhi")) { bird(16, "#f4f1e6", "#f4f1e6", "#f08a24", "#3a2a1a"); put(new THREE.BoxGeometry(4, 4, 1.5), "#d62839", 5, 84.5, 16); }
-  if (ex.has("thatha")) bird(-16, "#3fae4a", "#3fae4a", "#d62839", "#2f7fd0");
-  // arms reaching forward
-  const armGeo = new THREE.CylinderGeometry(3.6, 3.2, 26, 8); armGeo.rotateZ(Math.PI / 2); armGeo.translate(13, 0, 0);
-  const armMat = o.id === "police" ? mat(o.top) : skin;
-  const armL = new THREE.Mesh(armGeo, armMat); armL.position.set(0, 60, -9); armL.rotation.y = 0.35;
-  const armR = new THREE.Mesh(armGeo, armMat); armR.position.set(0, 60, 9); armR.rotation.y = -0.35;
-  g.add(armL, armR);
+  if (ex.has("kozhi")) { bird(13, "#f4f1e6", "#f4f1e6", "#f08a24", "#3a2a1a"); }
+  if (ex.has("thatha")) bird(-13, "#3fae4a", "#3fae4a", "#d62839", "#2f7fd0");
   // seeker headband (hide & seek)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 14), mat("#d6362b")); band.position.y = 81; band.visible = false;
-  g.add(band);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 16), mat("#d6362b")); band.visible = false; hs(band, 0, 82);
   g.userData.band = band;
+  g.userData.rig = { hips, torso, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, armL: AL.arm, armR: AR.arm, elbowL: AL.elbow, elbowR: AR.elbow, head: headSpace, neck, skirt, phase: 0, amt: 0 };
+  poseRig(g.userData.rig, 0, 0, false);
   return g;
+}
+
+// Walk cycle: `phase` advances with distance walked, `amt` 0..1 is how much we're walking
+// (ease it for smooth starts and stops). `armed`: hands forward on the gun instead of swinging.
+function poseRig(r, phase, amt, armed) {
+  const s = Math.sin(phase), c = Math.cos(phase);
+  // shorter steps inside a mundu or a long skirt, so knees don't poke through the cloth
+  const la = r.skirt ? 0.26 : 0.52, ka = r.skirt ? 0.35 : 0.85;
+  r.legL.rotation.z = s * la * amt;
+  r.legR.rotation.z = -s * la * amt;
+  r.kneeL.rotation.z = -(0.06 + Math.max(0, c) * ka * amt);
+  r.kneeR.rotation.z = -(0.06 + Math.max(0, -c) * ka * amt);
+  r.torso.rotation.y = s * 0.07 * amt;
+  r.hips.rotation.y = -s * 0.05 * amt;
+  if (r.skirt) { r.skirt.rotation.z = Math.sin(phase * 2) * 0.03 * amt; r.skirt.rotation.x = s * 0.035 * amt; }
+  if (armed) {
+    // both hands forward on the gun, a small sway while walking
+    // right hand on the grip, left hand cupping it (worked out from the shoulder to the gun)
+    r.armR.rotation.set(0.66, 0, 0.83 + s * 0.03 * amt);
+    r.armL.rotation.set(-0.69, 0, 0.85 + s * 0.03 * amt);
+    r.elbowR.rotation.set(0, 0, 0.06);
+    r.elbowL.rotation.set(0, 0, 0.14);
+  } else {
+    r.armL.rotation.set(-0.07, 0, -s * 0.48 * amt);
+    r.armR.rotation.set(0.07, 0, s * 0.48 * amt);
+    r.elbowL.rotation.set(0, 0, 0.18 + Math.max(0, -s) * 0.45 * amt);
+    r.elbowR.rotation.set(0, 0, 0.18 + Math.max(0, s) * 0.45 * amt);
+  }
+}
+export function animatePerson(person, phase, moving, armed, dt) {
+  const r = person && person.userData.rig;
+  if (!r) return;
+  r.amt += ((moving ? 1 : 0) - r.amt) * Math.min(1, dt * 8);
+  poseRig(r, phase, r.amt, armed);
 }
 
 export function buildGun(id, gunY = 58) {

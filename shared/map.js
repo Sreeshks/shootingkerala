@@ -910,6 +910,65 @@
           return { id, name, ml, x, y, price };
         });
       }
+      // ---- town streets: rows of shops along the highway through each town, homes behind them,
+      // and small villages in between. They're solid rects ("bldg"/"home"), so walls stop you. ----
+      {
+        const nh = map.paths[0].pts;
+        const nhAt = (y) => { const i = Math.max(0, Math.min(nh.length - 2, Math.floor((y - nh[0][1]) / (nh[1][1] - nh[0][1])))); const a = nh[i], b = nh[i + 1], t = (y - a[1]) / (b[1] - a[1] || 1); return a[0] + (b[0] - a[0]) * t; };
+        const SHOPS = [["Sree Krishna Stores", "ശ്രീകൃഷ്ണ സ്റ്റോഴ്സ്"], ["Malabar Bakery", "മലബാർ ബേക്കറി"], ["Lakshmi Textiles", "ലക്ഷ്മി ടെക്സ്റ്റൈൽസ്"], ["Jeevan Medicals", "ജീവൻ മെഡിക്കൽസ്"],
+          ["Hotel Arya Bhavan", "ഹോട്ടൽ ആര്യഭവൻ"], ["Swarna Jewellery", "സ്വർണ്ണ ജ്വല്ലറി"], ["Mobile World", "മൊബൈൽ വേൾഡ്"], ["Kerala Hardwares", "കേരള ഹാർഡ്‌വെയർ"],
+          ["Fancy Store", "ഫാൻസി സ്റ്റോർ"], ["Ammachi's Kitchen", "അമ്മച്ചീസ് കിച്ചൺ"], ["Book Stall", "ബുക്ക് സ്റ്റാൾ"], ["Bike Service", "ബൈക്ക് സർവീസ്"],
+          ["Fresh Fish Market", "മീൻ മാർക്കറ്റ്"], ["Juice Corner", "ജ്യൂസ് കോർണർ"], ["Electricals", "ഇലക്ട്രിക്കൽസ്"], ["Bank of Kerala", "ബാങ്ക്"]];
+        const COLS = ["#f3e3b5", "#cfe8d6", "#f6d1b8", "#f4f1e6", "#cfe0ee", "#f2c9cf", "#e9e4a6", "#d9cbe8"];
+        let bs = 4242; const br = () => ((bs = (bs * 16807) % 2147483647) / 2147483647);
+        const lmBlock = (x, y) => map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + 160);
+        const fits = (x, y, w, h) => {
+          if (x < coastX(y) + 260 || x + w > eastX(y) - 60) return false;
+          for (let px = x; px <= x + w; px += Math.max(20, w / 4)) for (let py = y; py <= y + h; py += Math.max(20, h / 4)) {
+            if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 6) return false;
+            if (map.railway && map.railway.some(([rx, ry]) => Math.abs(ry - py) < 320 && Math.abs(rx - px) < 70)) return false;
+            if ((map.airports || []).some((ap) => px > ap.x - 440 && px < ap.x + 540 && py > ap.y - 1320 && py < ap.y + 1320)) return false;
+            if ((map.stations || []).some((st) => Math.abs(st.x - px) < 260 && Math.abs(st.y - py) < 320)) return false;
+            if ((map.pumps || []).some((pm) => Math.hypot(pm.x - px, pm.y - py) < 240)) return false;
+            if ((map.portals || []).some((pt) => Math.hypot(pt.x - px, pt.y - py) < 200)) return false;
+            if (map.zoo && Math.abs(map.zoo.x - px) < 430 && Math.abs(map.zoo.y - py) < 370) return false;
+            if (map.towns.some((tw) => px > tw.ox - 90 && px < tw.ox + 850 && py > tw.oy - 430 && py < tw.oy + 430)) return false;
+          }
+          return true;
+        };
+        const added = [];
+        const addB = (r) => { map.rects.push(r); added.push(r); };
+        // a row of buildings along one side of the highway, from y0 to y1
+        const row = (y0, y1, side, setback, kind, dense) => {
+          let y = y0;
+          while (y < y1) {
+            const front = kind === "bldg" ? 80 + Math.round(br() * 90) : 110 + Math.round(br() * 40);
+            const depth = kind === "bldg" ? 90 + Math.round(br() * 60) : 100 + Math.round(br() * 40);
+            const cx = nhAt(y + front / 2);
+            const x = side < 0 ? Math.round(cx - setback - depth) : Math.round(cx + setback);
+            if (fits(x, y, depth, front)) {
+              const r = { x, y: Math.round(y), w: depth, h: front, kind, face: side < 0 ? 1 : -1, col: COLS[Math.floor(br() * COLS.length)] };
+              if (kind === "bldg") { r.fl = Math.min(3, 1 + Math.floor(br() * (dense ? 3.2 : 2))); r.roof = r.fl >= 2 && br() < 0.6 ? "flat" : "tile"; r.sign = Math.floor(br() * SHOPS.length); }
+              else { r.fl = br() < 0.3 ? 2 : 1; r.roof = "tile"; }
+              addB(r);
+              y += front + (kind === "bldg" ? 14 + br() * 40 : 90 + br() * 160);
+            } else y += 40;
+          }
+        };
+        for (const t of map.towns) {
+          for (const side of [-1, 1]) {
+            row(t.y - 2300, t.y + 2300, side, 78, "bldg", true);          // shops facing the road
+            row(t.y - 2600, t.y + 2600, side, 330, "home", false);       // houses behind
+          }
+        }
+        // villages between towns: a few houses and a shop or two every ~5 km of road
+        for (let y = 3000; y < H2 - 3000; y += 4800 + br() * 2200) {
+          if (map.towns.some((t) => Math.abs(t.y - y) < 3600)) continue;
+          for (const side of [-1, 1]) { row(y - 260, y + 260, side, 78, "bldg", false); row(y - 700, y + 700, side, 300, "home", false); }
+        }
+        map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
+        map.signs = SHOPS;
+      }
       // spawn points along the highway
       map.spawns = [];
       for (const [x, y] of map.paths[0].pts) for (const off of [-150, 150]) if (!blocked2(x + off, y, 30) && map.spawns.length < 400 && Math.round(y) % 2 === 0) map.spawns.push([Math.round(x + off), Math.round(y)]);
@@ -1102,9 +1161,29 @@
   function inWater(map, x, y) { const z = zoneAt(map, x, y); return !!(z && ZONE[z.type].swim); }
   function speedFactor(map, x, y) { const z = zoneAt(map, x, y); return z ? ZONE[z.type].speed : 1; }
 
+  // Rects and trees sorted into a 256-unit grid (padded by 64), so collision checks only look at
+  // what's nearby instead of every building and tree in Kerala. Rebuilt if the lists change size.
+  function nearby(map, x, y) {
+    let g = map._cg;
+    if (!g || g.nr !== map.rects.length || g.nt !== map.trees.length) {
+      const cells = new Map(), P = 64, put = (key, it, bx0, by0, bx1, by1) => {
+        for (let cx = Math.floor((bx0 - P) / 256); cx <= Math.floor((bx1 + P) / 256); cx++)
+          for (let cy = Math.floor((by0 - P) / 256); cy <= Math.floor((by1 + P) / 256); cy++) {
+            const k = cx * 65536 + cy; let c = cells.get(k); if (!c) cells.set(k, (c = { rects: [], trees: [] })); c[key].push(it);
+          }
+      };
+      for (const b of map.rects) put("rects", b, b.x, b.y, b.x + b.w, b.y + b.h);
+      for (const t of map.trees) put("trees", t, t.x - t.r, t.y - t.r, t.x + t.r, t.y + t.r);
+      g = { cells, nr: map.rects.length, nt: map.trees.length };
+      Object.defineProperty(map, "_cg", { value: g, enumerable: false, writable: true, configurable: true });
+    }
+    return g.cells.get(Math.floor(x / 256) * 65536 + Math.floor(y / 256)) || g.none || (g.none = { rects: [], trees: [] });
+  }
+
   function resolveCircle(map, x, y, r) {
+    const near = r <= 60 ? nearby(map, x, y) : map;
     for (let iter = 0; iter < 2; iter++) {
-      for (const b of map.rects) {
+      for (const b of near.rects) {
         const nx = clamp(x, b.x, b.x + b.w), ny = clamp(y, b.y, b.y + b.h);
         const dx = x - nx, dy = y - ny, d2 = dx * dx + dy * dy;
         if (d2 < r * r) {
@@ -1116,7 +1195,7 @@
           } else { const d = Math.sqrt(d2); x = nx + (dx / d) * r; y = ny + (dy / d) * r; }
         }
       }
-      for (const t of map.trees) {
+      for (const t of near.trees) {
         const dx = x - t.x, dy = y - t.y, rr = r + t.r, d2 = dx * dx + dy * dy;
         if (d2 < rr * rr && d2 > 0) { const d = Math.sqrt(d2); x = t.x + (dx / d) * rr; y = t.y + (dy / d) * rr; }
       }
@@ -1167,8 +1246,9 @@
 
   function blocksBullet(map, x, y) {
     if (x < 0 || y < 0 || x > map.world.w || y > map.world.h) return true;
-    for (const b of map.rects) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return true;
-    for (const t of map.trees) { const dx = x - t.x, dy = y - t.y; if (dx * dx + dy * dy < t.r * t.r) return true; }
+    const near = nearby(map, x, y);
+    for (const b of near.rects) if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return true;
+    for (const t of near.trees) { const dx = x - t.x, dy = y - t.y; if (dx * dx + dy * dy < t.r * t.r) return true; }
     return false;
   }
 

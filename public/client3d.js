@@ -3,7 +3,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle, seatRiders } from "./vehicles3d.js";
-import { buildPerson, buildGun, projectileMesh, buildProp } from "./person3d.js";
+import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson } from "./person3d.js";
+import { buildStreetBuilding } from "./town3d.js";
+import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
 import { createLudo } from "./ludo3d.js";
@@ -607,6 +609,7 @@ cv.addEventListener("webglcontextlost", (e) => {
 cv.addEventListener("webglcontextrestored", () => location.reload(), false);
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+setupRenderer(renderer, isTouch);
 
 const scene = new THREE.Scene();
 const SKY = new THREE.Color("#cfe9f3");
@@ -625,6 +628,64 @@ Object.assign(sun.shadow.camera, { left: -650, right: 650, top: 650, bottom: -65
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
 
+// ---- the sky dome, moving water and grass tufts are refreshed once per rendered frame ----
+const sky = createSky(scene, isTouch);
+const grass = createGrass(scene, isTouch);
+const skyLook = { cloud: 0.42, cloudCol: new THREE.Color("#ffffff"), sunVis: 1, sunDir: new THREE.Vector3(-0.45, 0.8, -0.3).normalize() };
+const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#02060f"), _tmpC = new THREE.Color();
+let lastSkyT = performance.now();
+scene.onBeforeRender = () => {
+  const now = performance.now(), dt = Math.min(0.1, (now - lastSkyT) / 1000); lastSkyT = now;
+  const u = sky.uni, hz = scene.background && scene.background.isColor ? scene.background : SKY;
+  u.horizon.value.copy(hz);
+  const L = hz.r * 0.3 + hz.g * 0.55 + hz.b * 0.15;
+  _tmpC.copy(L > 0.3 ? _blueDay : _blueNight);
+  u.top.value.copy(hz).lerp(_tmpC, L > 0.3 ? 0.62 : 0.7);
+  u.cloud.value += (skyLook.cloud - u.cloud.value) * Math.min(1, dt * 0.3);
+  u.cloudCol.value.lerp(_tmpC.copy(skyLook.cloudCol).multiplyScalar(L > 0.3 ? 1 : 0.18), Math.min(1, dt * 0.5));
+  u.sunVis.value += (skyLook.sunVis - u.sunVis.value) * Math.min(1, dt * 0.5);
+  u.sunDir.value.copy(skyLook.sunDir);
+  u.time.value += dt;
+  tickWater(dt);
+  watchGfx(now);
+  if (grassOn() && !gfxLow) grass.update(camera.position.x, camera.position.z, world.groundY || (() => 0), grassAllowed, true);
+  else grass.mesh.visible = false;
+};
+// ---- graphics quality: "high" (grass, clouds, ground grain) or "low" (lighter on slow phones) ----
+let gfx = store.get("gfx", "auto");
+let gfxLow = gfx === "low";
+const groundMats = new Set();
+function applyGfx() {
+  sky.dome.visible = !gfxLow;
+  for (const m of groundMats) { m.userData.lite = gfxLow; m.needsUpdate = true; }
+  document.querySelectorAll("[data-gfx]").forEach((b) => b.classList.toggle("on", (b.dataset.gfx === "low") === gfxLow));
+}
+function setGfx(v, auto) {
+  gfxLow = v === "low";
+  if (!auto) { gfx = v; store.set("gfx", v); }
+  applyGfx();
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (b) setGfx(b.dataset.gfx); });
+applyGfx();
+// on "auto", watch the first seconds in a big world and switch to Lite if frames are slow
+const gfxWatch = { t0: 0, n: 0, sum: 0, last: 0 };
+function watchGfx(now) {
+  if (gfx !== "auto" || gfxLow || !MAP.adventure || !inGame) { gfxWatch.t0 = 0; return; }
+  if (!gfxWatch.t0) { gfxWatch.t0 = now + 4000; gfxWatch.n = 0; gfxWatch.sum = 0; gfxWatch.last = now; return; }
+  const dtm = now - gfxWatch.last; gfxWatch.last = now;
+  if (now < gfxWatch.t0) return;
+  gfxWatch.n++; gfxWatch.sum += Math.min(200, dtm);
+  if (gfxWatch.n >= 150) {
+    if (gfxWatch.sum / gfxWatch.n > 38) { setGfx("low", true); pushFeed("⚙️ Graphics switched to Lite for smoother play · change it in Controls"); }
+    gfxWatch.n = 0; gfxWatch.sum = 0; gfxWatch.t0 = now + 1e9;
+  }
+}
+// sun direction from the time of day (morning in the east, evening in the west), kept high enough for sane shadows
+function placeSun(x, z) {
+  const d = skyLook.sunDir;
+  sun.position.set(x + d.x * 1100, d.y * 1100, z + d.z * 1100); sun.target.position.set(x, 0, z);
+}
+
 // Zombie Kerala happens at night: moonlight, dark fog and a lantern that follows you
 const lantern = new THREE.PointLight("#ffc77a", 0, 520, 1.4);
 scene.add(lantern);
@@ -635,6 +696,7 @@ function setNight(on) {
   hemi.color.set(on ? "#4a5a8a" : "#e8f6ff"); hemi.groundColor.set(on ? "#1a2414" : "#4f7f3c"); hemi.intensity = on ? 0.55 : 1.15;
   sun.color.set(on ? "#9fb4ff" : "#fff0d2"); sun.intensity = on ? 0.55 : 2.0;
   lantern.intensity = on ? 2.4 : 0;
+  skyLook.sunVis = on ? 0 : 1; skyLook.cloud = on ? 0.3 : 0.42;
   if (on) { scene.background = new THREE.Color("#0b1630"); scene.fog.color.set("#0b1630"); scene.fog.near = 250; scene.fog.far = 1700; camera.far = 2000; camera.updateProjectionMatrix(); }
 }
 let ZB = null;
@@ -698,6 +760,40 @@ function tiledBox(w, h, d, ru, rv) {
   return g;
 }
 
+// ---- where grass tufts may grow: not on water, sand, roads, paths, rails, floors or inside buildings ----
+let grassHash = null;
+const GH = 500;
+function buildGrassHash(map) {
+  const h = new Map(), put = (it, x0, y0, x1, y1) => {
+    for (let gx = Math.floor(x0 / GH); gx <= Math.floor(x1 / GH); gx++) for (let gy = Math.floor(y0 / GH); gy <= Math.floor(y1 / GH); gy++) {
+      const k = gx * 100000 + gy; let l = h.get(k); if (!l) h.set(k, (l = [])); l.push(it);
+    }
+  };
+  const rect = (r, pad = 12) => put({ r: [r.x - pad, r.y - pad, r.x + r.w + pad, r.y + r.h + pad] }, r.x - pad, r.y - pad, r.x + r.w + pad, r.y + r.h + pad);
+  for (const r of map.roads || []) rect(r, 14);
+  for (const r of map.rects || []) rect(r, r.kind === "bldg" ? 42 : r.kind === "home" ? 34 : 10);
+  for (const f of map.floors || []) if (!f.pts) rect(f, 8);
+  const line = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; put({ s: [x1, y1, x2, y2, rad] }, Math.min(x1, x2) - rad, Math.min(y1, y2) - rad, Math.max(x1, x2) + rad, Math.max(y1, y2) + rad); } };
+  for (const p of map.paths || []) line(p.pts, p.w / 2 + 10);
+  if (map.railway) line(map.railway, 46);
+  for (const st of map.stations || []) rect({ x: st.x - 40, y: st.y - 230, w: 200, h: 460 }, 0);
+  return h;
+}
+function grassOn() { return !!(MAP && MAP.adventure && !night && grassHash); }
+function grassAllowed(x, z) {
+  if (x < 0 || z < 0 || x > WORLD.w || z > WORLD.h) return false;
+  if (MAP.coastX && x < MAP.coastX(z) + 200) return false;
+  const zn = SK.zoneAt(MAP, x, z);
+  if (zn && zn.type !== "land") return false;
+  const l = grassHash.get(Math.floor(x / GH) * 100000 + Math.floor(z / GH));
+  if (!l) return true;
+  for (const it of l) {
+    if (it.r) { if (x > it.r[0] && x < it.r[2] && z > it.r[1] && z < it.r[3]) return false; }
+    else if (SK.segDist(x, z, it.s[0], it.s[1], it.s[2], it.s[3]) < it.s[4]) return false;
+  }
+  return true;
+}
+
 let builtKey = "";
 function buildWorld(map, decoys = false) {
   builtKey = map.id + (decoys ? ":d" : "");
@@ -709,6 +805,10 @@ function buildWorld(map, decoys = false) {
   }
   MAP = map; WORLD = map.world; builtMap = map.id;
   polFx = null;
+  forgetWater();
+  groundMats.clear();
+  const gm = (m) => { m.userData.lite = gfxLow; groundMats.add(m); return m; };
+  grassHash = map.adventure ? buildGrassHash(map) : null;
   if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
@@ -742,14 +842,28 @@ function buildWorld(map, decoys = false) {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geo.computeVertexNormals();
-    ground = shadow(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: canvasTex(groundCv), vertexColors: true })), false, true);
+    // the exact height of this (coarse) ground mesh at any point, so roads and grass sit on it
+    {
+      const nx = Math.round(WORLD.w / cell), nz = Math.round(WORLD.h / cell), cw = WORLD.w / nx, cz = WORLD.h / nz, Y = pos.array, X1 = nx + 1;
+      world.groundY = (x, z) => {
+        const fx0 = Math.min(nx - 1e-6, Math.max(0, x / cw)), fz0 = Math.min(nz - 1e-6, Math.max(0, z / cz));
+        const ix = Math.floor(fx0), iz = Math.floor(fz0), fx = fx0 - ix, fz = fz0 - iz;
+        const h = (i, j) => Y[((j) * X1 + i) * 3 + 1];
+        const ha = h(ix, iz), hb = h(ix, iz + 1), hc = h(ix + 1, iz + 1), hd = h(ix + 1, iz);
+        return fx + fz <= 1 ? ha + (hd - ha) * fx + (hb - ha) * fz : hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fz);
+      };
+    }
+    ground = shadow(new THREE.Mesh(geo, gm(addGroundDetail(new THREE.MeshLambertMaterial({ map: canvasTex(groundCv), vertexColors: true }), renderer, isTouch))), false, true);
     ground.userData.noRay = true;
   } else {
-    ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) })), false, true);
+    ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), gm(addGroundDetail(new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) }), renderer, isTouch))), false, true);
     ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
   }
+  if (!map.hills) world.groundY = () => 0;
   add(ground); solids.push(ground);
-  const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w + 9000, WORLD.h + 9000), lambert(map.coastX ? "#4f8a3f" : map.theme.outer)));
+  // real asphalt on the highway and roads (adventure; small maps keep their painted paths)
+  if (map.adventure && map.paths) for (const r of buildRoadRibbons(map.paths, world.groundY, renderer)) add(r);
+  const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w + 9000, WORLD.h + 9000), gm(addGroundDetail(new THREE.MeshLambertMaterial({ color: map.coastX ? "#4f8a3f" : map.theme.outer }), renderer, isTouch))));
   outer.rotation.x = -Math.PI / 2; outer.position.set(WORLD.w / 2, -1, WORLD.h / 2);
   miniCv.getContext("2d").drawImage(groundCv, 0, 0, 180, 120);
 
@@ -759,7 +873,7 @@ function buildWorld(map, decoys = false) {
   for (const [x, z, w, d] of edge) { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(w, 45, d), latMat))); m.position.set(x, 22, z); m.userData.big = true; solids.push(m); }
 
   // zones: water and rice
-  const waterMat = new THREE.MeshPhongMaterial({ color: "#3f8fb0", transparent: true, opacity: 0.82, shininess: 90, specular: "#ffffff" });
+  const lakeMat = (rx, ry) => waterMaterial("#2f7d9c", { opacity: 0.88, rx, ry });
   world.waters = [];
   seed = 21;
   for (const z of map.zones) {
@@ -767,12 +881,13 @@ function buildWorld(map, decoys = false) {
       let w;
       if (z.shape === "poly") {
         const sh = new THREE.Shape(z.pts.map(([x, y]) => new THREE.Vector2(x, -y)));
-        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshPhongMaterial({ color: "#2f86ad", shininess: 80, specular: "#ffffff" }));
+        // the sea: ShapeGeometry UVs are world units, so 1/90 gives ripples ~90 units across
+        w = new THREE.Mesh(new THREE.ShapeGeometry(sh), waterMaterial("#1f6f93", { rx: 1 / 90, ry: 1 / 90, flow: [0.03, 0.012] }));
         w.position.y = 3; w.rotation.x = -Math.PI / 2; add(w); world.waters.push(w);
         continue;
       }
-      if (z.shape === "ellipse") { w = new THREE.Mesh(new THREE.CircleGeometry(1, 48), waterMat); w.scale.set(z.rx, z.ry, 1); w.position.set(z.cx, 4, z.cy); }
-      else { w = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.h), waterMat); w.position.set(z.x + z.w / 2, 4, z.y + z.h / 2); }
+      if (z.shape === "ellipse") { w = new THREE.Mesh(new THREE.CircleGeometry(1, 48), lakeMat(z.rx / 45, z.ry / 45)); w.scale.set(z.rx, z.ry, 1); w.position.set(z.cx, 4, z.cy); }
+      else { w = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.h), lakeMat(z.w / 90, z.h / 90)); w.position.set(z.x + z.w / 2, 4, z.y + z.h / 2); }
       w.rotation.x = -Math.PI / 2; add(w); world.waters.push(w);
       // lotus pads
       const n = z.shape === "ellipse" ? 10 : 24;
@@ -811,7 +926,18 @@ function buildWorld(map, decoys = false) {
     const h = H[b.kind] || 60;
     let mesh;
     if (b.kind === "ledpole") continue; // built with its LED board below
+    if (b.kind === "bldg" || b.kind === "home") {
+      const sb = buildStreetBuilding(b, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite });
+      add(sb.group); for (const m of sb.solids) solids.push(m);
+      continue;
+    }
     if (b.kind === "kinar") { const wl = add(buildWell()); wl.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); continue; }
+    if (b.kind === "house" && b.w >= 80 && b.h >= 80 && map.adventure) {
+      // a whole house (not a wall piece): build it as a proper Kerala home
+      const sb = buildStreetBuilding({ ...b, kind: "home", fl: 1, face: 1, col: "#f3e3b5" }, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite });
+      add(sb.group); for (const m of sb.solids) solids.push(m);
+      continue;
+    }
     if (b.kind === "house") {
       mesh = new THREE.Mesh(tiledBox(b.w, h, b.h, Math.max(1, Math.round(Math.max(b.w, b.h) / 60)), 1), sharedMat.plaster);
     } else if (b.kind === "laterite") {
@@ -1051,7 +1177,7 @@ function buildWorld(map, decoys = false) {
   ground.userData.keep = true; outer.userData.keep = true; ground.userData.big = true;
   // sit everything on the hills
   if (map.hills) for (const c of worldGroup.children) {
-    if (c === ground || c === outer || c.isInstancedMesh || world.waters.includes(c)) continue;
+    if (c === ground || c === outer || c.isInstancedMesh || world.waters.includes(c) || c.userData.road) continue;
     c.position.y += SK.heightAt(map, c.position.x, c.position.z);
   }
   bakeStatic(worldGroup, map.adventure ? 1800 : CHUNK);
@@ -1415,6 +1541,7 @@ class Avatar {
     this.outfit = p.o || "mundu"; this.gl = p.gl || 0;
     const person = buildPerson(this.outfit, p.c, p.gl);
     this.body.add(person);
+    this.person = person;
     this.band = person.userData.band;
     this.gunId = p.w || "pistol";
     this.gun = buildGun(this.gunId, GUN_Y);
@@ -1487,10 +1614,13 @@ class Avatar {
     this.root.rotation.y = -p.a;
     const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
     this.lastX = p.x; this.lastY = p.y;
-    this.walk += moved * 0.12;
-    this.body.position.y = moved > 0.3 ? Math.abs(Math.sin(this.walk)) * 3 : 0;
-    if (this.prop) this.prop.position.y = moved > 0.3 ? Math.abs(Math.sin(this.walk * 0.6)) * 4 : 0;
-    this.body.rotation.x = moved > 0.3 ? Math.sin(this.walk) * 0.05 : 0;
+    this.walk += moved * 0.085;
+    const walking = moved > 0.3 && moved < 60;
+    // a gentle up-down twice per stride, plus the legs and arms of the walk cycle
+    this.body.position.y = walking ? Math.abs(Math.sin(this.walk)) * 1.6 : 0;
+    if (this.prop) this.prop.position.y = walking ? Math.abs(Math.sin(this.walk * 0.6)) * 4 : 0;
+    this.body.rotation.x = 0;
+    animatePerson(this.person, this.walk, walking, this.gun.visible, dt);
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
     const seekerView = curMode === "hide" && myRole === "s" && p.r === "h";
@@ -1890,7 +2020,7 @@ function updateCamera(dt) {
   if (shake > 0.2) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= 0.85; }
   camera.lookAt(camTarget.clone().addScaledVector(lookDir, 300));
   // keep the sun's shadow box centred on us
-  sun.position.set(me.x - 500, 900, me.y - 300); sun.target.position.set(me.x, 0, me.y);
+  placeSun(me.x, me.y);
 }
 
 // ---------------- audio ----------------
@@ -2163,7 +2293,7 @@ function driveFrame(nowP, dt, mine) {
   chaseLook.set(myDrive.x + cx * 160, gy + 30, myDrive.y + cz * 160);
   camera.lookAt(chaseLook);
   view.yaw = myDrive.h;
-  sun.position.set(myDrive.x - 500, 900, myDrive.y - 300); sun.target.position.set(myDrive.x, 0, myDrive.y);
+  placeSun(myDrive.x, myDrive.y);
   updateFx(nowP);
   renderer.render(scene, camera);
   drawMinimap();
@@ -2216,7 +2346,7 @@ function raceFrame(nowP, dt) {
   camera.position.lerp(chasePos, Math.min(1, dt * 8));
   chaseLook.set(meCar.x + cx * 160, 30, meCar.y + cz * 160);
   camera.lookAt(chaseLook);
-  sun.position.set(meCar.x - 500, 900, meCar.y - 300); sun.target.position.set(meCar.x, 0, meCar.y);
+  placeSun(meCar.x, meCar.y);
   me.x = meCar.x; me.y = meCar.y;
   view.yaw = meCar.h;
 
@@ -2815,6 +2945,14 @@ function updateWeatherFx(dt) {
   const tod = (latest && latest.tod != null) ? latest.tod : 0.28;
   const isNight = tod > 0.82 || tod < 0.12;
   const isSunset = (tod >= 0.68 && tod <= 0.82) || (tod >= 0.12 && tod <= 0.18);
+  // sky look: clouds thicken for rain/mist, the sun crosses from east to west through the day
+  skyLook.cloud = w === "rain" ? 0.98 : w === "mist" ? 0.72 : 0.42;
+  skyLook.cloudCol.set(w === "rain" ? "#8d99a3" : isSunset ? "#ffd2a8" : "#ffffff");
+  skyLook.sunVis = isNight ? 0 : w === "rain" ? 0.12 : w === "mist" ? 0.45 : 1;
+  {
+    const day = Math.min(1, Math.max(0, (tod - 0.12) / 0.7)), ang = isNight ? Math.PI * 0.62 : 0.18 + day * (Math.PI - 0.36);
+    skyLook.sunDir.set(Math.cos(ang) * 0.85, Math.max(0.28, Math.sin(ang)), 0.38).normalize();
+  }
   const airBoost = (myDrive.alt || 0) > 80 ? 2500 : 0;
   const baseSky = isNight ? "#0d1a33" : isSunset ? "#efb07a" : "#cfe9f3";
   const cfg = {
