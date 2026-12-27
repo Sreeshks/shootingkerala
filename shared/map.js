@@ -769,6 +769,109 @@
         const kind = u > 0.82 ? "euca" : coast ? "coconut" : inPkd && roll < 0.35 ? "palm" : roll < 0.1 ? "mango" : roll < 0.18 ? "jack" : roll < 0.72 ? "coconut" : "euca";
         map.trees.push({ x: Math.round(x), y: Math.round(y), r: size[kind][0], canopy: size[kind][1], kind });
       }
+      // ---- Thrissur Round, rebuilt at a real scale: Swaraj Round road, Thekkinkadu maidan with big
+      // shade trees, Vadakkunnathan temple (laterite walls, four gopurams, nalambalam, round
+      // sreekovil, koothambalam), shops all round the outside, Paramekkavu and Thiruvambady
+      // temples, and the Pooram kudamattam: two rows of dressed elephants at the south gopuram.
+      // map.thrissur describes it for the client; map.rects carries the solid parts. ----
+      {
+        const V = map.landmarks.find((l) => l.id === "vadakkunnathan");
+        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1050, RW = 120, WALL = 560, WT = 24;
+        let ts = 4111; const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
+        const T = { cx, cy, RR, RW, WALL, WT, shops: [], temples: [], elephants: [], lamps: [] };
+        map.thrissur = T;
+        // clear the old, small round
+        map.rects = map.rects.filter((r) => Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) > 700);
+        map.rings = map.rings.filter((g) => Math.hypot(g.cx - cx, g.cy - cy) > 10);
+        map.floors = map.floors.filter((f) => !(f.kind === "maidan" && Math.hypot(f.cx - cx, f.cy - cy) < 10));
+        map.props = map.props.filter((p) => !((p.kind === "kuda" || p.kind === "aana") && Math.hypot(p.x - cx, p.y - cy) < 1000));
+        map.roads = map.roads.filter((r) => r.w > 0 && r.h > 0);
+        map.trees = map.trees.filter((t) => Math.hypot(t.x - cx, t.y - cy) > RR + 520);
+        map.flat.push({ x: cx - RR - 800, y: cy - RR - 800, w: (RR + 800) * 2, h: (RR + 800) * 2 });
+        map.floors.push({ kind: "maidan", cx, cy, r: RR - RW / 2 - 6 });
+        const solid = (x, y, w, h, kind = "tsr") => map.rects.push({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), kind });
+        // the Round itself, and the roads leaving it: MG Road west to the highway, and short roads N, E, S
+        const ring = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; ring.push([Math.round(cx + Math.cos(a) * RR), Math.round(cy + Math.sin(a) * RR)]); }
+        map.paths.push({ w: RW, pts: ring, ring: true });
+        const nhPts = map.paths[0].pts; let nhx = nhPts[0][0], bd = Infinity; for (const [x, y] of nhPts) if (Math.abs(y - cy) < bd) { bd = Math.abs(y - cy); nhx = x; }
+        map.paths.push({ w: 76, pts: [[cx - RR - 20, cy], [Math.round((cx - RR + nhx) / 2), cy], [Math.round(nhx + 30), cy]] });
+        const radial = [[0, -1], [1, 0], [0, 1]]; for (const [dx, dy] of radial) map.paths.push({ w: 70, pts: [[cx + dx * (RR + 20), cy + dy * (RR + 20)], [cx + dx * (RR + 820), cy + dy * (RR + 820)]] });
+        // Vadakkunnathan: square laterite wall with a gopuram in the middle of each side
+        const h2 = WALL / 2, gap = 130;
+        for (const side of [-1, 1]) {
+          solid(cx - h2, cy + side * h2 - WT / 2, h2 - gap / 2, WT, "kwall"); solid(cx + gap / 2, cy + side * h2 - WT / 2, h2 - gap / 2, WT, "kwall");
+          solid(cx + side * h2 - WT / 2, cy - h2 + WT / 2, WT, h2 - gap / 2 - WT / 2, "kwall"); solid(cx + side * h2 - WT / 2, cy + gap / 2, WT, h2 - gap / 2 - WT / 2, "kwall");
+          // gopuram piers either side of each gate (you walk through the middle)
+          solid(cx - gap / 2 - 6, cy + side * h2 - 40, 34, 80); solid(cx + gap / 2 - 28, cy + side * h2 - 40, 34, 80);
+          solid(cx + side * h2 - 40, cy - gap / 2 - 6, 80, 34); solid(cx + side * h2 - 40, cy + gap / 2 - 28, 80, 34);
+        }
+        // nalambalam (the cloister round the shrines), open on the east and west
+        const NW = 300, NH = 250, NT = 34;
+        solid(cx - NW / 2, cy - NH / 2, NW, NT); solid(cx - NW / 2, cy + NH / 2 - NT, NW, NT);
+        solid(cx - NW / 2, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx - NW / 2, cy + 40, NT, NH / 2 - NT - 40);
+        solid(cx + NW / 2 - NT, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx + NW / 2 - NT, cy + 40, NT, NH / 2 - NT - 40);
+        T.parts = { nal: [NW, NH, NT], round: [cx - 56, cy - 4], square: [cx + 53, cy - 3], kooth: [cx - 170, cy + 182, 120, 84], deepa: [cx + h2 - 83, cy], gap };
+        solid(cx - 92, cy - 40, 72, 72); solid(cx + 22, cy - 34, 62, 62);       // the two sreekovils
+        solid(cx - 230, cy + 140, 120, 84);                                   // koothambalam
+        solid(cx + h2 - 90, cy - 7, 14, 14);                                  // deepasthambham at the east gate
+        for (const [tx, ty] of [[-200, -200], [200, -200], [200, 190]]) map.trees.push({ x: cx + tx, y: cy + ty, r: 18, canopy: 120, kind: "mango" });
+        // big shade trees on the maidan, leaving the four walkways to the gates clear
+        for (let k = 0; k < 40 && map.trees.length; k++) {
+          const a = tr() * Math.PI * 2, r = 420 + tr() * (RR - RW / 2 - 520);
+          const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+          if (Math.abs(x - cx) < 110 || Math.abs(y - cy) < 110) continue;
+          if (y > cy + 300 && y < cy + 820 && Math.abs(x - cx) < 420) continue;    // kudamattam ground
+          if (map.trees.some((t) => Math.hypot(t.x - x, t.y - y) < 150)) continue;
+          map.trees.push({ x: Math.round(x), y: Math.round(y), r: 18, canopy: 110, kind: tr() < 0.6 ? "mango" : "jack" });
+        }
+        // kudamattam: Thiruvambady (red kudas) faces Paramekkavu (green kudas) across the ground
+        for (const [row, y, face, umb] of [[0, cy + 380, 1, "#e0182a"], [1, cy + 740, -1, "#1f8a4a"]]) {
+          for (let k = -3; k <= 3; k++) {
+            const x = cx + k * 96;
+            T.elephants.push({ x, y, a: face > 0 ? Math.PI / 2 : -Math.PI / 2, umb, row });
+            solid(x - 34, y - 80, 68, 160);
+          }
+        }
+        // shops all round the outside of the Round, facing in (gaps where roads leave)
+        const inner = RR + RW / 2 + 44;
+        const gapsAt = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+        for (let a = 0.06; a < Math.PI * 2 - 0.03;) {
+          const big = tr() < 0.16, front = big ? 220 : 110 + tr() * 80, depth = big ? 220 : 140 + tr() * 60;
+          const da = front / (inner + depth / 2), mid = a + da / 2;
+          const nearGap = gapsAt.some((g) => { let d = Math.abs(((mid - g) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); return d < 0.1; });
+          const rC = inner + depth / 2, x = cx + Math.cos(mid) * rC, y = cy + Math.sin(mid) * rC;
+          const zn = zoneAt(map, x, y);
+          if (!nearGap && !(zn && zn.type !== "land")) {
+            const fl = big ? 4 + Math.floor(tr() * 2) : 1 + Math.floor(tr() * 4);
+            T.shops.push({ x: Math.round(x), y: Math.round(y), a: mid, w: Math.round(depth), d: Math.round(front), fl, roof: fl >= 2 && tr() < 0.7 ? "flat" : "tile", sign: Math.floor(tr() * 16), col: ["#f3e3b5", "#cfe8d6", "#f6d1b8", "#f4f1e6", "#cfe0ee", "#f2c9cf", "#e9e4a6", "#d9cbe8"][Math.floor(tr() * 8)] });
+            const half = Math.max(Math.abs(Math.cos(mid)) * depth + Math.abs(Math.sin(mid)) * front, Math.abs(Math.sin(mid)) * depth + Math.abs(Math.cos(mid)) * front) * 0.36;
+            solid(x - half, y - half, half * 2, half * 2);
+          }
+          a += da + (16 + tr() * 18) / inner;
+        }
+        // Paramekkavu (east) and Thiruvambady (north) temples, each with a wall, a gopuram facing the Round and a shrine
+        for (const [id, ang, dist] of [["paramekkavu", 0, RR + 660], ["thiruvambady", -Math.PI / 2, RR + 700]]) {
+          const tx = Math.round(cx + Math.cos(ang) * dist), ty = Math.round(cy + Math.sin(ang) * dist), S2 = 300, hh = S2 / 2;
+          T.temples.push({ id, x: tx, y: ty, s: S2, face: ang + Math.PI });
+          const g2 = 110;
+          for (const side of [-1, 1]) {
+            const facesX = Math.abs(Math.cos(ang)) > 0.5;
+            // the wall side facing the Round gets the gate
+            if (facesX ? side === -Math.sign(Math.cos(ang)) : false) { solid(tx + side * hh - WT / 2, ty - hh, WT, hh - g2 / 2, "kwall"); solid(tx + side * hh - WT / 2, ty + g2 / 2, WT, hh - g2 / 2, "kwall"); }
+            else solid(tx + side * hh - WT / 2, ty - hh, WT, S2, "kwall");
+            if (!facesX && side === -Math.sign(Math.sin(ang))) { solid(tx - hh, ty + side * hh - WT / 2, hh - g2 / 2, WT, "kwall"); solid(tx + g2 / 2, ty + side * hh - WT / 2, hh - g2 / 2, WT, "kwall"); }
+            else solid(tx - hh, ty + side * hh - WT / 2, S2, WT, "kwall");
+          }
+          solid(tx - 45, ty - 45, 90, 90);
+          map.labels.push([tx, ty - hh - 40, id === "paramekkavu" ? "Paramekkavu" : "Thiruvambady"]);
+          map.landmarks.push({ id, name: id === "paramekkavu" ? "Paramekkavu Temple" : "Thiruvambady Temple", ml: id === "paramekkavu" ? "പാറമേക്കാവ്" : "തിരുവമ്പാടി", x: tx, y: ty, r: 170 });
+        }
+        // Thrissur Round's own label moves to the road
+        const rl = map.landmarks.find((l) => l.id === "round"); if (rl) { rl.y = cy - RR; rl.x = cx; }
+        const lb = map.labels.find((l) => l[2] === "Thrissur Round"); if (lb) { lb[0] = cx; lb[1] = cy - RR - 60; }
+        const tk = map.landmarks.find((l) => l.id === "thekkinkadu"); if (tk) { tk.x = cx + 560; tk.y = cy + 560; tk.r = 160; }
+        const tkl = map.labels.find((l) => l[2] === "Thekkinkadu Maidanam"); if (tkl) { tkl[0] = cx + 560; tkl[1] = cy + 480; }
+      }
       // keep town squares clear of trees
       map.trees = map.trees.filter((t) => !map.towns.some((tw) => t.x > tw.x - 520 && t.x < tw.x + 520 && t.y > tw.y - 480 && t.y < tw.y + 480));
       // five famous Kerala airports (Kannur, Calicut, Cochin, INS Garuda Kochi, Trivandrum) with runways & helipads
@@ -992,6 +1095,7 @@
           if (x < coastX(y) + 230 || x > eastX(y) - 80 || y < 60 || y > H2 - 60 || block.has(key(x, y))) return false;
           const z = zoneAt(map, x, y); if (z && z.type !== "land") return false;
           if (map.landmarks.some((l) => Math.abs(l.x - x) < l.r + 140 && Math.abs(l.y - y) < l.r + 140)) return false;
+          if (map.thrissur && (Math.hypot(x - map.thrissur.cx, y - map.thrissur.cy) < map.thrissur.RR + 420 || map.thrissur.temples.some((t) => Math.abs(t.x - x) < t.s / 2 + 60 && Math.abs(t.y - y) < t.s / 2 + 60))) return false;
           const near = nearby(map, x, y);
           for (const r of near.rects) if (x > r.x - 46 && x < r.x + r.w + 46 && y > r.y - 46 && y < r.y + r.h + 46) return false;
           for (const t of near.trees) if (Math.abs(t.x - x) < 60 && Math.abs(t.y - y) < 60) return false;

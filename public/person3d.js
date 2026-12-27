@@ -137,7 +137,7 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
       : gown ? [[10.6, 0], [11.4, -9], [12.6, -20], [14.6, -32], [15.8, -42], [16, -44.6], [0.1, -44.8]]
       : [[11.1, 0], [11.7, -7], [12.3, -18], [13.0, -30], [13.6, -40], [13.8, -42.4], [0.1, -42.6]];
     const key = bigSkirt ? "skirtBig" : gown ? "gown" : "mundu", xs = bigSkirt ? 1 : 0.9;
-    skirt.add(S(new THREE.Mesh(geo(key, () => { const c = lathe(prof, 26); c.scale(xs, 1, 1); return c; }), lowMat)));
+    skirt.add(S(new THREE.Mesh(geo(key, () => { const c = lathe(prof, 18); c.scale(xs, 1, 1); return c; }), lowMat)));
     const bottom = prof[prof.length - 2][1], rr = prof[prof.length - 2][0];
     if (wrap) {
       // the overlapping front fold of the mundu and the rolled waist
@@ -147,7 +147,7 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
     }
     if (o.border) {
       const bh = o.id === "kasavu" || o.id === "groom" || saree ? 6 : 3;
-      skirt.add(new THREE.Mesh(geo("band" + key + bh, () => { const c = lathe([[rr - 0.4, bottom + bh], [rr + 0.3, bottom + bh], [rr + 0.3, bottom + 0.2]], 26); c.scale(xs, 1, 1); return c; }), mat(o.border)));
+      skirt.add(new THREE.Mesh(geo("band" + key + bh, () => { const c = lathe([[rr - 0.4, bottom + bh], [rr + 0.3, bottom + bh], [rr + 0.3, bottom + 0.2]], 18); c.scale(xs, 1, 1); return c; }), mat(o.border)));
       if (bigSkirt) skirt.add(new THREE.Mesh(geo("band2", () => lathe([[18.5, -18], [19.5, -18], [20.2, -24], [19.2, -24]], 22)), mat("#c8302a")));
       if (saree) {
         // front pleats: a fan of narrow folds below the navel
@@ -167,13 +167,13 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
   const torsoProf = female
     ? [[10.4, 0], [9.0, 6], [9.2, 11], [11.0, 17], [11.4, 21], [11.2, 24], [10.2, 27.2], [8.2, 29.4], [4.4, 30.8], [0.1, 31.1]]
     : [[10.5, 0], [10.0, 5], [10.3, 10], [11.6, 16], [12.8, 21], [13.1, 24.5], [12.2, 27.6], [9.6, 29.7], [5.0, 31], [0.1, 31.3]];
-  const torsoG = geo("torso" + female, () => { const c = lathe(torsoProf, 24); c.scale(female ? 0.6 : 0.62, 1, 1); return c; });
+  const torsoG = geo("torso" + female, () => { const c = lathe(torsoProf, 16); c.scale(female ? 0.6 : 0.62, 1, 1); return c; });
   const upperBare = banian;               // banian: skin shows above the chest
   torso.add(S(new THREE.Mesh(torsoG, upperBare ? paint : o.id === "pulikali" ? topMat : topMat)));
   if (banian) {
     // the banian: covers belly and chest, two straps over the shoulders
     const bm = topMat;
-    torso.add(S(new THREE.Mesh(geo("banian", () => { const c = lathe(torsoProf.filter(([, y]) => y <= 27.6).map(([r, y]) => [r + 0.25, y]), 24); c.scale(0.62, 1, 1); return c; }), bm)));
+    torso.add(S(new THREE.Mesh(geo("banian", () => { const c = lathe(torsoProf.filter(([, y]) => y <= 27.6).map(([r, y]) => [r + 0.25, y]), 16); c.scale(0.62, 1, 1); return c; }), bm)));
     for (const z of [-6.6, 6.6]) torso.add(ribbon([[7.4, 26.5, z], [5.2, 29.6, z * 1.04], [0, 31.4, z * 1.07], [-5.2, 29.6, z * 1.04], [-7.4, 26.5, z]], 2.4, bm));
   }
   if (female) for (const z of [-3.7, 3.7]) { const b = S(new THREE.Mesh(geo("bust", () => new THREE.SphereGeometry(4.3, 12, 10)), topMat)); b.scale.set(0.62, 0.78, 0.92); b.position.set(4.2, 19.6, z); torso.add(b); }
@@ -209,7 +209,7 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
   // ---------------- arms ----------------
   const fs = female ? 0.9 : 1;
   const upG = geo("uparm" + female, () => { const c = new THREE.CylinderGeometry(3.5 * fs, 3.0 * fs, 14.4, 10); c.translate(0, -7.3, 0); return c; });
-  const deltG = geo("delt" + female, () => { const c = new THREE.SphereGeometry(4.3 * fs, 12, 8); c.scale(1, 1.05, 0.95); return c; });
+  const deltG = geo("delt" + female, () => { const c = new THREE.SphereGeometry(4.3 * fs, 10, 6); c.scale(1, 1.05, 0.95); return c; });
   const sleeveG = geo("sleeve" + female, () => { const c = new THREE.CylinderGeometry(4.5 * fs, 4.1 * fs, 8, 12); c.translate(0, -3.4, 0); return c; });
   const elbowG = geo("elbow" + female, () => new THREE.SphereGeometry(2.98 * fs, 10, 8));
   const foreG = geo("fore" + female, () => { const c = new THREE.CylinderGeometry(2.95 * fs, 2.15 * fs, 12.6, 10); c.translate(0, -6.3, 0); return c; });
@@ -237,20 +237,20 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
   const headSpace = new THREE.Group(); headSpace.position.set(0.6, HEAD_Y, 0); headSpace.scale.setScalar(HEAD_S); g.add(headSpace);
   const hs = (mesh, x, y, z = 0) => { mesh.position.set(x, y - 78, z); headSpace.add(mesh); return mesh; };
   const faceMat = o.face ? mat(o.face) : skin;
-  hs(S(new THREE.Mesh(geo("head", () => { const c = new THREE.SphereGeometry(10, 24, 18); c.scale(0.94, 1.1, 0.86); return c; }), faceMat)), 0, 78);
-  hs(new THREE.Mesh(geo("jaw" + female, () => { const c = new THREE.SphereGeometry(6.6, 16, 12); c.scale(0.9, female ? 0.7 : 0.78, female ? 0.95 : 1.06); return c; }), faceMat), 3.4, 72.6);
+  hs(S(new THREE.Mesh(geo("head", () => { const c = new THREE.SphereGeometry(10, 18, 12); c.scale(0.94, 1.1, 0.86); return c; }), faceMat)), 0, 78);
+  hs(new THREE.Mesh(geo("jaw" + female, () => { const c = new THREE.SphereGeometry(6.6, 12, 8); c.scale(0.9, female ? 0.7 : 0.78, female ? 0.95 : 1.06); return c; }), faceMat), 3.4, 72.6);
   for (const z of [-8.3, 8.3]) hs(new THREE.Mesh(geo("ear", () => { const c = new THREE.SphereGeometry(2.4, 8, 6); c.scale(0.5, 1, 0.42); return c; }), faceMat), 0, 77.3, z);
   // nose: bridge, tip and the two nostril wings
   hs(new THREE.Mesh(geo("nosebr", () => { const c = new THREE.BoxGeometry(1.6, 4.6, 1.6); c.rotateZ(-0.32); return c; }), faceMat), 8.9, 77.6);
-  hs(new THREE.Mesh(geo("nosetip", () => new THREE.SphereGeometry(1.35, 10, 8)), faceMat), 9.9, 75.8);
+  hs(new THREE.Mesh(geo("nosetip", () => new THREE.SphereGeometry(1.35, 6, 5)), faceMat), 9.9, 75.8);
   for (const z of [-1.25, 1.25]) hs(new THREE.Mesh(geo("nostril", () => { const c = new THREE.SphereGeometry(1, 8, 6); c.scale(0.8, 0.75, 0.9); return c; }), faceMat), 9.3, 75.4, z);
   if (!o.mask) {
     for (const z of [-3.25, 3.25]) {
-      hs(new THREE.Mesh(geo("eyeW", () => { const c = new THREE.SphereGeometry(1.55, 12, 8); c.scale(0.55, 0.78, 1); return c; }), mat("#f3eee4")), 8.05, 79.5, z);
-      hs(new THREE.Mesh(geo("iris", () => { const c = new THREE.SphereGeometry(0.98, 10, 8); c.scale(0.45, 1, 1); return c; }), mat("#24160d")), 8.68, 79.45, z);
+      hs(new THREE.Mesh(geo("eyeW", () => { const c = new THREE.SphereGeometry(1.55, 8, 6); c.scale(0.55, 0.78, 1); return c; }), mat("#f3eee4")), 8.05, 79.5, z);
+      hs(new THREE.Mesh(geo("iris", () => { const c = new THREE.SphereGeometry(0.98, 6, 4); c.scale(0.45, 1, 1); return c; }), mat("#24160d")), 8.68, 79.45, z);
       hs(new THREE.Mesh(geo("glint", () => new THREE.SphereGeometry(0.24, 6, 4)), mat("#ffffff")), 9.05, 79.85, z - 0.25);
       // upper eyelid: a skin cap over the top of the eye so it looks calm, not goggly
-      const lid = hs(new THREE.Mesh(geo("lid", () => { const c = new THREE.SphereGeometry(1.72, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.4); c.scale(0.62, 0.8, 1.06); return c; }), faceMat), 8.0, 79.55, z); lid.rotation.z = -0.35;
+      const lid = hs(new THREE.Mesh(geo("lid", () => { const c = new THREE.SphereGeometry(1.72, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.4); c.scale(0.62, 0.8, 1.06); return c; }), faceMat), 8.0, 79.55, z); lid.rotation.z = -0.35;
       if (female) hs(new THREE.Mesh(geo("lash", () => { const c = new THREE.CapsuleGeometry(0.28, 2.6, 3, 5); c.rotateX(Math.PI / 2); return c; }), black), 8.6, 80.5, z);
       const brow = hs(new THREE.Mesh(geo("brow" + female, () => { const c = new THREE.CapsuleGeometry(female ? 0.35 : 0.55, 3.2, 3, 6); c.rotateX(Math.PI / 2); return c; }), black), 8.55, 82.4, z);
       brow.rotation.x = z > 0 ? -0.16 : 0.16;
@@ -270,13 +270,13 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
     const chutti = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 16, Math.PI), mat("#ffffff")); chutti.rotation.set(0, Math.PI / 2, Math.PI); hs(chutti, 5, 75);
   } else if (female) {
     // hair parted in the middle, smooth over the head and tied back
-    const hair = new THREE.Mesh(geo("fhair", () => new THREE.SphereGeometry(10.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 1.9)), black);
+    const hair = new THREE.Mesh(geo("fhair", () => new THREE.SphereGeometry(10.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 1.9)), black);
     hair.scale.set(0.97, 1.08, 0.92); hair.rotation.z = 0.42; hs(hair, -0.8, 79);
     hs(new THREE.Mesh(geo("fback", () => { const c = new THREE.SphereGeometry(9.8, 14, 10); c.scale(0.72, 1.0, 0.9); return c; }), black), -3.4, 76.4);
     hs(new THREE.Mesh(geo("part", () => new THREE.BoxGeometry(5, 0.4, 0.5)), mat("#c8202a")), 6, 88.8);
   } else {
     // short hair with a little volume at the front, sideburns; the Kerala moustache
-    const hair = new THREE.Mesh(geo("hair", () => new THREE.SphereGeometry(10.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2.05)), black);
+    const hair = new THREE.Mesh(geo("hair", () => new THREE.SphereGeometry(10.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.05)), black);
     hair.scale.set(0.96, 1.06, 0.9); hair.rotation.z = 0.3; hs(hair, -1.1, 79.4);
     hs(new THREE.Mesh(geo("quiff", () => { const c = new THREE.SphereGeometry(6, 12, 8); c.scale(0.75, 0.42, 1.25); return c; }), black), 4.6, 87.6);
     hs(new THREE.Mesh(geo("hairback", () => { const c = new THREE.SphereGeometry(9.6, 14, 10); c.scale(0.7, 0.95, 0.88); return c; }), black), -3.6, 76.8);

@@ -150,6 +150,8 @@
     seed = 13;
     for (const b of map.rects) {
       switch (b.kind) {
+        case "kwall": g.fillStyle = "#a9472c"; g.fillRect(b.x, b.y, b.w, b.h); break;
+        case "tsr": g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(b.x + 6, b.y + 6, b.w, b.h); g.fillStyle = "#c9a27a"; g.fillRect(b.x, b.y, b.w, b.h); break;
         case "bldg": case "home":
           g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(b.x + 6, b.y + 6, b.w, b.h);
           g.fillStyle = b.roof === "flat" ? "#d6d1c4" : "#b4472e"; g.fillRect(b.x, b.y, b.w, b.h);

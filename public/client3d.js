@@ -3,9 +3,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle, seatRiders } from "./vehicles3d.js";
-import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson } from "./person3d.js";
+import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
+import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
+import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { createSnakes } from "./snakes3d.js";
@@ -400,7 +402,7 @@ socket.on("snap", (s) => {
   latest = s;
   if (firstSnap) {
     const mine = s.players.find((p) => p.id === myId);
-    if (mine) { me.x = mine.x; me.y = mine.y; view.yaw = Math.atan2(WORLD.h / 2 - mine.y, WORLD.w / 2 - mine.x); }
+    if (mine) { me.x = mine.x; me.y = mine.y; view.yaw = Math.atan2(WORLD.h / 2 - mine.y, WORLD.w / 2 - mine.x); const qy = new URLSearchParams(location.search).get("yaw"); if (qy !== null) view.yaw = +qy; }
     firstSnap = false;
   }
   handleEvents(s);
@@ -941,6 +943,8 @@ function buildWorld(map, decoys = false) {
     const h = H[b.kind] || 60;
     let mesh;
     if (b.kind === "ledpole") continue; // built with its LED board below
+    if (b.kind === "tsr") continue;   // invisible solid: drawn by the Thrissur Round builder
+    if (b.kind === "kwall") { const tw = buildTempleWall(b, { laterite: sharedMat.laterite, tileMat }); add(tw.group); solids.push(tw.solid); continue; }
     if (b.kind === "bldg" || b.kind === "home") {
       const sb = buildStreetBuilding(b, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite });
       add(sb.group); for (const m of sb.solids) solids.push(m);
@@ -996,6 +1000,7 @@ function buildWorld(map, decoys = false) {
     shadow(mesh);
     add(mesh); solids.push(mesh);
   }
+  if (map.thrissur) buildThrissur(map.thrissur, add, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite, lite: isTouch });
   // decorative props
   world.npcs = []; world.fallsFx = []; world.seaWave = null; world.birds = [];
   for (const m of critterMeshes.values()) scene.remove(m); critterMeshes.clear();
@@ -1430,6 +1435,12 @@ function buildKuda(c) {
   return g;
 }
 function buildAana() {
+  // festival elephant in full Pooram dress
+  const e = compactModel(buildElephant({ dressed: true }));
+  e.scale.setScalar(0.8);
+  return e;
+}
+function buildAanaOld() {
   // festival elephant statue with a golden nettipattam
   const g = new THREE.Group(), grey = lambert("#5d5a57");
   const body = shadow(new THREE.Mesh(new THREE.SphereGeometry(30, 14, 10), grey)); body.scale.set(1.5, 1, 1); body.position.y = 62; g.add(body);
@@ -2972,6 +2983,7 @@ function updateJobHud(mine) {
 }
 
 function buildZooAnimal(kind) {
+  if (["elephant", "tiger", "lion", "deer", "peacock", "dog", "cow"].includes(kind)) return compactModel(buildAnimal(kind, 0, { dressed: false }));
   if (kind === "elephant") return buildAana();
   const g = new THREE.Group();
   if (kind === "peacock") {
@@ -3019,7 +3031,10 @@ function renderCritters(nowP) {
   for (const [id, kind, x, y, a, scared] of (latest && latest.critters) || []) {
     live.add(id);
     let m = critterMeshes.get(id);
-    if (!m) { m = buildCritter(kind); scene.add(m); critterMeshes.set(id, m); }
+    if (!m) { m = compactModel(buildAnimal(kind, id)); m.userData.px = x; m.userData.py = y; m.userData.ph = 0; scene.add(m); critterMeshes.set(id, m); }
+    const mv = Math.hypot(x - m.userData.px, y - m.userData.py); m.userData.px = x; m.userData.py = y;
+    m.userData.ph += mv * (kind === "dog" ? 0.22 : 0.09);
+    animateAnimal(m, m.userData.ph + nowP / 1000 * (mv > 0.2 ? 0 : 1), mv > 0.2, 1);
     m.position.set(x, SK.heightAt(MAP, x, y) + (scared ? Math.abs(Math.sin(nowP / 70)) * 6 : 0), y);
     m.rotation.y = -a;
   }

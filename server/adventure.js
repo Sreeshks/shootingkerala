@@ -772,7 +772,7 @@ class AdventureRoom extends Room {
   // testing aid: ADV_SPAWN="x,y" puts human players at that spot
   spawn(p, initial) {
     super.spawn(p, initial);
-    if (process.env.ADV_SPAWN && !p.bot) { const [x, y] = process.env.ADV_SPAWN.split(",").map(Number); Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); }
+    if (process.env.ADV_SPAWN && !p.bot) { const [x, y, a] = process.env.ADV_SPAWN.split(",").map(Number); Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); if (!isNaN(a)) p.a = a; }
   }
 
   ranking() {

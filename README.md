@@ -162,6 +162,9 @@ server/onam.js      Onam party rules (four mini-games, party points)
 public/onam3d.js    Onam courtyard, mini-game scenes, blindfold, bell and music
 public/realism3d.js Sky dome, clouds, ground grain, water, grass, asphalt roads
 public/town3d.js    Shop rows and Kerala homes along the highway
+public/thrissur3d.js Thrissur Round: Vadakkunnathan, gopurams, shops round the Round, kudamattam
+public/animals3d.js Elephants (with Pooram dress), dogs, cows and the zoo animals
+public/street3d.js  People walking the towns and self-driving traffic
 server/adventure.js Adventure rules (pickups, places, jobs, energy, shop purchases, bots that work jobs)
 server/race.js     Race rules (vehicles, laps, checkpoints, positions, racing bots)
 public/vehicles3d.js 3D auto, bike, scooty, jeep and bus models
