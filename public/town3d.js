@@ -116,6 +116,13 @@ function hipRoof(w, d, rise, over, mat) {
 }
 
 export function buildStreetBuilding(b, ctx) {
+  if (b.fz) {
+    // a building facing north or south: build it facing x, then turn it a quarter round
+    const res = buildStreetBuilding({ ...b, fz: 0, face: b.fz, w: b.h, h: b.w, x: -b.h / 2, y: -b.w / 2 }, ctx);
+    res.group.rotation.y = -Math.PI / 2;
+    res.group.position.set(b.x + b.w / 2, 0, b.y + b.h / 2);
+    return res;
+  }
   if (!T) makeAssets(ctx.renderer, ctx.signs);
   const g = new THREE.Group(), parts = [];
   const put = (mesh, x, y, z) => { mesh.position.set(x, y, z); g.add(mesh); mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };

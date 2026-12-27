@@ -51,7 +51,7 @@ class AdventureRoom extends Room {
     this.cap = 50;
     this.botTarget = 3;
     this.weather = "clear";
-    this.weatherAt = Date.now() + 150000;
+    this.weatherAt = 0; this.dayCount = 0;
     this.tod = process.env.ADV_TOD ? +process.env.ADV_TOD : 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night); ADV_TOD for testing
     // three Kerala Express trains run the coastal line, stopping at every station
     const rwN = (this.map.railway || []).length;
@@ -315,15 +315,26 @@ class AdventureRoom extends Room {
   tick(dt) {
     const now = Date.now();
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
-    if (this.phase === "playing") this.tod = (this.tod + dt / 240) % 1;
+    if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
     this.updateTrain(dt, now);
     // dynamic Kerala climate: clear -> rain (mazha) -> mist (thanupp)
-    if (this.phase === "playing" && now >= this.weatherAt) {
-      const order = ["clear", "rain", "mist"];
-      this.weather = order[(order.indexOf(this.weather) + 1) % order.length];
-      // each spell lasts a while (sunny longest), so it doesn't feel like the sky keeps flipping
-      this.weatherAt = now + ({ clear: rand(180000, 300000), rain: rand(100000, 170000), mist: rand(70000, 120000) }[this.weather] || 120000);
-      this.emit({ type: "weather", w: this.weather });
+    // weather follows the day like Kerala's: each day is planned once (some days dry, some with an
+    // afternoon or evening shower, early-morning mist now and then), so the sky changes only a few times a day
+    if (this.phase === "playing") {
+      const day = Math.floor((this.dayCount || 0));
+      if (this.tod < (this._lastTod ?? this.tod)) this.dayCount = (this.dayCount || 0) + 1;
+      this._lastTod = this.tod;
+      if (this.planDay !== this.dayCount) {
+        this.planDay = this.dayCount; void day;
+        const wet = Math.random() < 0.5, start = rand(0.5, 0.66);
+        this.dayPlan = { rain: wet ? [start, start + rand(0.07, 0.16)] : null, mist: Math.random() < 0.45 ? [0.14, rand(0.22, 0.3)] : null };
+      }
+      const P = this.dayPlan, t = this.tod;
+      const want = P && P.rain && t >= P.rain[0] && t < P.rain[1] ? "rain" : P && P.mist && t >= P.mist[0] && t < P.mist[1] ? "mist" : "clear";
+      if (want !== this.weather && now >= (this.weatherAt || 0)) {
+        this.weather = want; this.weatherAt = now + 40000;       // never flip again within 40 s
+        this.emit({ type: "weather", w: this.weather });
+      }
     }
     for (const p of this.players.values()) { p._px = p.x; p._py = p.y; }
     for (const p of this.players.values()) {
@@ -363,16 +374,28 @@ class AdventureRoom extends Room {
         continue;
       }
       const t = this.players.get(c.policeChase);
-      if (!t || !t.alive || t.arrested || t.jailUntil > now || now - c.spawnedAt > 45000) { this.cars.splice(i, 1); continue; }
+      if (!t || !t.alive || t.arrested || t.jailUntil > now || !t.wanted) { this.cars.splice(i, 1); continue; }
       const dx = t.x - c.x, dy = t.y - c.y, d = Math.hypot(dx, dy);
       if (d < 85 && !(t.car && (this.cars.find((q) => q.id === t.car)?.alt || 0) > 80)) {
         this.arrestPlayer(t, c, now);
       } else {
         c.h = Math.atan2(dy, dx);
-        c.s = 540;
+        const air = c.veh === "heli";
+        c.s = Math.min(air ? 430 : 380, (c.s || 0) + 160 * dt);   // police build up speed gently
         const step = Math.min(d, c.s * dt);
         const pos = SK.resolveCircle(this.map, c.x + Math.cos(c.h) * step, c.y + Math.sin(c.h) * step, 30);
         c.x = pos.x; c.y = pos.y;
+      }
+    }
+    // stars fade if you keep out of trouble and away from the police
+    for (const p of this.players.values()) {
+      if (!p.wanted || p.arrested) continue;
+      const close = this.cars.some((c) => c.policeChase === p.id && Math.hypot(c.x - p.x, c.y - p.y) < 900);
+      if (close) p.wantedAt = Math.max(p.wantedAt || 0, now - 15000);
+      if (now - (p.wantedAt || now) > 25000) {
+        const st = (p.wanted === true ? 1 : p.wanted) - 1;
+        p.wanted = st > 0 ? st : false; p.wantedAt = now;
+        this.emit({ type: "wanted", id: p.id, name: p.name, stars: st > 0 ? st : 0 });
       }
     }
     super.tick(dt);
@@ -538,7 +561,7 @@ class AdventureRoom extends Room {
           }
         }
       }
-      let near = null, nd = 340;
+      let near = null, nd = 200;
       for (const p of humans) {
         const d = Math.hypot(p.x - cr.x, p.y - cr.y);
         if (d < nd) { nd = d; near = p; }
@@ -557,10 +580,11 @@ class AdventureRoom extends Room {
         cr.a = Math.atan2(near.y - cr.y, near.x - cr.x);
         if (nd > 26) {
           cr.x += Math.cos(cr.a) * 205 * dt; cr.y += Math.sin(cr.a) * 205 * dt;
-        } else if (now - (cr.biteAt || 0) > 1500) {
+        } else if (now - (cr.biteAt || 0) > 4000) {
           cr.biteAt = now;
-          near.en = Math.max(0, near.en - 12);
-          near.hp = Math.max(15, near.hp - 8);
+          near.en = Math.max(20, near.en - 4);
+          near.hp = Math.max(40, near.hp - 4);
+          cr.scaredUntil = now + 7000;                 // one nip, then it runs off barking
           this.emit({ type: "dog_bite", id: near.id, x: cr.x, y: cr.y });
         }
       } else {
@@ -607,20 +631,39 @@ class AdventureRoom extends Room {
   kill(killer, victim, now) {
     super.kill(killer, victim, now);
     if (!killer || killer === victim || killer.bot) return;
-    killer.wanted = Math.min(5, (killer.wanted || 0) + 1);
+    this.raiseWanted(killer, now, 1);
+  }
+
+  // stars: each one brings more police; at 3+ a helicopter joins
+  raiseWanted(killer, now, add) {
+    const before = killer.wanted === true ? 1 : (killer.wanted || 0);
+    killer.wanted = Math.min(5, before + add);
+    killer.wantedAt = now;
+    const jeeps = this.cars.filter((c) => c.policeChase === killer.id && c.veh === "pjeep").length;
+    if (jeeps >= Math.ceil(killer.wanted / 2) && !(killer.wanted >= 3 && !this.cars.some((c) => c.policeChase === killer.id && c.veh === "heli"))) { this.emit({ type: "wanted", id: killer.id, name: killer.name, stars: killer.wanted }); return; }
     const a = Math.random() * Math.PI * 2;
-    const pos = SK.resolveCircle(this.map, killer.x + Math.cos(a) * 460, killer.y + Math.sin(a) * 460, 30);
+    const pos = SK.resolveCircle(this.map, killer.x + Math.cos(a) * 1100, killer.y + Math.sin(a) * 1100, 30);
     this.cars.push({
       id: this.nextId++, veh: "pjeep", team: "p", x: pos.x, y: pos.y, h: Math.atan2(killer.y - pos.y, killer.x - pos.x),
-      vx: 0, vy: 0, s: 520, alt: 0, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
+      vx: 0, vy: 0, s: 120, alt: 0, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
     });
-    if (killer.wanted >= 3) {
+    if (killer.wanted >= 3 && !this.cars.some((c) => c.policeChase === killer.id && c.veh === "heli")) {
       this.cars.push({
         id: this.nextId++, veh: "heli", team: "p", x: killer.x + 650, y: killer.y - 650, h: Math.atan2(650, -650),
-        vx: 0, vy: 0, s: 700, alt: 360, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
+        vx: 0, vy: 0, s: 150, alt: 360, driver: "police", pax: [], policeChase: killer.id, spawnedAt: now,
       });
     }
     this.emit({ type: "wanted", id: killer.id, name: killer.name, stars: killer.wanted });
+  }
+
+  // you shot someone on the street (your screen saw the hit): the police want you
+  civKill(id, x, y) {
+    const p = this.players.get(id), now = Date.now();
+    if (!p || p.bot || this.phase !== "playing" || p.jailUntil > now || p.arrested) return { ok: false };
+    if (Math.hypot((+x || 0) - p.x, (+y || 0) - p.y) > 1400 || now - (p.civAt || 0) < 700) return { ok: false };
+    p.civAt = now;
+    this.raiseWanted(p, now, 1);
+    return { ok: true, stars: p.wanted };
   }
 
   arrestPlayer(p, jeep, now) {

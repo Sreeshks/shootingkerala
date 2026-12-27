@@ -108,6 +108,7 @@ io.on("connection", (socket) => {
   socket.on("garage", (veh, cb) => { if (typeof cb !== "function") return; cb(room && room.garageSpawn ? room.garageSpawn(socket.id, veh) : { ok: false }); });
   socket.on("train_go", (stId, cb) => { if (typeof cb !== "function") return; cb(room && room.trainTravel ? room.trainTravel(socket.id, stId) : { ok: false }); });
   socket.on("taxi", (cb) => { if (typeof cb !== "function") return; cb(room && room.startTaxi ? room.startTaxi(socket.id) : { ok: false }); });
+  socket.on("civkill", (x, y) => { if (room && room.civKill) room.civKill(socket.id, x, y); });
   socket.on("pray", (cb) => { if (typeof cb !== "function") return; cb(room && room.pray ? room.pray(socket.id) : { ok: false }); });
   socket.on("fish", (cb) => { if (typeof cb !== "function") return; cb(room && room.castFish ? room.castFish(socket.id) : { ok: false }); });
   socket.on("jail", (act, cb) => { if (typeof cb !== "function") return; cb(room && room.jailAction ? room.jailAction(socket.id, act) : { ok: false }); });

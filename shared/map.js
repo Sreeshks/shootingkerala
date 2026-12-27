@@ -416,7 +416,7 @@
   // =====================================================================
   // Towns along the highway for the adventure map: a kada (store), a chayakkada, a kinar (well),
   // a few houses, job stations and, in four of them, a giant LED leaderboard.
-  function addTowns(map, { nhX, coastX, blocked2 }) {
+  function addTowns(map, { coastX, blocked2, placeFree, cities }) {
     map.towns = []; map.stores = []; map.jobs = []; map.leds = [];
     const COAST = ["Kasaragod", "Kannur", "Kozhikode", "Malappuram", "Ernakulam", "Alappuzha", "Kollam", "Thiruvananthapuram", "Palakkad", "Thrissur"];
     const FISH = ["Kasaragod", "Kozhikode", "Ernakulam", "Alappuzha", "Kollam", "Thiruvananthapuram"];
@@ -425,17 +425,12 @@
       return !map.landmarks.some((l) => Math.hypot(l.x - (ox + 380), l.y - oy) < l.r + 480);
     };
     let jid = 1;
-    for (const rg of map.regions) {
-      if (rg.u0 || !COAST.includes(rg.name)) continue;
-      let ox = 0, oy = 0, ok = false;
-      const mid = (rg.y0 + Math.min(rg.y1, map.world.h)) / 2;
-      for (const off of [0, 300, -300, 600, -600, 900, -900, 1200, -1200, 1500, -1500]) {
-        oy = Math.round(mid + off); if (oy < 500 || oy > map.world.h - 500) continue;
-        ox = 0; for (let dy = -420; dy <= 420; dy += 60) ox = Math.max(ox, nhX(oy + dy));
-        ox = Math.round(ox + 110);
-        if (free(ox, oy)) { ok = true; break; }
-      }
-      if (!ok) continue;
+    void free;
+    for (const [name, cxT, cyT] of cities) {
+      const rg = { name };
+      const at = placeFree(cxT, cyT, 900, 820, 20, 5000);
+      if (!at) continue;
+      const ox = at[0] - 380, oy = at[1];
       const town = { id: map.towns.length, name: rg.name, x: ox + 380, y: oy, houses: [] };
       map.towns.push(town);
       map.flat.push({ x: ox - 60, y: oy - 400, w: 880, h: 800 });
@@ -680,13 +675,44 @@
     // ---------- reshape into Kerala's form: 5 km scale (201,600 units ≈ 5.04 km), coast slanting NNW to SSE ----------
     {
       const S = 28, H2 = H * S, K = S / 2.25;
-      const coastX = (y) => 320 + 1250 * (S / 1.5) * (y / H2) + 340 * Math.sin(y / 15000) + 160 * Math.sin(y / 5500);
-      const T = (x, y) => { const ny = y * S; return [coastX(ny) + (x - 260) * S, ny]; };
-      // clusters that move as one piece so forts, temples and nets keep their shape
-      const anchors = [[560, 470, 330], [580, 1250, 340], [480, 1980, 300], [1910, 1800, 300], [1500, 2990, 430], [2010, 2620, 340],
-        [1300, 4100, 640], [2230, 4400, 320], [450, 4990, 420], [1880, 5150, 560], [1100, 5960, 820], [380, 6900, 260], [1305, 6860, 340]];
+      // ---------- real geography: Kerala's own coast and border, from latitude/longitude ----------
+      const LAT0 = 12.80, LAT1 = 8.20, LON0 = 74.80;
+      const KY = H2 / (LAT0 - LAT1), KX = KY * Math.cos(10.5 * Math.PI / 180);
+      const geo = (lat, lon) => [(lon - LON0) * KX, (LAT0 - lat) * KY];
+      const latY = (lat) => (LAT0 - lat) * KY;
+      const byY = (ll) => {
+        const P = ll.map(([a, o]) => geo(a, o)).sort((p, q) => p[1] - q[1]);
+        return (y) => {
+          if (y <= P[0][1]) return P[0][0];
+          for (let i = 0; i < P.length - 1; i++) if (y <= P[i + 1][1]) { const t = (y - P[i][1]) / (P[i + 1][1] - P[i][1] || 1); return P[i][0] + (P[i + 1][0] - P[i][0]) * t; }
+          return P[P.length - 1][0];
+        };
+      };
+      // the coastline, Talapady to Pozhiyur
+      const COASTLL = [[12.83, 74.84], [12.79, 74.86], [12.50, 74.98], [12.30, 75.08], [12.10, 75.18], [11.87, 75.36], [11.75, 75.48], [11.60, 75.58], [11.45, 75.68],
+        [11.25, 75.77], [11.05, 75.85], [10.90, 75.88], [10.77, 75.92], [10.58, 76.00], [10.40, 76.08], [10.22, 76.17], [10.05, 76.21], [9.96, 76.24], [9.75, 76.28],
+        [9.50, 76.32], [9.30, 76.38], [9.12, 76.46], [8.89, 76.58], [8.73, 76.70], [8.58, 76.82], [8.48, 76.91], [8.40, 76.98], [8.29, 77.07], [8.17, 77.16]];
+      // the eastern border with Karnataka and Tamil Nadu (the Western Ghats)
+      const EASTLL = [[12.83, 74.90], [12.70, 75.10], [12.55, 75.30], [12.40, 75.42], [12.20, 75.55], [12.05, 75.78], [11.97, 75.95], [11.95, 76.10], [11.78, 76.25],
+        [11.70, 76.40], [11.60, 76.45], [11.50, 76.38], [11.35, 76.45], [11.25, 76.60], [11.15, 76.75], [11.00, 76.80], [10.88, 76.86], [10.70, 76.88], [10.55, 76.85],
+        [10.42, 76.86], [10.35, 77.05], [10.30, 77.25], [10.15, 77.30], [10.00, 77.36], [9.80, 77.26], [9.60, 77.20], [9.45, 77.30], [9.30, 77.25], [9.15, 77.20],
+        [9.00, 77.18], [8.80, 77.20], [8.60, 77.18], [8.45, 77.17], [8.30, 77.13], [8.17, 77.18]];
+      const coastRaw = byY(COASTLL), eastRaw = byY(EASTLL);
+      const coastX = (y) => coastRaw(y) + 90 * Math.sin(y / 2600) + 45 * Math.sin(y / 970);
+      const eastX = (y) => eastRaw(y) + 260 * Math.sin(y / 4100) + 120 * Math.sin(y / 1500);
+      map.geo = geo; map.eastX = eastX;
+      // the old hand-made layout (template) is laid into the real shape: its y follows these latitudes,
+      // its x is the share of the way from the coast to the hills
+      const TY = [[0, 12.80], [470, 12.39], [1250, 11.86], [1980, 11.26], [3000, 10.77], [4100, 10.525], [4990, 9.965], [5960, 9.50], [6500, 8.89], [6880, 8.45], [H, 8.20]];
+      const tyLat = (ty) => { for (let i = 0; i < TY.length - 1; i++) if (ty <= TY[i + 1][0]) { const t = (ty - TY[i][0]) / (TY[i + 1][0] - TY[i][0]); return TY[i][1] + (TY[i + 1][1] - TY[i][1]) * t; } return TY[TY.length - 1][1]; };
+      const T = (x, y) => { const ny = latY(tyLat(y)); const u = Math.max(0, Math.min(1, (x - 260) / 2140)); return [coastX(ny) + 200 + u * (eastX(ny) - coastX(ny) - 400), ny]; };
+      // famous places go to their real spots; coast ones sit just inland of the beach
+      const anchors = [[560, 470, 330, 12.392, 75.033, 700], [580, 1250, 340, 11.855, 75.37, 640], [480, 1980, 300, 11.26, 75.77, 420], [1910, 1800, 300, 11.625, 76.235],
+        [1500, 2990, 430, 10.765, 76.655], [2010, 2620, 340, 10.835, 76.69], [1300, 4100, 640, 10.5255, 76.2144], [2230, 4400, 320, 10.285, 76.57],
+        [450, 4990, 420, 9.965, 76.24, 600], [1880, 5150, 560, 10.09, 77.03], [1100, 5960, 820, 9.505, 76.37], [380, 6900, 260, 8.40, 76.98, 320], [1305, 6860, 340, 8.483, 76.950]];
+      const anchorTo = anchors.map(([, , , lat, lon, off]) => { let [x, y] = geo(lat, lon); if (off != null) x = coastX(y) + off; return [x, y]; });
       const move = (x, y) => {
-        for (const [ax, ay, ar] of anchors) if (Math.hypot(x - ax, y - ay) < ar) { const [tx, ty] = T(ax, ay); return [x + tx - ax, y + ty - ay]; }
+        for (let i = 0; i < anchors.length; i++) { const [ax, ay, ar] = anchors[i]; if (Math.hypot(x - ax, y - ay) < ar) { const [tx, ty] = anchorTo[i]; return [x + tx - ax, y + ty - ay]; } }
         return T(x, y);
       };
       const moveRect = (r) => { const [cx, cy] = move(r.x + r.w / 2, r.y + r.h / 2); r.x = cx - r.w / 2; r.y = cy - r.h / 2; };
@@ -697,64 +723,202 @@
       seaPts.push([-3200, H2 + 200]);
       for (let y = -200; y <= H2 + 200; y += 150) sandPts.push([coastX(y) - 4, y]);
       for (let y = H2 + 200; y >= -200; y -= 150) sandPts.push([coastX(y) + 150 + 25 * Math.sin(y / 350), y]);
-      map.zones = map.zones.filter((z) => !(z.type === "water" && z.shape === "rect" && z.x < 0));
+      // the old Alappuzha strip of water becomes Vembanad lake, long and north-south, as it really is
+      map.zones = map.zones.filter((z) => !(z.type === "water" && z.shape === "rect" && z.x < 0) && !(z.shape === "rect" && z.x === 260 && z.y === 5850) && !(z.type === "bridge" && z.x === 820 && z.y === 5830));
+      map.floors = map.floors.filter((f) => !(f.x === 820 && f.y === 5830));
+      map.rects = map.rects.filter((r) => !((r.kind === "rail" || r.kind === "boat") && r.y >= 5840 && r.y <= 5950));
       for (const z of map.zones) {
         if (z.shape === "ellipse") { [z.cx, z.cy] = move(z.cx, z.cy); } else moveRect(z);
       }
+      const [vx, vy] = geo(9.70, 76.392);
+      map.zones.push({ type: "water", shape: "ellipse", cx: Math.round(vx), cy: Math.round(vy), rx: 1050, ry: 8300, lake: "vembanad" });
       map.zones.unshift({ type: "water", shape: "poly", pts: seaPts, sea: true });
       map.floors = map.floors.filter((f) => !(f.kind === "sand" && f.h === H));
       for (const f of map.floors) { if (f.kind === "maidan") [f.cx, f.cy] = move(f.cx, f.cy); else moveRect(f); }
       map.floors.unshift({ kind: "sandpoly", pts: sandPts });
-      // national highway + MC Road (midlands) + Hill Highway (east) + cross-connecting district roads
-      const eastX = (y) => coastX(y) + (2400 - 260) * S;
-      map.paths = [{ w: 80, pts: [] }, { w: 62, pts: [] }, { w: 54, pts: [] }];
-      for (let y = -50; y <= H2 + 50; y += 120) map.paths[0].pts.push([coastX(y) + (870 - 260) * S, y]);
-      for (let y = Math.round(H2 * 0.28); y <= H2 - 200; y += 220) map.paths[1].pts.push([Math.round(coastX(y) + 6400 + Math.sin(y / 6000) * 900), y]);
-      for (let y = Math.round(H2 * 0.14); y <= Math.round(H2 * 0.92); y += 260) map.paths[2].pts.push([Math.round(eastX(y) - 2400 + Math.sin(y / 5000) * 600), y]);
-      for (const yf of [0.18, 0.34, 0.50, 0.66, 0.82]) {
-        const cy = Math.round(H2 * yf);
-        const x1 = Math.round(coastX(cy) + (870 - 260) * S), x2 = Math.round(eastX(cy) - 2400);
-        map.paths.push({ w: 48, pts: [[x1, cy], [Math.round((x1 + x2) / 2), cy + 120], [x2, cy]] });
-      }
-      map.roads = map.roads.filter((r) => !(r.w === 80 && r.h === H)).map((r) => {
-        const horiz = r.w >= r.h;
-        const [ax] = T(r.x, r.y + r.h / 2), [bx] = T(r.x + r.w, r.y + r.h / 2);
-        if (horiz) { const [, cy] = move(r.x + r.w, r.y + r.h / 2); return { x: Math.min(ax, bx), y: cy - r.h / 2, w: Math.abs(bx - ax), h: r.h }; }
-        const [cx, cy] = move(r.x + r.w / 2, r.y + r.h / 2); return { x: cx - r.w / 2, y: cy - (r.h * S) / 2, w: r.w, h: r.h * S };
-      });
+      map.roads = [];
       for (const g of map.rings) [g.cx, g.cy] = move(g.cx, g.cy);
       for (const r of map.rects) moveRect(r);
+      for (let k = 0; k < 4; k++) { const [bx, by] = geo(9.60 - k * 0.025, 76.385 + (k % 2) * 0.012); map.rects.push({ x: Math.round(bx - 125), y: Math.round(by - 44), w: 250, h: 88, kind: "boat" }); }
       for (const r of map.flat) moveRect(r);
       for (const p of map.props) [p.x, p.y] = move(p.x, p.y);
       for (const l of map.landmarks) [l.x, l.y] = move(l.x, l.y);
-      map.labels = map.labels.map(([x, y, t]) => [...move(x, y), t]);
+      map.labels = map.labels.filter((l) => !["Kasaragod", "Kannur", "Kozhikode", "Wayanad", "Malappuram", "Kottayam", "Kollam", "Idukki", "Palakkad", "Thrissur", "Ernakulam", "Thiruvananthapuram"].includes(l[2])).map(([x, y, t]) => [...move(x, y), t]);
       map.trees = map.trees.filter((t) => t.kind !== "palm").map((t) => { const [x, y] = move(t.x, t.y); return { ...t, x: Math.round(x), y: Math.round(y) }; });
-      for (const rg of map.regions) { rg.y0 *= S; rg.y1 *= S; if (rg.x0) rg.u0 = (rg.x0 - 260) * S; delete rg.x0; }
+      // districts, by real latitude; hill districts start at a longitude
+      const lx = (lon, lat) => geo(lat, lon)[0];
+      map.regions = [
+        { name: "Wayanad", y0: latY(11.97), y1: latY(11.47), xa: lx(75.80, 11.7) },
+        { name: "Palakkad", y0: latY(11.20), y1: latY(10.40), xa: lx(76.32, 10.8) },
+        { name: "Idukki", y0: latY(10.25), y1: latY(9.42), xa: lx(76.72, 9.9) },
+        { name: "Pathanamthitta", y0: latY(9.42), y1: latY(9.05), xa: lx(76.68, 9.2) },
+        { name: "Kottayam", y0: latY(9.95), y1: latY(9.42), xa: lx(76.45, 9.6) },
+        { name: "Kasaragod", y0: 0, y1: latY(12.05) }, { name: "Kannur", y0: latY(12.05), y1: latY(11.68) }, { name: "Kozhikode", y0: latY(11.68), y1: latY(11.12) },
+        { name: "Malappuram", y0: latY(11.12), y1: latY(10.72) }, { name: "Thrissur", y0: latY(10.72), y1: latY(10.17) }, { name: "Ernakulam", y0: latY(10.17), y1: latY(9.80) },
+        { name: "Alappuzha", y0: latY(9.80), y1: latY(9.05) }, { name: "Kollam", y0: latY(9.05), y1: latY(8.76) }, { name: "Thiruvananthapuram", y0: latY(8.76), y1: 99999999 },
+      ];
+      for (const [n, lat, lon] of [["Kasaragod", 12.42, 75.25], ["Kannur", 11.95, 75.6], ["Wayanad", 11.70, 76.10], ["Kozhikode", 11.40, 75.95], ["Malappuram", 11.0, 76.2],
+        ["Palakkad", 10.85, 76.5], ["Thrissur", 10.42, 76.38], ["Ernakulam", 10.05, 76.5], ["Idukki", 9.85, 77.0], ["Kottayam", 9.68, 76.62], ["Pathanamthitta", 9.26, 76.9],
+        ["Alappuzha", 9.35, 76.45], ["Kollam", 8.98, 76.75], ["Thiruvananthapuram", 8.62, 77.02]]) { const [x, y] = geo(lat, lon); map.labels.push([Math.round(x), Math.round(y), n]); }
       let maxX = 0;
-      for (let y = 0; y <= H2; y += 300) maxX = Math.max(maxX, coastX(y) + (2400 - 260) * S);
-      map.world = { w: Math.round(maxX + 150), h: H2 };
+      for (let y = 0; y <= H2; y += 300) maxX = Math.max(maxX, eastX(y));
+      map.world = { w: Math.round(maxX + 300), h: H2 };
       const W2 = map.world.w;
       const sea = map.zones[0];
       const inSea = (x, y) => x < coastX(y) + 6;
+      // ---------- the real highways, with their bends and ghat curves ----------
+      let wseed = 1.3;
+      const keepOut = [];   // circles roads go round: forts, temples, the Round
+      for (const [id, R] of [["bekal", 900], ["angelo", 760], ["palakkadfort", 900], ["vadakkunnathan", 1330], ["fortkochi", 1250], ["kovalam", 650],
+        ["gopuram", 720], ["malampuzha", 1000], ["athirappilly", 520], ["edakkal", 420], ["munnar", 650], ["kozhikode", 420]]) {
+        const l = map.landmarks.find((q) => q.id === id); if (l) keepOut.push([l.x, l.y, R]);
+      }
+      const [gvx, gvy] = geo(10.594, 76.072); map.guruvayurAt = [Math.round(gvx), Math.round(gvy)]; keepOut.push([gvx, gvy, 900]);
+      const resample = (pts, step) => { const out = [pts[0]]; let carry = 0; for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], L = Math.hypot(x2 - x1, y2 - y1); let d = step - carry; while (d <= L) { out.push([x1 + (x2 - x1) * d / L, y1 + (y2 - y1) * d / L]); d += step; } carry = L - (d - step); } const last = pts[pts.length - 1]; if (Math.hypot(last[0] - out[out.length - 1][0], last[1] - out[out.length - 1][1]) > step * 0.3) out.push(last); else out[out.length - 1] = last; return out; };
+      const smooth = (pts, n) => { let p = pts; for (let k = 0; k < n; k++) p = p.map((q, i) => (i === 0 || i === p.length - 1) ? q : [(p[i - 1][0] + 2 * q[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * q[1] + p[i + 1][1]) / 4]); return p; };
+      const pushOut = (pts, pad) => pts.map(([x, y]) => {
+        for (const [cx, cy, R] of keepOut) { const d = Math.hypot(x - cx, y - cy), RR = R + pad; if (d < RR) { const k = RR / (d || 1); x = cx + (x - cx) * k; y = cy + (y - cy) * k; } }
+        return [x, y];
+      });
+      const onLand = (pts, minC) => pts.map(([x, y]) => [Math.min(eastX(y) - 250, Math.max(coastX(y) + minC, x)), y]);
+      const hwLine = (ll, w, name, wig = 1, minC = 650) => {
+        const P = ll.map(([a, o]) => geo(a, o));
+        const raw = [];
+        for (let i = 0; i < P.length - 1; i++) {
+          const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+          const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 110));
+          for (let k = 0; k < n; k++) {
+            const t = k / n, t2 = t * t, t3 = t2 * t;
+            const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+            raw.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+          }
+        }
+        raw.push(P[P.length - 1]);
+        const sArr = [0]; for (let i = 1; i < raw.length; i++) sArr.push(sArr[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+        const tot = sArr[sArr.length - 1], seed = (wseed += 1.7);
+        let pts = raw.map(([x, y], i) => {
+          const a = raw[Math.max(0, i - 1)], b = raw[Math.min(raw.length - 1, i + 1)];
+          const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, s = sArr[i];
+          const u = Math.max(0, Math.min(1, (x - coastX(y)) / Math.max(1, eastX(y) - coastX(y))));
+          const env = Math.max(0, Math.min(1, s / 1400, (tot - s) / 1400));
+          const A = (80 + 520 * u * u) * wig * env;
+          const off = A * (0.65 * Math.sin(s / (1500 - 700 * u) + seed) + 0.35 * Math.sin(s / (560 - 200 * u) + seed * 2.3));
+          return [x - (dy / l) * off, y + (dx / l) * off];
+        });
+        pts = smooth(onLand(pushOut(pts, w / 2 + 40), minC), 2);
+        pts = onLand(pushOut(pts, w / 2 + 40), minC);
+        return { w, name, pts: resample(pts, 110).map(([x, y]) => [Math.round(x), Math.round(y)]) };
+      };
+      const NH66 = hwLine([[12.80, 74.885], [12.50, 75.005], [12.39, 75.085], [12.31, 75.105], [12.10, 75.20], [12.03, 75.355], [11.87, 75.405], [11.75, 75.50], [11.60, 75.595],
+        [11.44, 75.70], [11.255, 75.80], [11.18, 75.865], [11.00, 75.99], [10.84, 76.03], [10.77, 76.005], [10.58, 76.03], [10.40, 76.11], [10.23, 76.20], [10.15, 76.235], [10.03, 76.31],
+        [9.97, 76.32], [9.87, 76.305], [9.68, 76.345], [9.49, 76.345], [9.38, 76.37], [9.28, 76.45], [9.17, 76.50], [9.06, 76.535], [8.89, 76.61], [8.86, 76.72], [8.70, 76.82],
+        [8.57, 76.875], [8.49, 76.915], [8.41, 77.015], [8.34, 77.15], [8.22, 77.17]], 80, "NH 66", 0.8, 700);
+      // NH66 is the road everything else hangs off: keep it running strictly south
+      for (let i = 1; i < NH66.pts.length; i++) if (NH66.pts[i][1] <= NH66.pts[i - 1][1]) NH66.pts[i][1] = NH66.pts[i - 1][1] + 1;
+      map.paths = [NH66,
+        hwLine([[10.03, 76.31], [10.11, 76.35], [10.19, 76.385], [10.30, 76.335], [10.42, 76.29], [10.535, 76.275], [10.59, 76.45], [10.70, 76.56], [10.805, 76.665], [10.84, 76.85]], 76, "NH 544"),
+        hwLine([[10.19, 76.385], [10.11, 76.48], [9.98, 76.58], [9.86, 76.59], [9.59, 76.53], [9.45, 76.545], [9.38, 76.575], [9.32, 76.61], [9.15, 76.735], [9.00, 76.775], [8.77, 76.88], [8.68, 76.905], [8.535, 76.94]], 66, "MC Road"),
+        hwLine([[11.18, 75.865], [11.05, 76.07], [10.97, 76.23], [10.99, 76.46], [10.805, 76.665]], 64, "NH 966"),
+        hwLine([[11.255, 75.80], [11.42, 75.94], [11.53, 76.03], [11.61, 76.08], [11.66, 76.26], [11.68, 76.42]], 64, "NH 766", 1.3),
+        hwLine([[9.97, 76.32], [10.06, 76.63], [10.01, 76.95], [10.09, 77.06], [10.00, 77.34]], 64, "NH 85", 1.3),
+        hwLine([[9.59, 76.53], [9.57, 76.75], [9.54, 76.89], [9.61, 77.17]], 58, "NH 183", 1.2),
+        hwLine([[8.89, 76.61], [9.00, 76.775], [9.02, 76.93], [8.98, 77.16]], 58, "NH 744", 1.2),
+        hwLine([[11.75, 75.50], [11.83, 75.57], [11.80, 76.00], [11.61, 76.08]], 56, "Thalassery–Mananthavady Road", 1.3),
+        hwLine([[12.50, 75.005], [12.48, 75.20], [12.42, 75.36]], 52, "Kasaragod–Panathur Road", 1.0),
+        hwLine([[10.30, 76.335], [10.29, 76.50], [10.285, 76.555]], 52, "Athirappilly Road", 1.1),
+        hwLine([[9.49, 76.345], [9.45, 76.545]], 54, "Alappuzha–Changanassery Road", 0.5),
+        hwLine([[10.84, 76.03], [10.81, 76.19], [10.765, 76.245], [10.66, 76.25], [10.59, 76.26], [10.535, 76.275]], 56, "Pattambi–Shoranur–Thrissur Road", 0.9),
+      ];
+      // join each road's ends onto the road it meets
+      const nearestOn = (x, y, skip) => { let best = null, bd = Infinity; map.paths.forEach((p, pi) => { if (pi === skip) return; for (const q of p.pts) { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = q; } } }); return [best, Math.sqrt(bd)]; };
+      map.paths.forEach((p, pi) => { if (pi === 0) return; for (const end of [0, p.pts.length - 1]) { const [q, d] = nearestOn(p.pts[end][0], p.pts[end][1], pi); if (q && d < 700) p.pts[end] = [q[0], q[1]]; } });
+      map.highways = map.paths.length;
+      const nhAt = (() => { return (y) => { const nh = NH66.pts; let lo = 0, hi = nh.length - 1; if (y <= nh[0][1]) return nh[0][0]; if (y >= nh[hi][1]) return nh[hi][0]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (nh[m][1] <= y) lo = m; else hi = m; } const t = (y - nh[lo][1]) / (nh[hi][1] - nh[lo][1] || 1); return nh[lo][0] + (nh[hi][0] - nh[lo][0]) * t; }; })();
+      map.nhAt = nhAt;
+      // ---------- the railway: Manjeshwar to Parassala along the real line, with big stations ----------
+      {
+        let rp = hwLine([[12.80, 74.90], [12.71, 74.905], [12.49, 74.995], [12.31, 75.085], [12.10, 75.19], [11.87, 75.375], [11.75, 75.49], [11.60, 75.585], [11.25, 75.785], [11.18, 75.845],
+          [10.91, 75.925], [10.84, 76.03], [10.76, 76.27], [10.515, 76.21], [10.30, 76.335], [10.19, 76.39], [10.11, 76.35], [9.97, 76.29], [9.87, 76.49], [9.59, 76.535], [9.45, 76.555],
+          [9.32, 76.61], [9.25, 76.55], [9.17, 76.505], [8.89, 76.595], [8.73, 76.72], [8.49, 76.955], [8.40, 77.08], [8.30, 77.17]], 46, "rail", 0.25, 900).pts;
+        // keep the line off the highways (except where it crosses them)
+        const hg = new Map(); map.paths.forEach((P) => P.pts.forEach((q) => { const k = Math.floor(q[0] / 400) * 100000 + Math.floor(q[1] / 400); if (!hg.has(k)) hg.set(k, []); hg.get(k).push([q[0], q[1], P.w]); }));
+        for (let pass = 0; pass < 2; pass++) rp = rp.map(([x, y]) => { const gx = Math.floor(x / 400), gy = Math.floor(y / 400); for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const [qx, qy, w] of hg.get(ax * 100000 + ay) || []) { const d = Math.hypot(qx - x, qy - y), need = w / 2 + 160; if (d < need && d > 1) { const k = need / d; x = qx + (x - qx) * k; y = qy + (y - qy) * k; } } return [x, y]; });
+        rp = smooth(rp, 3);
+        for (let i = 1; i < rp.length; i++) if (rp[i][1] <= rp[i - 1][1]) rp[i][1] = rp[i - 1][1] + 1;
+        const STN = [["kasaragod_stn", "Kasaragod Station", "കാസർഗോഡ്", 12.49, 74.995], ["kannur_stn", "Kannur Station", "കണ്ണൂർ", 11.87, 75.375], ["kozhikode_stn", "Kozhikode Station", "കോഴിക്കോട്", 11.25, 75.785],
+          ["shoranur_stn", "Shoranur Jn", "ഷൊർണൂർ", 10.76, 76.27], ["thrissur_stn", "Thrissur Station", "തൃശ്ശൂർ", 10.515, 76.21], ["ernakulam_stn", "Ernakulam Jn", "എറണാകുളം", 9.97, 76.29],
+          ["kottayam_stn", "Kottayam Station", "കോട്ടയം", 9.59, 76.535], ["kollam_stn", "Kollam Jn", "കൊല്ലം", 8.89, 76.595], ["tvm_stn", "TVM Central", "തിരുവനന്തപുരം", 8.49, 76.955]];
+        map.stationPlan = STN.map(([id, name, ml, lat, lon]) => {
+          const [gx, gy] = geo(lat, lon); let bi = 0, bd = Infinity; rp.forEach(([x, y], i) => { const d = Math.hypot(x - gx, y - gy); if (d < bd) { bd = d; bi = i; } });
+          // straighten the track through the station so the platforms run beside it
+          const sx = rp[bi][0], sy = rp[bi][1];
+          for (let i = 0; i < rp.length; i++) { const dy = Math.abs(rp[i][1] - sy); if (dy < 900) { const k = dy < 520 ? 1 : 1 - (dy - 520) / 380; rp[i] = [rp[i][0] + (sx - rp[i][0]) * k, rp[i][1]]; } }
+          return { id, name, ml, x: Math.round(sx), y: Math.round(sy) };
+        });
+        map.railway = resample(rp, 150).map(([x, y]) => [Math.round(x), Math.round(y)]);
+        // the highways bend round the station yards
+        const stOut = map.stationPlan.map((st) => [st.x + 150, st.y, 520]);
+        for (let pi = 0; pi < map.paths.length; pi++) {
+          const P = map.paths[pi];
+          let pts = P.pts.map(([x, y]) => { for (const [cx, cy, R] of stOut) { const d = Math.hypot(x - cx, y - cy), RR = R + P.w / 2; if (d < RR) { const k = RR / (d || 1); x = cx + (x - cx) * k; y = cy + (y - cy) * k; } } return [x, y]; });
+          P.pts = resample(smooth(pts, 1), 110).map(([x, y]) => [Math.round(x), Math.round(y)]);
+        }
+        for (let i = 1; i < NH66.pts.length; i++) if (NH66.pts[i][1] <= NH66.pts[i - 1][1]) NH66.pts[i][1] = NH66.pts[i - 1][1] + 1;
+        keepOut.push(...stOut);
+      }
+      // fast "is there a road or track here" lookup
+      const roadGrid = new Map(); let roadGridN = 0, roadGridRail = false, roadGridRef = null;
+      const buildRoadGrid = () => {
+        if (roadGridRef !== map.paths || map.paths.length < roadGridN) { roadGrid.clear(); roadGridN = 0; roadGridRail = false; roadGridRef = map.paths; }
+        const mark = (pts, pad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 50)); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; for (let gx = Math.floor((x - pad) / 25); gx <= Math.floor((x + pad) / 25); gx++) for (let gy = Math.floor((y - pad) / 25); gy <= Math.floor((y + pad) / 25); gy++) if (Math.hypot(gx * 25 + 12.5 - x, gy * 25 + 12.5 - y) <= pad + 12) roadGrid.set(gx * 1000000 + gy, 1); } } };
+        for (let i = roadGridN; i < map.paths.length; i++) mark(map.paths[i].pts, map.paths[i].w / 2 + 6);
+        roadGridN = map.paths.length;
+        if (map.railway && !roadGridRail) { mark(map.railway, 50); roadGridRail = true; }
+      };
+      const onRoad = (x, y) => { if (roadGridN !== map.paths.length || roadGridRef !== map.paths || (map.railway && !roadGridRail)) buildRoadGrid(); return roadGrid.has(Math.floor(x / 25) * 1000000 + Math.floor(y / 25)); };
+      map.onRoad = onRoad;
+      const rg = { ref: null, n: 0, cells: new Map() };
+      const rectHit = (x, y, pad) => {
+        if (rg.ref !== map.rects || map.rects.length < rg.n) { rg.ref = map.rects; rg.n = 0; rg.cells.clear(); }
+        for (; rg.n < map.rects.length; rg.n++) { const r = map.rects[rg.n]; for (let gx = Math.floor((r.x - 60) / 256); gx <= Math.floor((r.x + r.w + 60) / 256); gx++) for (let gy = Math.floor((r.y - 60) / 256); gy <= Math.floor((r.y + r.h + 60) / 256); gy++) { const k = gx * 100000 + gy; if (!rg.cells.has(k)) rg.cells.set(k, []); rg.cells.get(k).push(r); } }
+        const list = rg.cells.get(Math.floor(x / 256) * 100000 + Math.floor(y / 256)); if (!list) return false;
+        if (pad > 60) return map.rects.some((r) => x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad);
+        for (const r of list) if (x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad) return true;
+        return false;
+      };
+      const waterZones = () => map.zones.filter((z) => z.type === "water" && z !== sea);
+      let wz = null, wzN = -1;
       const blocked2 = (x, y, pad) => inSea(x, y) || x > eastX(y) - 30 || y < 40 || y > H2 - 40 ||
-        map.zones.some((z) => z.type === "water" && z !== sea && inZone(z, x, y)) ||
-        map.rects.some((r) => x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad) ||
-        map.paths.some((pth) => pth.pts.some((p) => Math.abs(p[0] - x) < 70 && Math.abs(p[1] - y) < 70)) ||
+        ((wzN !== map.zones.length ? (wz = waterZones(), wzN = map.zones.length) : 0), wz.some((z) => inZone(z, x, y))) ||
+        rectHit(x, y, pad) ||
+        onRoad(x, y) || (pad > 0 && (onRoad(x + Math.min(pad, 20), y) || onRoad(x - Math.min(pad, 20), y) || onRoad(x, y + Math.min(pad, 20)) || onRoad(x, y - Math.min(pad, 20)))) ||
         map.rings.some((g) => Math.abs(Math.hypot(g.cx - x, g.cy - y) - g.r) < g.w / 2 + 20);
+      // place a block of w×h near (x, y): nothing solid, no road, on land
+      const placeFree = (tx, ty, w, h, pad = 40, maxR = 4000) => {
+        const ok = (cx, cy) => { for (let x = cx - w / 2; x <= cx + w / 2; x += Math.max(30, w / 8)) for (let y = cy - h / 2; y <= cy + h / 2; y += Math.max(30, h / 8)) if (blocked2(x, y, pad) || heightAt(map, x, y) > 40) return false; return !map.landmarks.some((l) => Math.hypot(l.x - cx, l.y - cy) < l.r + Math.max(w, h) / 2 + 60); };
+        if (ok(tx, ty)) return [Math.round(tx), Math.round(ty)];
+        for (let r = 150; r <= maxR; r += 150) { const n = Math.max(8, Math.round(r / 60)); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + r; const x = tx + Math.cos(a) * r, y = ty + Math.sin(a) * r; if (ok(x, y)) return [Math.round(x), Math.round(y)]; } }
+        return null;
+      };
+      map._placeFree = placeFree;
       // hills: the Western Ghats along the east edge, kunnu in the midlands
       const hills = [];
       const nearRect = (x, y, r) => map.rects.some((q) => Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 140 + Math.max(q.w, q.h) / 2);
+      const nearRoadR = (x, y, r) => { for (let a = 0; a < 6.28; a += 0.8) for (const f of [0.3, 0.7, 1]) if (onRoad(x + Math.cos(a) * r * f, y + Math.sin(a) * r * f)) return true; return onRoad(x, y); };
       for (let y = 300; y < H2 - 200; y += 900) {
         const x = eastX(y) - 240 - kr() * 480, r = 620 + kr() * 320, h = 280 + kr() * 220;
-        if (!nearRect(x, y, r * 0.6)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
+        if (!nearRect(x, y, r * 0.6) && !nearRoadR(x, y, r * 1.05)) hills.push({ x: Math.round(x), y, r: Math.round(r), h: Math.round(h) });
       }
-      for (let i = 0; i < 2400 && hills.length < Math.min(700, Math.round(95 * K)); i++) {
-        const y = 200 + kr() * (H2 - 400), x = coastX(y) + 1800 + kr() * (eastX(y) - coastX(y) - 2200), r = 350 + kr() * 340, h = 90 + kr() * 180;
-        if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
+      for (let i = 0; i < 3000 && hills.length < Math.min(700, Math.round(95 * K)); i++) {
+        const y = 200 + kr() * (H2 - 400), span = eastX(y) - coastX(y) - 2600; if (span < 400) continue;
+        const x = coastX(y) + 2000 + kr() * span, r = 350 + kr() * 340, h = 90 + kr() * 180;
+        if (nearRect(x, y, r * 0.7) || blocked2(x, y, 60) || nearRoadR(x, y, r * 1.05) || hills.some((q) => Math.hypot(q.x - x, q.y - y) < q.r * 1.1)) continue;
         hills.push({ x: Math.round(x), y: Math.round(y), r: Math.round(r), h: Math.round(h) });
       }
       map.hills = hills;
-      addTowns(map, { S, coastX, nhX: (y) => coastX(y) + (870 - 260) * S, blocked2, kr });
+      const CITIES = [["Kasaragod", 12.50, 75.03], ["Kannur", 11.875, 75.42], ["Kozhikode", 11.258, 75.83], ["Malappuram", 11.05, 76.10], ["Palakkad", 10.79, 76.62],
+        ["Thrissur", 10.525, 76.30], ["Ernakulam", 9.985, 76.35], ["Alappuzha", 9.50, 76.36], ["Kollam", 8.89, 76.645], ["Thiruvananthapuram", 8.52, 76.96]];
+      addTowns(map, { coastX, blocked2, kr, placeFree, cities: CITIES.map(([n, la, lo]) => [n, ...geo(la, lo)]) });
       // more trees to fill the bigger land: coconut palms along the coast, mixed trees inland, karimpana in Palakkad
       const treeOk2 = (x, y) => !blocked2(x, y, 50) && !map.trees.some((t) => Math.abs(t.x - x) < 80 && Math.abs(t.y - y) < 80 && Math.hypot(t.x - x, t.y - y) < 80) && !map.landmarks.some((l) => Math.hypot(l.x - x, l.y - y) < l.r * 0.6);
       const size = { coconut: [15, 72], mango: [26, 112], jack: [24, 104], euca: [11, 50], palm: [10, 46] };
@@ -793,8 +957,8 @@
         // the Round itself, and the roads leaving it: MG Road west to the highway, and short roads N, E, S
         const ring = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; ring.push([Math.round(cx + Math.cos(a) * RR), Math.round(cy + Math.sin(a) * RR)]); }
         map.paths.push({ w: RW, pts: ring, ring: true });
-        const nhPts = map.paths[0].pts; let nhx = nhPts[0][0], bd = Infinity; for (const [x, y] of nhPts) if (Math.abs(y - cy) < bd) { bd = Math.abs(y - cy); nhx = x; }
-        map.paths.push({ w: 76, pts: [[cx - RR - 20, cy], [Math.round((cx - RR + nhx) / 2), cy], [Math.round(nhx + 30), cy]] });
+        { let best = null, bd = Infinity; for (let pi = 0; pi < map.highways; pi++) for (const q of map.paths[pi].pts) { const d = Math.hypot(q[0] - cx, q[1] - cy); if (d < bd && d > RR + 300) { bd = d; best = q; } }
+          if (best) { const a = Math.atan2(best[1] - cy, best[0] - cx); map.paths.push({ w: 76, pts: [[Math.round(cx + Math.cos(a) * (RR + 20)), Math.round(cy + Math.sin(a) * (RR + 20))], [best[0], best[1]]] }); } }
         const radial = [[0, -1], [1, 0], [0, 1]]; for (const [dx, dy] of radial) map.paths.push({ w: 70, pts: [[cx + dx * (RR + 20), cy + dy * (RR + 20)], [cx + dx * (RR + 820), cy + dy * (RR + 820)]] });
         // Vadakkunnathan: square laterite wall with a gopuram in the middle of each side
         const h2 = WALL / 2, gap = 130;
@@ -1041,7 +1205,7 @@
         }
         // -- Guruvayur: north-west of Thrissur --
         {
-          const T0 = map.thrissur, gx = T0.cx - 7000, gy = T0.cy - 9000, W = 620, WT = 26, gap = 130, h2 = W / 2;
+          const T0 = map.thrissur, gx = map.guruvayurAt[0], gy = map.guruvayurAt[1], W = 620, WT = 26, gap = 130, h2 = W / 2;
           clear(gx, gy, 760);
           for (const side of [-1, 1]) {
             solid(gx - h2, gy + side * h2 - WT / 2, W, WT, "kwall");
@@ -1057,7 +1221,7 @@
           map.zones.push({ type: "water", shape: "rect", x: gx - 220, y: gy - h2 - 330, w: 440, h: 260 });   // Rudratheertham
           const elephants = []; for (let k = 0; k < 5; k++) { const ex = gx + h2 + 170 + k * 130, ey = gy + 230; elephants.push({ x: ex, y: ey, a: -Math.PI / 2 }); solid(ex - 34, ey - 80, 68, 160); }
           map.sites.push({ type: "guruvayur", id: "guruvayur", cx: gx, cy: gy, W, WT, gap, nal: [NW, NH, NT], elephants, tank: [gx - 220, gy - h2 - 330, 440, 260] });
-          map.paths.push({ w: 70, pts: [[gx + h2 + 40, gy], [gx + h2 + 900, gy]] });
+          { const [q] = nearestOn(gx + h2 + 60, gy, -1); if (q) map.paths.push({ w: 64, pts: [[gx + h2 + 40, gy], [Math.round((gx + h2 + 40 + q[0]) / 2), Math.round((gy + q[1]) / 2 + 120)], [q[0], q[1]]] }); }
           map.landmarks.push({ id: "guruvayur", name: "Guruvayur Temple", ml: "ഗുരുവായൂർ ക്ഷേത്രം", x: gx, y: gy, r: 340 });
           map.labels.push([gx, gy - h2 - 380, "Guruvayur"]);
           map.shrines.push({ id: "guruvayurappan", name: "Guruvayurappan", ml: "ഗുരുവായൂരപ്പൻ", x: gx + 85, y: gy, a: Math.PI });
@@ -1110,21 +1274,22 @@
       // five famous Kerala airports (Kannur, Calicut, Cochin, INS Garuda Kochi, Trivandrum) with runways & helipads
       map.airports = [];
       const APTS = [
-        { id: "kannur_air", code: "CNN", name: "Kannur International Airport", ml: "കണ്ണൂർ അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.16, xOff: 9200 },
-        { id: "calicut_air", code: "CCJ", name: "Calicut International Airport", ml: "കോഴിക്കോട് അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.33, xOff: 8400 },
-        { id: "kochi_air", code: "COK", name: "Cochin International Airport", ml: "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.67, xOff: 7800 },
-        { id: "garuda_air", code: "INS", name: "INS Garuda Naval Air Station", ml: "ഐ.എൻ.എസ്. ഗരുഡ, കൊച്ചി", yFrac: 0.73, xOff: 2000, rLen: 1500 },
-        { id: "tvm_air", code: "TRV", name: "Trivandrum International Airport", ml: "തിരുവനന്തപുരം അന്താരാഷ്ട്ര വിമാനത്താവളം", yFrac: 0.94, xOff: 5600 },
+        { id: "kannur_air", code: "CNN", name: "Kannur International Airport", ml: "കണ്ണൂർ അന്താരാഷ്ട്ര വിമാനത്താവളം", lat: 11.92, lon: 75.55 },
+        { id: "calicut_air", code: "CCJ", name: "Calicut International Airport", ml: "കോഴിക്കോട് അന്താരാഷ്ട്ര വിമാനത്താവളം", lat: 11.14, lon: 75.95 },
+        { id: "kochi_air", code: "COK", name: "Cochin International Airport", ml: "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം", lat: 10.155, lon: 76.40 },
+        { id: "garuda_air", code: "INS", name: "INS Garuda Naval Air Station", ml: "ഐ.എൻ.എസ്. ഗരുഡ, കൊച്ചി", lat: 9.94, lon: 76.27, rLen: 1500 },
+        { id: "tvm_air", code: "TRV", name: "Trivandrum International Airport", ml: "തിരുവനന്തപുരം അന്താരാഷ്ട്ര വിമാനത്താവളം", lat: 8.48, lon: 76.92 },
       ];
       for (const ap of APTS) {
         const rLen = ap.rLen || 2100, halfR = rLen / 2;
-        const ay = Math.round(H2 * ap.yFrac);
-        const ax = Math.round(coastX(ay) + ap.xOff);
-        const nh = Math.round(coastX(ay) + (870 - 260) * S);
+        const [gax, gay] = geo(ap.lat, ap.lon);
+        const spot = placeFree(gax + 130, gay, 1060, rLen + 460, 30, 6000);
+        if (!spot) continue;
+        const ax = spot[0] - 130, ay = spot[1];
         map.flat.push({ x: ax - 360, y: ay - (halfR + 200), w: 980, h: rLen + 400 });
         map.floors.push({ kind: "runway", x: ax - 110, y: ay - halfR, w: 220, h: rLen });
         map.floors.push({ kind: "helipad", cx: ax + 250, cy: ay + 360, r: 95 });
-        map.roads.push({ x: Math.min(nh, ax + 180), y: ay - 30, w: Math.abs(ax + 180 - nh) + 40, h: 60 });
+        { const [q] = nearestOn(ax + 380, ay, -1); if (q) map.paths.push({ w: 60, pts: [[ax + 380, ay], [Math.round((ax + 380 + q[0]) / 2), Math.round((ay + q[1]) / 2)], [q[0], q[1]]] }); }
         // Walk-in airport terminal (open front facing the runway on -x side)
         const tx = ax + 180, ty = ay - 220, tw = 190, th = 420;
         map.rects.push({ x: tx + tw - 18, y: ty, w: 18, h: th, kind: "stone" });
@@ -1141,10 +1306,11 @@
       map.trees = map.trees.filter((t) => !map.airports.some((ap) => t.x > ap.x - 420 && t.x < ap.x + 520 && t.y > ap.y - 1300 && t.y < ap.y + 1300));
       // Kerala Police Station & Central Jail (off the highway in central Kerala)
       {
-        const jy = Math.round(H2 * 0.62);
-        const jx = Math.round(coastX(jy) + (870 - 260) * S + 420);
+        const [gjx, gjy] = geo(10.015, 76.36);
+        const jspot = placeFree(gjx + 60, gjy, 640, 520, 30, 5000) || [gjx + 60, gjy];
+        const jx = jspot[0] - 60, jy = jspot[1];
         map.flat.push({ x: jx - 260, y: jy - 240, w: 560, h: 480 });
-        map.roads.push({ x: jx - 420, y: jy - 30, w: 380, h: 60 });
+        { const [q] = nearestOn(jx - 240, jy, -1); if (q) map.paths.push({ w: 56, pts: [[jx - 240, jy], [q[0], q[1]]] }); }
         map.rects.push({ x: jx - 190, y: jy - 190, w: 160, h: 110, kind: "shop", sign: ["Kerala Police", "പോലീസ് സ്റ്റേഷൻ"] });
         // Jail yard walls (top, right, bottom, and partial left leaving a gate)
         const J = { x: jx, y: jy - 90, w: 220, h: 200, workX: jx + 110, workY: jy + 10, outX: jx - 100, outY: jy + 10 };
@@ -1161,7 +1327,7 @@
       }
       // Game Portals (Kalimuttam Counters): walk into any ring, press E to join with friends inside, and return here after!
       {
-        const nh = (yf) => { const y = Math.round(H2 * yf); return [Math.round(coastX(y) + (870 - 260) * S - 240), y]; };
+        const nh = (yf) => { const y = Math.round(H2 * yf); return placeFree(nhAt(y) + 300, y, 330, 330, 20, 3000) || [Math.round(nhAt(y) + 300), y]; };
         const PORTALS = [
           { game: "vallam", name: "Vallamkali", ml: "വള്ളംകളി", emoji: "🚣", color: "#2b9fd6", yf: 0.78 },
           { game: "kutti",  name: "Kuttiyum Kolum", ml: "കുട്ടിയും കോലും", emoji: "🏏", color: "#8bc34a", yf: 0.44 },
@@ -1187,10 +1353,10 @@
       }
       // Thrissur Zoo & Wildlife Park (Puthur, east of Thrissur)
       {
-        const zy = Math.round(H2 * 0.56);
-        const zx = Math.round(coastX(zy) + 8800);
+        const [gzx, gzy] = geo(10.48, 76.29);
+        const [zx, zy] = placeFree(gzx, gzy, 900, 780, 30, 5000) || [Math.round(gzx), Math.round(gzy)];
         map.flat.push({ x: zx - 420, y: zy - 360, w: 840, h: 720 });
-        map.roads.push({ x: Math.round(coastX(zy) + (870 - 260) * S), y: zy - 26, w: zx - 360 - Math.round(coastX(zy) + (870 - 260) * S), h: 52 });
+        { const [q] = nearestOn(zx - 420, zy, -1); if (q) map.paths.push({ w: 52, pts: [[zx - 380, zy], [Math.round((zx - 380 + q[0]) / 2), Math.round((zy + q[1]) / 2)], [q[0], q[1]]] }); }
         // Zoo fence/walls around enclosures
         map.rects.push({ x: zx - 360, y: zy - 300, w: 720, h: 18, kind: "hedge" });
         map.rects.push({ x: zx - 360, y: zy + 282, w: 720, h: 18, kind: "hedge" });
@@ -1209,25 +1375,16 @@
       }
       // Kerala Railway Line + Stations, Highway Petrol Pumps, and Buyable Tharavadu Houses
       {
-        map.railway = [];
-        for (let y = 2000; y <= H2 - 2000; y += 300) map.railway.push([Math.round(coastX(y) + (870 - 260) * S + 1250), y]);
-        const STNS = [
-          ["kasaragod_stn", "Kasaragod Station", "കാസർഗോഡ്", 0.08],
-          ["kozhikode_stn", "Kozhikode Station", "കോഴിക്കോട്", 0.28],
-          ["thrissur_stn", "Thrissur Station", "തൃശ്ശൂർ", 0.50],
-          ["ernakulam_stn", "Ernakulam Jn", "എറണാകുളം", 0.67],
-          ["kollam_stn", "Kollam Jn", "കൊല്ലം", 0.84],
-          ["tvm_stn", "TVM Central", "തിരുവനന്തപുരം", 0.95],
-        ];
-        map.stations = STNS.map(([id, name, ml, yf]) => {
-          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S + 1250);
+        // (the line itself was laid with the highways)
+        map.stations = map.stationPlan.map(({ id, name, ml, x, y }) => {
           map.flat.push({ x: x - 140, y: y - 160, w: 320, h: 320 });
           map.floors.push({ x: x + 40, y: y - 120, w: 90, h: 240, kind: "stone" });
           map.labels.push([x + 100, y - 140, `🚆 ${name}`]);
           return { id, name, ml, x, y };
         });
-        map.pumps = [0.12, 0.28, 0.45, 0.62, 0.78, 0.92].map((yf, i) => {
-          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S + 150);
+        const pumpAt = [];
+        for (let pi = 0; pi < map.highways; pi++) { const P = map.paths[pi].pts, every = pi === 0 ? 260 : 170; for (let i = Math.floor(every / 2); i < P.length - 20; i += every) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, off = map.paths[pi].w / 2 + 110; pumpAt.push([Math.round(a[0] - (b[1] - a[1]) / l * off), Math.round(a[1] + (b[0] - a[0]) / l * off)]); } }
+        map.pumps = pumpAt.filter(([x, y]) => !blocked2(x, y, 10) || true).map(([x, y], i) => {
           map.flat.push({ x: x - 100, y: y - 100, w: 200, h: 200 });
           map.labels.push([x, y - 80, "⛽ Petrol Bunk"]);
           return { id: i + 1, x, y };
@@ -1239,7 +1396,7 @@
           ["kochi_h", "Fort Kochi Home", "ഫോർട്ട് കൊച്ചി വീട്", 0.68, 250],
           ["kovalam_h", "Kovalam Beach House", "കോവളം വീട്", 0.96, 250],
         ].map(([id, name, ml, yf, price]) => {
-          const y = Math.round(H2 * yf), x = Math.round(coastX(y) + (870 - 260) * S - 280);
+          const y0 = Math.round(H2 * yf), sp = placeFree(nhAt(y0) - 330, y0, 260, 260, 20, 3000) || [Math.round(nhAt(y0) - 330), y0], x = sp[0], y = sp[1];
           map.flat.push({ x: x - 120, y: y - 120, w: 240, h: 240 });
           map.rects.push({ x: x - 65, y: y - 55, w: 130, h: 110, kind: "house" });
           map.labels.push([x, y - 80, `🏡 ${name}`]);
@@ -1261,8 +1418,7 @@
         const fits = (x, y, w, h) => {
           if (x < coastX(y) + 260 || x + w > eastX(y) - 60) return false;
           for (let px = x; px <= x + w; px += Math.max(20, w / 4)) for (let py = y; py <= y + h; py += Math.max(20, h / 4)) {
-            if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 6) return false;
-            if (map.railway && map.railway.some(([rx, ry]) => Math.abs(ry - py) < 320 && Math.abs(rx - px) < 70)) return false;
+            if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 25) return false;
             if ((map.airports || []).some((ap) => px > ap.x - 440 && px < ap.x + 540 && py > ap.y - 1320 && py < ap.y + 1320)) return false;
             if ((map.stations || []).some((st) => Math.abs(st.x - px) < 260 && Math.abs(st.y - py) < 320)) return false;
             if ((map.pumps || []).some((pm) => Math.hypot(pm.x - px, pm.y - py) < 240)) return false;
@@ -1274,33 +1430,42 @@
         };
         const added = [];
         const addB = (r) => { map.rects.push(r); added.push(r); };
-        // a row of buildings along one side of the highway, from y0 to y1
-        const row = (y0, y1, side, setback, kind, dense) => {
-          let y = y0;
-          while (y < y1) {
+        // a row of buildings along one side of a road (any direction), between two point indexes
+        const row = (P, i0, i1, side, setback, kind, dense) => {
+          i0 = Math.max(0, i0); i1 = Math.min(P.length - 2, i1);
+          let i = i0;
+          while (i < i1) {
             const front = kind === "bldg" ? 80 + Math.round(br() * 90) : 110 + Math.round(br() * 40);
             const depth = kind === "bldg" ? 90 + Math.round(br() * 60) : 100 + Math.round(br() * 40);
-            const cx = nhAt(y + front / 2);
-            const x = side < 0 ? Math.round(cx - setback - depth) : Math.round(cx + setback);
-            if (fits(x, y, depth, front)) {
-              const r = { x, y: Math.round(y), w: depth, h: front, kind, face: side < 0 ? 1 : -1, col: COLS[Math.floor(br() * COLS.length)] };
+            const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
+            const nx = -dy * side, ny = dx * side, vertical = Math.abs(dy) >= Math.abs(dx);
+            const cx = a[0] + nx * (setback + depth / 2), cy = a[1] + ny * (setback + depth / 2);
+            const r = vertical ? { x: Math.round(cx - depth / 2), y: Math.round(cy - front / 2), w: depth, h: front, kind, face: nx > 0 ? -1 : 1 }
+              : { x: Math.round(cx - front / 2), y: Math.round(cy - depth / 2), w: front, h: depth, kind, face: 1, fz: ny > 0 ? -1 : 1 };
+            if (fits(r.x, r.y, r.w, r.h)) {
+              r.col = COLS[Math.floor(br() * COLS.length)];
               if (kind === "bldg") { r.fl = Math.min(3, 1 + Math.floor(br() * (dense ? 3.2 : 2))); r.roof = r.fl >= 2 && br() < 0.6 ? "flat" : "tile"; r.sign = Math.floor(br() * SHOPS.length); }
               else { r.fl = br() < 0.3 ? 2 : 1; r.roof = "tile"; }
               addB(r);
-              y += front + (kind === "bldg" ? 14 + br() * 40 : 90 + br() * 160);
-            } else y += 40;
+              i += Math.max(1, Math.round((front + (kind === "bldg" ? 14 + br() * 40 : 90 + br() * 160)) / 110));
+            } else i += 1;
           }
         };
+        const nearestHw = (x, y) => { let best = null, bd = Infinity; for (let pi = 0; pi < map.highways; pi++) map.paths[pi].pts.forEach((q, i) => { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = [pi, i]; } }); return best; };
         for (const t of map.towns) {
+          const [pi, i] = nearestHw(t.x, t.y), P = map.paths[pi].pts;
           for (const side of [-1, 1]) {
-            row(t.y - 2300, t.y + 2300, side, 78, "bldg", true);          // shops facing the road
-            row(t.y - 2600, t.y + 2600, side, 330, "home", false);       // houses behind
+            row(P, i - 21, i + 21, side, map.paths[pi].w / 2 + 58, "bldg", true);          // shops facing the road
+            row(P, i - 24, i + 24, side, map.paths[pi].w / 2 + 290, "home", false);       // houses behind
           }
         }
-        // villages between towns: a few houses and a shop or two every ~5 km of road
-        for (let y = 3000; y < H2 - 3000; y += 4800 + br() * 2200) {
-          if (map.towns.some((t) => Math.abs(t.y - y) < 3600)) continue;
-          for (const side of [-1, 1]) { row(y - 260, y + 260, side, 78, "bldg", false); row(y - 700, y + 700, side, 300, "home", false); }
+        // villages along every highway: a few shops and houses every few km
+        for (let pi = 0; pi < map.highways; pi++) {
+          const P = map.paths[pi].pts;
+          for (let i = 25; i < P.length - 25; i += 38 + Math.floor(br() * 26)) {
+            if (map.towns.some((t) => Math.hypot(t.x - P[i][0], t.y - P[i][1]) < 3200)) continue;
+            for (const side of [-1, 1]) { row(P, i - 3, i + 3, side, map.paths[pi].w / 2 + 58, "bldg", false); row(P, i - 7, i + 7, side, map.paths[pi].w / 2 + 260, "home", false); }
+          }
         }
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;

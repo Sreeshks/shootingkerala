@@ -518,8 +518,8 @@ function handleEvents(s) {
         break;
       }
       case "wanted":
-        if (e.id === myId) { queueAnnounce("🚔 Police Alert!", "You killed someone! Police jeep is coming for you!"); sfx("die"); }
-        else pushFeed(`🚔 Police are chasing <b>${esc(e.name)}</b>!`, "info");
+        if (e.id === myId) { if (e.stars > 0) { queueAnnounce(`🚔 ${"★".repeat(e.stars)} Wanted!`, e.stars >= 3 ? "Police jeeps and a helicopter are after you!" : "Police are coming for you. Get away and lie low!"); sfx("die"); } else queueAnnounce("😮‍💨 Lost the police", "Your wanted stars are gone."); }
+        else if (e.stars > 0) pushFeed(`🚔 Police are chasing <b>${esc(e.name)}</b> ${"★".repeat(e.stars)}`, "info");
         break;
       case "arrested":
         if (e.id === myId) { queueAnnounce("🚔 Caught by Kerala Police!", "Riding to Central Jail in the police jeep…"); sfx("die"); }
@@ -3357,7 +3357,8 @@ function updateAdvHud(mine) {
   $("#tiredTip").textContent = en <= 0 ? "😩 Fully tired! You can barely walk. Find a chayakkada ☕" : "😓 Getting tired… have a chaya or pazhampori at a shop ☕";
   const it = mine.it || [0, 0, 0, 0];
   const wIcon = { clear: "☀️ വെയിൽ", rain: "🌧️ മഴ", mist: "🌫️ തണുപ്പ്" }[latest.w || "clear"] || "☀️";
-  const stars = mine.wn ? ` · ${"⭐".repeat(mine.wn)}` : "";
+  const stars = "";
+  { const sh = $("#starsHud"), n = mine.wn || 0; sh.classList.toggle("hidden", !n); if (n) { [...sh.children].forEach((el, i) => el.classList.toggle("on", i < n)); sh.classList.toggle("hot", (latest.cars || []).some((c) => c[9] === "p" && Math.hypot(c[2] - mine.x, c[3] - mine.y) < 900)); } }
   $("#advItems").innerHTML = `${wIcon} · 🪙 <b>${it[0]}</b> 🥭 <b>${it[1]}</b> 🍈 <b>${it[2]}</b> 🥥 <b>${it[3]}</b> · 📍 <b>${mine.dc || 0}</b>/${latest.places || 0}${stars}`;
   // Top compass bar + distance to Taxi / GPS Waypoint
   const dirs = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
@@ -3379,7 +3380,7 @@ function updateAdvHud(mine) {
     $("#phMeta").textContent = `${pt.in} in ring · ${pt.r}/${pt.in} ready${pt.me ? " (You are ready ✅)" : ""}`;
     $("#phJoinBtn").textContent = pt.me ? "✅ Ready!" : "✅ Join (E)";
   }
-  const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.u0 || me.x - MAP.coastX(me.y) >= r.u0));
+  const reg = (MAP.regions || []).find((r) => me.y >= r.y0 && me.y < r.y1 && (!r.xa || me.x >= r.xa));
   const name = reg ? reg.name : "";
   if (name && name !== lastRegion) {
     lastRegion = name;

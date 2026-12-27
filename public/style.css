@@ -1271,3 +1271,11 @@ body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-p
   body.touch .ms-ui { max-width: 30vw; font-size: 0.78rem; padding: 6px 9px; top: 48px; }
   body.touch .ms-ui .ms-title { font-size: 0.9rem; }
 }
+
+/* wanted stars, top right under the leaderboard */
+.stars-hud { position: fixed; top: 124px; right: 16px; display: flex; gap: 3px; z-index: 30; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.55)); }
+.stars-hud i { width: 22px; height: 22px; background: rgba(255,255,255,.22); clip-path: polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+.stars-hud i.on { background: #fff; }
+.stars-hud.hot i.on { animation: starblink .5s steps(2) infinite; }
+@keyframes starblink { 50% { background: #f5c542; } }
+@media (pointer: coarse) and (orientation: landscape) { .stars-hud { top: 50px; right: 50%; transform: translateX(50%); } .stars-hud i { width: 16px; height: 16px; } }
