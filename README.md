@@ -191,3 +191,5 @@ public/index.html  The game: lobby, HUD and overlays
 ---
 
 Made with ❤️ in Kerala.
+
+- **More famous places:** Fort Kochi on the sea front (Chinese nets on the beach, St. Francis Church, Dutch houses), Mattancherry Palace (nalukettu with its palace temple), Guruvayur temple (gopurams, golden flagstaff, gold-roofed sreekovil, Rudratheertham, temple tuskers), Kovalam beach with the Vizhinjam lighthouse, shacks and umbrellas, and Malampuzha dam with its garden and fountains. You can pray at Guruvayur and at the Mattancherry palace temple too.

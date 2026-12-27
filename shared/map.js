@@ -1002,6 +1002,104 @@
           }
         }
       }
+      // ---- more famous places: Fort Kochi on the shore (Chinese nets, St. Francis Church, Dutch
+      // houses) with Mattancherry Palace, Guruvayur temple, Kovalam beach and Malampuzha dam ----
+      {
+        const solid = (x, y, w, h, kind = "tsr", extra) => map.rects.push(Object.assign({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), kind }, extra || {}));
+        const clear = (cx, cy, R) => {
+          map.rects = map.rects.filter((r) => Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy) > R);
+          map.props = map.props.filter((p) => !(p.kind !== "npc" && Math.hypot(p.x - cx, p.y - cy) < R));
+          map.trees = map.trees.filter((t) => Math.hypot(t.x - cx, t.y - cy) > R);
+          map.zones = map.zones.filter((z) => z.shape === "poly" || !(Math.hypot((z.cx ?? z.x + z.w / 2) - cx, (z.cy ?? z.y + z.h / 2) - cy) < R && (z.w || z.rx * 2 || 0) < R * 2.2));
+          map.flat.push({ x: cx - R - 300, y: cy - R - 300, w: (R + 300) * 2, h: (R + 300) * 2 });
+        };
+        const relabel = (oldName, x, y, text) => { const l = map.labels.find((q) => q[2] === oldName); if (l) { l[0] = x; l[1] = y; if (text) l[2] = text; } else map.labels.push([x, y, text || oldName]); };
+        const COLS = ["#f3e3b5", "#cfe8d6", "#f6d1b8", "#cfe0ee", "#f2c9cf", "#e9e4a6"];
+        // -- Fort Kochi, moved to the sea front --
+        {
+          const L = map.landmarks.find((l) => l.id === "fortkochi");
+          if (L) {
+            clear(L.x, L.y, 520);
+            const y0 = Math.round(L.y), cxs = Math.round(coastX(y0)), fx = cxs + 560;
+            clear(fx, y0, 700);
+            relabel("Fort Kochi", fx, y0 - 470);
+            L.x = fx; L.y = y0; L.r = 460;
+            for (let k = 0; k < 5; k++) map.props.push({ kind: "cheenavala", x: cxs + 46, y: y0 - 380 + k * 190 });
+            map.sites.push({ type: "church", id: "stfrancis", x: fx + 60, y: y0 - 230, w: 170, d: 96, face: Math.PI });
+            solid(fx + 60 - 85, y0 - 230 - 48, 170, 96);
+            map.labels.push([fx + 60, y0 - 320, "St. Francis Church"]);
+            [[fx - 60, y0 - 20], [fx - 60, y0 + 150], [fx + 170, y0 + 10], [fx + 170, y0 + 190], [fx - 60, y0 + 320], [fx + 170, y0 + 360]].forEach(([x, y], i) => solid(x - 60, y - 55, 120, 110, "home", { face: -1, fl: 2, roof: "tile", col: COLS[i % COLS.length] }));
+            // Mattancherry Palace (the Dutch Palace): a nalukettu round a courtyard, entrance on the west
+            const px = fx + 640, py = y0 + 120, S = 280, T = 54;
+            map.sites.push({ type: "palace", id: "mattancherry", x: px, y: py, s: S, t: T });
+            solid(px - S / 2, py - S / 2, S, T); solid(px - S / 2, py + S / 2 - T, S, T); solid(px + S / 2 - T, py - S / 2 + T, T, S - 2 * T);
+            solid(px - S / 2, py - S / 2 + T, T, S / 2 - T - 40); solid(px - S / 2, py + 40, T, S / 2 - T - 40);
+            map.landmarks.push({ id: "mattancherry", name: "Mattancherry Palace", ml: "മട്ടാഞ്ചേരി കൊട്ടാരം", x: px, y: py, r: 200 });
+            map.labels.push([px, py - S / 2 - 40, "Mattancherry Palace"]);
+            map.shrines.push({ id: "pazhayannur", name: "Pazhayannur Bhagavathi (palace temple)", ml: "പഴയന്നൂർ ഭഗവതി", x: px + 40, y: py, a: Math.PI });
+          }
+        }
+        // -- Guruvayur: north-west of Thrissur --
+        {
+          const T0 = map.thrissur, gx = T0.cx - 7000, gy = T0.cy - 9000, W = 620, WT = 26, gap = 130, h2 = W / 2;
+          clear(gx, gy, 760);
+          for (const side of [-1, 1]) {
+            solid(gx - h2, gy + side * h2 - WT / 2, W, WT, "kwall");
+            solid(gx + side * h2 - WT / 2, gy - h2 + WT / 2, WT, h2 - gap / 2 - WT / 2, "kwall"); solid(gx + side * h2 - WT / 2, gy + gap / 2, WT, h2 - gap / 2 - WT / 2, "kwall");
+            solid(gx + side * h2 - 40, gy - gap / 2 - 6, 80, 34); solid(gx + side * h2 - 40, gy + gap / 2 - 28, 80, 34);
+          }
+          const NW = 360, NH = 300, NT = 36;
+          solid(gx - NW / 2, gy - NH / 2, NW, NT); solid(gx - NW / 2, gy + NH / 2 - NT, NW, NT);
+          for (const sx of [-1, 1]) { solid(gx + sx * (NW / 2 - NT / 2) - NT / 2, gy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(gx + sx * (NW / 2 - NT / 2) - NT / 2, gy + 40, NT, NH / 2 - NT - 40); }
+          solid(gx - 45, gy - 45, 90, 90);                    // sreekovil
+          solid(gx + h2 - 110, gy - 8, 16, 16);               // golden flagstaff
+          solid(gx + h2 - 70, gy - 8, 16, 16);                // deepasthambham
+          map.zones.push({ type: "water", shape: "rect", x: gx - 220, y: gy - h2 - 330, w: 440, h: 260 });   // Rudratheertham
+          const elephants = []; for (let k = 0; k < 5; k++) { const ex = gx + h2 + 170 + k * 130, ey = gy + 230; elephants.push({ x: ex, y: ey, a: -Math.PI / 2 }); solid(ex - 34, ey - 80, 68, 160); }
+          map.sites.push({ type: "guruvayur", id: "guruvayur", cx: gx, cy: gy, W, WT, gap, nal: [NW, NH, NT], elephants, tank: [gx - 220, gy - h2 - 330, 440, 260] });
+          map.paths.push({ w: 70, pts: [[gx + h2 + 40, gy], [gx + h2 + 900, gy]] });
+          map.landmarks.push({ id: "guruvayur", name: "Guruvayur Temple", ml: "ഗുരുവായൂർ ക്ഷേത്രം", x: gx, y: gy, r: 340 });
+          map.labels.push([gx, gy - h2 - 380, "Guruvayur"]);
+          map.shrines.push({ id: "guruvayurappan", name: "Guruvayurappan", ml: "ഗുരുവായൂരപ്പൻ", x: gx + 85, y: gy, a: Math.PI });
+        }
+        // -- Kovalam: the crescent beach with the lighthouse on its rocks --
+        {
+          const L = map.landmarks.find((l) => l.id === "kovalam");
+          if (L) {
+            clear(L.x, L.y, 520);
+            const y0 = Math.round(L.y), cxs = Math.round(coastX(y0)), kx = cxs + 280;
+            clear(kx, y0, 620);
+            relabel("Kovalam Beach", kx, y0 - 480);
+            L.x = kx; L.y = y0; L.r = 420;
+            const lh = [cxs + 70, y0 - 360];
+            solid(lh[0] - 36, lh[1] - 36, 72, 72);
+            for (const [ox, oy, w, h] of [[-70, 30, 70, 60], [40, -60, 90, 70], [-30, -90, 60, 50], [60, 50, 70, 60]]) solid(lh[0] + ox - w / 2, lh[1] + oy - h / 2, w, h, "rock");
+            const shacks = []; for (let k = 0; k < 6; k++) { const sy = y0 - 230 + k * 110, sx = cxs + 330; shacks.push([sx, sy]); solid(sx - 36, sy - 30, 72, 60); }
+            const umbrellas = []; for (let k = 0; k < 9; k++) umbrellas.push([cxs + 80 + (k % 2) * 46, y0 - 220 + k * 60, k]);
+            const boats = [[cxs + 40, y0 + 330, 0.3], [cxs + 60, y0 + 420, -0.2], [cxs + 30, y0 + 250, 0.1]];
+            map.sites.push({ type: "kovalam", id: "kovalam", lh, shacks, umbrellas, boats });
+            map.labels.push([lh[0], lh[1] - 80, "Vizhinjam Lighthouse"]);
+          }
+        }
+        // -- Malampuzha: a long dam wall, the reservoir behind it and the garden in front --
+        {
+          const L = map.landmarks.find((l) => l.id === "malampuzha");
+          if (L) {
+            const mx = Math.round(L.x), my = Math.round(L.y);
+            clear(mx, my, 900);
+            const DW = 1300, dy = my - 120;
+            map.zones.push({ type: "water", shape: "rect", x: mx - DW / 2 - 50, y: dy - 760, w: DW + 100, h: 740 });
+            solid(mx - DW / 2, dy - 24, DW, 48);
+            for (const s2 of [-1, 1]) solid(mx + s2 * (DW / 2 + 40) - 40, dy - 60, 80, 120, "rock");
+            const beds = [], fountains = [[mx, my + 230], [mx - 300, my + 330], [mx + 300, my + 330]];
+            for (let k = 0; k < 10; k++) beds.push([mx - 450 + (k % 5) * 225, my + 120 + Math.floor(k / 5) * 330]);
+            for (const [fx2, fy2] of fountains) solid(fx2 - 40, fy2 - 40, 80, 80);
+            map.sites.push({ type: "dam", id: "malampuzha", mx, my, dy, DW, beds, fountains });
+            for (let k = 0; k < 8; k++) map.trees.push({ x: mx - 560 + k * 160, y: my + 520, r: 14, canopy: 90, kind: k % 2 ? "mango" : "coconut" });
+            L.y = my + 150; L.r = 420;
+          }
+        }
+      }
       // tag each fort wall with its stone and height for the client
       for (const st of map.sites || []) {
         const c = [st.cx ?? st.x, st.cy ?? st.y], R = (st.S || st.R * 2 || st.W || 400) + 200;

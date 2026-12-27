@@ -4,7 +4,9 @@
    sreekovil and the Padmatheertham tank). */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { hip, kalasham, squareShrine, deepasthambham } from "./thrissur3d.js";
+import { hip, ridge, kalasham, squareShrine, deepasthambham, gopuram } from "./thrissur3d.js";
+import { buildElephant } from "./animals3d.js";
+import { compactModel } from "./person3d.js";
 
 const mats = new Map();
 const lam = (c) => { if (!mats.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c }); m.userData.shared = true; mats.set(c, m); } return mats.get(c); };
@@ -206,11 +208,152 @@ function padmanabha(s, add, ctx) {
     for (const [x, z, w, d] of [[tx + tw / 2, tz - o / 2, tw + o * 2, o], [tx + tw / 2, tz + td + o / 2, tw + o * 2, o], [tx - o / 2, tz + td / 2, o, td], [tx + tw + o / 2, tz + td / 2, o, td]]) add(at(blockBox(w, hh, d, m), x, hh / 2, z));
   }
 }
+// St. Francis Church, Fort Kochi: white walls, the stepped gable front facing the sea, tiled roof
+function church(s, add, ctx) {
+  const g = new THREE.Group(), white = lam("#f3efe6");
+  g.add(at(blockBox(s.w + 10, 12, s.d + 10, ctx.laterite), 0, 6, 0));
+  g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(s.w, 110, s.d), white)), 0, 12 + 55, 0));
+  const r = ridge(s.w + 10, s.d + 30, 60, ctx.tileMat); r.rotation.y = 0; r.position.y = 122; g.add(r);
+  // stepped (Portuguese) front gable on the west end (-x) with a small belfry
+  const front = new THREE.Group();
+  front.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(10, 150, s.d + 10), white)), 0, 87, 0));
+  for (const [y, w] of [[170, s.d * 0.75], [190, s.d * 0.5], [208, s.d * 0.28]]) front.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(10, 22, w), white)), 0, y, 0));
+  front.add(at(new THREE.Mesh(new THREE.BoxGeometry(12, 10, 3), lam("#4a3a2a")), 0, 228, 0)); front.add(at(new THREE.Mesh(new THREE.BoxGeometry(12, 3, 10), lam("#4a3a2a")), 0, 230, 0));
+  front.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 60, 34), lam("#5a3820")), -6, 42, 0));
+  for (const z of [-30, 30]) front.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 34, 14), lam("#3a5a7a")), -6, 100, z));
+  front.position.x = -s.w / 2 - 5; g.add(front);
+  for (let k = -2; k <= 2; k++) for (const z of [-1, 1]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(14, 40, 2), lam("#3a5a7a")), k * 30, 80, z * (s.d / 2 + 1)));
+  g.rotation.y = Math.PI - s.face; g.position.set(s.x, 0, s.y); add(g);
+}
+// Mattancherry Palace: a Kerala nalukettu with a long sloping tiled roof round an open courtyard
+function palace(s, add, ctx) {
+  const S = s.s, T = s.t, wing = (x, z, L, along) => {
+    const g = new THREE.Group();
+    g.add(at(blockBox(L, 14, T + 12, ctx.laterite), 0, 7, 0));
+    g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(L, 100, T), lam("#efe3c8"))), 0, 14 + 50, 0));
+    for (let k = -L / 2 + 16; k <= L / 2 - 16; k += 30) for (const zz of [-1, 1]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(14, 30, 2), lam("#5a3820")), k, 80, zz * (T / 2 + 1)));
+    const r = ridge(L + 30, T + 60, 56, ctx.tileMat); r.position.y = 114; g.add(r);
+    if (!along) g.rotation.y = Math.PI / 2;
+    g.position.set(x, 0, z); add(g);
+  };
+  wing(s.x, s.y - S / 2 + T / 2, S, true); wing(s.x, s.y + S / 2 - T / 2, S, true); wing(s.x + S / 2 - T / 2, s.y, S - 2 * T, false);
+  const sideL = S / 2 - T - 40; for (const sg of [-1, 1]) wing(s.x - S / 2 + T / 2, s.y + sg * (40 + sideL / 2), sideL, false);
+  add(squareShrine(s.x - 20, s.y, 50, ctx));
+}
+function guruvayur(s, add, ctx) {
+  const h2 = s.W / 2;
+  for (const dx of [1, -1]) add(gopuram(s.cx + dx * h2, s.cy, dx > 0 ? 0 : Math.PI, 180, 100, s.gap - 30, ctx));
+  const [NW, NH, NT] = s.nal;
+  const wing = (x, z, L, along) => {
+    const g = new THREE.Group();
+    g.add(at(blockBox(L, 12, NT + 14, ctx.laterite), 0, 6, 0));
+    g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(L, 56, NT), lam("#f4efe2"))), 0, 40, 0));
+    for (let k = -L / 2 + 10; k <= L / 2 - 10; k += 22) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 56, 4), lam("#5a3820")), k, 40, NT / 2 + 4));
+    const r = ridge(L + 20, NT + 54, 44, ctx.tileMat); r.position.y = 68; g.add(r); if (ctx.solids) ctx.solids.push(r);
+    if (!along) g.rotation.y = Math.PI / 2;
+    g.position.set(x, 0, z); add(g);
+  };
+  wing(s.cx, s.cy - NH / 2 + NT / 2, NW, true); wing(s.cx, s.cy + NH / 2 - NT / 2, NW, true);
+  for (const sx of [-1, 1]) { const L = NH / 2 - NT - 40; wing(s.cx + sx * (NW / 2 - NT / 2), s.cy - NH / 2 + NT + L / 2, L, false); wing(s.cx + sx * (NW / 2 - NT / 2), s.cy + 40 + L / 2, L, false); }
+  // the sreekovil: two-tier, gold-plated roof
+  const sk = new THREE.Group();
+  sk.add(at(blockBox(100, 14, 100, ctx.laterite), 0, 7, 0));
+  sk.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(84, 56, 84), lam("#f4efe2"))), 0, 42, 0));
+  sk.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 40, 26), lam("#2a1a10")), 43, 34, 0));
+  const r1 = hip(124, 124, 44, gold); r1.position.y = 70 + 22; sk.add(r1);
+  sk.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(46, 16, 46), lam("#f4efe2"))), 0, 108, 0));
+  const r2 = hip(80, 80, 40, gold); r2.position.y = 116 + 20; sk.add(r2);
+  const ka = kalasham(156); ka.children.forEach((c) => (c.material = gold)); sk.add(ka);
+  sk.position.set(s.cx, 0, s.cy); add(sk);
+  // the tall golden flagstaff (dhwajasthambham) and the deepasthambham at the east gate
+  const fl = new THREE.Group();
+  fl.add(at(blockBox(26, 16, 26, ctx.laterite), 0, 8, 0));
+  fl.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 230, 12), gold)), 0, 131, 0));
+  for (let k = 0; k < 8; k++) fl.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 3, 12), gold), 0, 40 + k * 26, 0));
+  fl.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 16, 24), gold), 0, 250, 0));
+  fl.position.set(s.cx + h2 - 102, 0, s.cy); add(fl);
+  add(deepasthambham(s.cx + h2 - 62, s.cy));
+  // Rudratheertham: stepped laterite banks
+  const [tx, tz, tw, td] = s.tank;
+  for (let k = 0; k < 3; k++) { const o = 14 + k * 14, hh = 6 + k * 6; for (const [x, z, w, d] of [[tx + tw / 2, tz - o / 2, tw + o * 2, o], [tx + tw / 2, tz + td + o / 2, tw + o * 2, o], [tx - o / 2, tz + td / 2, o, td], [tx + tw + o / 2, tz + td / 2, o, td]]) add(at(blockBox(w, hh, d, ctx.laterite), x, hh / 2, z)); }
+  // the temple tuskers waiting outside the east gate
+  for (const e of s.elephants) { const el = compactModel(buildElephant({ dressed: false })); el.rotation.y = -e.a; el.position.set(e.x, 0, e.y); add(el); }
+}
+function kovalam(s, add, ctx) {
+  // Vizhinjam lighthouse: tall, red and white, on its rocks
+  const g = new THREE.Group();
+  g.add(at(blockBox(76, 20, 76, stone("granite", ctx)), 0, 10, 0));
+  for (let i = 0; i < 9; i++) g.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(26 - i * 1.4, 27.4 - i * 1.4, 36, 20), lam(i % 2 ? "#c8372d" : "#f4f1e6"))), 0, 20 + 18 + i * 36, 0));
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 5, 20), lam("#2a2a2a")), 0, 346, 0));
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.5, 14, 1.5), lam("#2a2a2a")), Math.cos(a) * 21, 355, Math.sin(a) * 21)); }
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 20, 14), new THREE.MeshBasicMaterial({ color: "#fff3a0" })), 0, 358, 0));
+  g.add(at(new THREE.Mesh(new THREE.ConeGeometry(17, 18, 14), lam("#c8372d")), 0, 377, 0));
+  g.position.set(s.lh[0], 0, s.lh[1]); add(g);
+  // beach shacks with thatched roofs
+  for (const [x, z] of s.shacks) {
+    const h = new THREE.Group();
+    for (const [px, pz] of [[-30, -24], [30, -24], [-30, 24], [30, 24]]) h.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 60, 6), lam("#6b4a2a")), px, 30, pz));
+    h.add(at(new THREE.Mesh(new THREE.BoxGeometry(62, 4, 50), lam("#7a5230")), 0, 10, 0));
+    h.add(at(new THREE.Mesh(new THREE.BoxGeometry(56, 24, 4), lam("#8a6a42")), 0, 22, 24));
+    const roof = hip(90, 78, 40, lam("#c9a86a")); roof.position.y = 60 + 20; h.add(roof);
+    h.position.set(x, 0, z); add(h);
+  }
+  // umbrellas and sun beds on the sand
+  const cols = ["#d6362b", "#2f7fd0", "#f2c12e", "#3fae4a", "#e67e22"];
+  for (const [x, z, k] of s.umbrellas) {
+    const u = new THREE.Group();
+    u.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 6), lam("#eeeeee")), 0, 35, 0));
+    const top = new THREE.Mesh(new THREE.ConeGeometry(34, 14, 12, 1, true), new THREE.MeshLambertMaterial({ color: cols[k % cols.length], side: THREE.DoubleSide })); top.position.y = 72; u.add(top);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(46, 4, 18), lam("#f4f1e6")); bed.position.set(18, 9, 14); bed.rotation.z = 0.15; u.add(bed);
+    u.position.set(x, 0, z); add(u);
+  }
+  for (const [x, z, a] of s.boats) {
+    const b = new THREE.Group();
+    const hull = SH(new THREE.Mesh(new THREE.CylinderGeometry(14, 10, 110, 12, 1, false, 0, Math.PI), lam("#2f6fb0"))); hull.rotation.z = Math.PI / 2; hull.rotation.y = Math.PI / 2; hull.rotation.set(Math.PI, 0, Math.PI / 2); hull.position.y = 14; b.add(hull);
+    b.add(at(new THREE.Mesh(new THREE.BoxGeometry(110, 3, 20), lam("#f2c12e")), 0, 14, 0));
+    b.rotation.y = a; b.position.set(x, 0, z); add(b);
+  }
+}
+function dam(s, add, ctx) {
+  const conc = stone("granite", ctx);
+  // the dam wall: a long concrete wall with a road on top, railings and the spillway shutters
+  const w = new THREE.Group();
+  w.add(at(blockBox(s.DW, 120, 48, conc, 120), 0, 60, 0));
+  w.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(s.DW, 8, 70), lam("#9a958b"))), 0, 124, 0));
+  for (const z of [-34, 34]) w.add(at(new THREE.Mesh(new THREE.BoxGeometry(s.DW, 10, 3), lam("#e8e4da")), 0, 133, z));
+  for (let k = -3; k <= 3; k++) {
+    w.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(14, 160, 60), lam("#c9c4b8"))), k * 90 + 45, 80, 0));
+    w.add(at(new THREE.Mesh(new THREE.BoxGeometry(70, 70, 4), lam("#3a5a7a")), k * 90, 60, 26));
+  }
+  for (let k = -s.DW / 2 + 40; k <= s.DW / 2 - 40; k += 120) w.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 40, 6), lam("#2f3b45")), k, 150, 30));
+  w.position.set(s.mx, 0, s.dy); add(w);
+  // garden: flower beds, lawns and fountains
+  const flowers = ["#d6362b", "#f2c12e", "#e07ab0", "#ffffff", "#9b59b6"];
+  s.beds.forEach(([x, z], i) => {
+    const b = new THREE.Group();
+    b.add(at(new THREE.Mesh(new THREE.BoxGeometry(170, 6, 90), lam("#7a5230")), 0, 3, 0));
+    for (let k = 0; k < 24; k++) b.add(at(new THREE.Mesh(new THREE.SphereGeometry(6, 6, 4), lam(flowers[(i + k) % flowers.length])), -75 + (k % 8) * 21, 10, -30 + Math.floor(k / 8) * 30));
+    b.position.set(x, 0, z); add(b);
+  });
+  for (const [x, z] of s.fountains) {
+    const f = new THREE.Group();
+    f.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(40, 42, 14, 24), conc)), 0, 7, 0));
+    f.add(at(new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 2, 24), lam("#4b9cbf")), 0, 14.5, 0));
+    f.add(at(new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 40, 10), conc), 0, 34, 0));
+    const spray = new THREE.Mesh(new THREE.ConeGeometry(16, 46, 14, 1, true), new THREE.MeshBasicMaterial({ color: "#dff6ff", transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false })); spray.position.y = 64; spray.rotation.x = Math.PI; f.add(spray);
+    f.position.set(x, 0, z); add(f);
+  }
+}
 export function buildSites(sites, add, ctx) {
   for (const s of sites || []) {
     if (s.type === "fort") squareFort(s, add, ctx);
     else if (s.type === "roundfort") roundFort(s, add, ctx);
     else if (s.type === "padmanabha") padmanabha(s, add, ctx);
+    else if (s.type === "church") church(s, add, ctx);
+    else if (s.type === "palace") palace(s, add, ctx);
+    else if (s.type === "guruvayur") guruvayur(s, add, ctx);
+    else if (s.type === "kovalam") kovalam(s, add, ctx);
+    else if (s.type === "dam") dam(s, add, ctx);
     else if (s.type === "smalltemple") { add(squareShrine(s.x, s.y, s.s, ctx)); add(deepasthambham(s.x + Math.cos(s.face) * 90, s.y + Math.sin(s.face) * 90)); }
   }
 }
