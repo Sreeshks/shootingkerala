@@ -71,23 +71,47 @@ class MissionRoom extends AdventureRoom {
     const t = this.towns[Math.min(def.town, this.towns.length - 1)];
     return [t.x, t.y];
   }
+  // can you walk from (x0, y0) to (x1, y1) in a straight line?
+  lineClear(x0, y0, x1, y1) {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 30);
+    for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; const r = SK.resolveCircle(this.map, x, y, 22); if (Math.hypot(r.x - x, r.y - y) > 1 || SK.inWater(this.map, x, y)) return false; }
+    return true;
+  }
   spotNear(x, y, rMin, rMax, tries = 60) {
+    let fallback = null;
     for (let k = 0; k < tries; k++) {
       const a = Math.random() * Math.PI * 2, d = rand(rMin, rMax);
       const s = this.okSpot(x + Math.cos(a) * d, y + Math.sin(a) * d);
-      if (s) return s;
+      if (s && (tries === 1 || this.lineClear(x, y, s[0], s[1]))) return s;
+      if (s && !fallback) fallback = s;
     }
+    if (fallback) return fallback;
     return this.okSpot(x, y) || [Math.round(x), Math.round(y)];
   }
   spotsAround(x, y, n, rMin, rMax, sep) {
     const out = [];
     for (let k = 0; out.length < n && k < n * 80; k++) {
       const s = this.spotNear(x, y, rMin, rMax, 1);
-      if (out.some((o) => Math.hypot(o[0] - s[0], o[1] - s[1]) < sep)) continue;
+      if (out.some((o) => Math.hypot(o[0] - s[0], o[1] - s[1]) < sep) || !this.lineClear(x, y, s[0], s[1])) continue;
       out.push(s);
     }
     while (out.length < n) out.push(this.spotNear(x, y, rMin, rMax));
     return out;
+  }
+  // a beacon about `dist` away that you can walk to in a straight line (no walls, water or hills in between)
+  clearDest(P, dist) {
+    let best = null;
+    for (let k = 0; k < 48; k++) {
+      const a = Math.PI / 2 + (k < 12 ? rand(-0.35, 0.35) : rand(-Math.PI, Math.PI));
+      const s = this.okSpot(P[0] + Math.cos(a) * dist, P[1] + Math.sin(a) * dist);
+      if (!s) continue;
+      const L = Math.hypot(s[0] - P[0], s[1] - P[1]), n = Math.ceil(L / 30);
+      let ok = true;
+      for (let i = 1; i < n && ok; i++) { const x = P[0] + (s[0] - P[0]) * i / n, y = P[1] + (s[1] - P[1]) * i / n; const r = SK.resolveCircle(this.map, x, y, 26); if (Math.hypot(r.x - x, r.y - y) > 1 || SK.inWater(this.map, x, y)) ok = false; }
+      if (ok) return s;
+      if (!best) best = s;
+    }
+    return best || this.spotNear(P[0], P[1] + dist, 0, 200);
   }
   members() { return [...this.players.values()].filter((p) => p.alive && !(p.jailUntil > Date.now())); }
   team() { return Math.max(1, this.members().length); }
@@ -116,8 +140,7 @@ class MissionRoom extends AdventureRoom {
     } else if (def.kind === "carry") {
       m.need = Math.min(def.need, n);
       m.obj = { x: P[0], y: P[1] };
-      const a = Math.PI / 2 + rand(-0.35, 0.35);
-      m.dest = this.spotNear(P[0] + Math.cos(a) * def.dist, P[1] + Math.sin(a) * def.dist, 0, 200);
+      m.dest = this.clearDest(P, def.dist);
     } else if (def.kind === "lamps") {
       // at most two lamps per person, in a ring the team can run round
       const k = Math.min(def.n, n * 2);
@@ -132,8 +155,7 @@ class MissionRoom extends AdventureRoom {
       for (let j = 0; j < k; j++) { const a = (j / k) * Math.PI * 2; m.drums.push(this.spotNear(P[0] + Math.cos(a) * 170, P[1] + Math.sin(a) * 170, 0, 50)); }
       m.taps = new Map(); m.done = 0; m.lastSync = 0;
     } else if (def.kind === "relay") {
-      const a = Math.PI / 2 + rand(-0.35, 0.35);
-      m.dest = this.spotNear(P[0] + Math.cos(a) * def.dist, P[1] + Math.sin(a) * def.dist, 0, 200);
+      m.dest = this.clearDest(P, def.dist);
       m.torch = { x: P[0], y: P[1], holder: null, heat: 0, since: 0, coldUntil: 0 };
       m.tired = new Map();
     } else if (def.kind === "convoy") {

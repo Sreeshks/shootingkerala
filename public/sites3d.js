@@ -346,12 +346,45 @@ function dam(s, add, ctx) {
     f.position.set(x, 0, z); add(f);
   }
 }
+// a village church: white walls, a tall front gable with a cross, a small bell tower
+function vchurch(s, add, ctx) {
+  const g = new THREE.Group(), white = lam("#f6f3ea");
+  g.add(at(blockBox(150, 10, 110, ctx.laterite), 0, 5, 0));
+  g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(130, 120, 90), white)), 0, 70, 0));
+  const r = ridge(140, 120, 60, ctx.tileMat); r.position.y = 130; g.add(r);
+  const front = new THREE.Group();
+  front.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(10, 170, 96), white)), 0, 95, 0));
+  for (const [y, w] of [[188, 70], [206, 40]]) front.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(10, 20, w), white)), 0, y, 0));
+  front.add(at(new THREE.Mesh(new THREE.BoxGeometry(8, 34, 5), gold), 0, 236, 0)); front.add(at(new THREE.Mesh(new THREE.BoxGeometry(8, 5, 20), gold), 0, 242, 0));
+  front.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 70, 34), lam("#5a3820")), 6, 45, 0));
+  { const win = at(new THREE.Mesh(new THREE.CircleGeometry(14, 16), lam("#3a5a7a")), 6, 140, 0); win.rotation.y = Math.PI / 2; front.add(win); }
+  front.position.x = 70; g.add(front);
+  g.rotation.y = -s.face; g.position.set(s.x, 0, s.y); add(g);
+}
+// a village mosque: white hall, a green dome and two slim minarets
+function mosque(s, add, ctx) {
+  const g = new THREE.Group(), white = lam("#f6f3ea"), green = lam("#2e8b57");
+  g.add(at(blockBox(150, 10, 120, ctx.laterite), 0, 5, 0));
+  g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(120, 110, 100), white)), 0, 65, 0));
+  g.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(34, 38, 20, 20), white)), 0, 130, 0));
+  const dome = SH(new THREE.Mesh(new THREE.SphereGeometry(36, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), green)); dome.position.y = 140; g.add(dome);
+  g.add(at(new THREE.Mesh(new THREE.ConeGeometry(4, 22, 8), gold), 0, 186, 0));
+  for (const z of [-52, 52]) {
+    g.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 210, 10), white)), 58, 105, z));
+    g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 8, 10), green), 58, 170, z));
+    g.add(at(new THREE.Mesh(new THREE.ConeGeometry(9, 24, 10), green), 58, 222, z));
+  }
+  for (const z of [-30, 0, 30]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 50, 18), lam("#2e5a3e")), 61, 45, z));
+  g.rotation.y = -s.face; g.position.set(s.x, 0, s.y); add(g);
+}
 export function buildSites(sites, add, ctx) {
   for (const s of sites || []) {
     if (s.type === "fort") squareFort(s, add, ctx);
     else if (s.type === "roundfort") roundFort(s, add, ctx);
     else if (s.type === "padmanabha") padmanabha(s, add, ctx);
     else if (s.type === "church") church(s, add, ctx);
+    else if (s.type === "vchurch") vchurch(s, add, ctx);
+    else if (s.type === "mosque") mosque(s, add, ctx);
     else if (s.type === "palace") palace(s, add, ctx);
     else if (s.type === "guruvayur") guruvayur(s, add, ctx);
     else if (s.type === "kovalam") kovalam(s, add, ctx);
@@ -403,4 +436,50 @@ export function tickWelcome(st, dt, near) {
   if (near) st.open = Math.min(1, st.open + dt * 0.5);
   const a = st.open * st.open * (3 - 2 * st.open) * 1.6;
   for (const L of st.leaves) L.hinge.rotation.y = -L.sd * a;   // swing inward, into Kerala
+}
+
+// a cricket ground (oval outfield, the pitch, stumps, sight screens and a small pavilion) or a
+// football ground (striped grass, lines, goals with nets, a little gallery)
+export function buildGround(G, ctx) {
+  const g = new THREE.Group();
+  const grass = lam("#4f9a3c"), grass2 = lam("#5aa845"), white = lam("#f4f4ef");
+  if (G.type === "cricket") {
+    const field = new THREE.Mesh(new THREE.CircleGeometry(1, 64), grass2); field.scale.set(G.w / 2, G.h / 2, 1); field.rotation.x = -Math.PI / 2; field.position.y = 1.5; g.add(field);
+    const rope = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 64), white); rope.scale.set(G.w / 2, G.h / 2, 1); rope.rotation.x = -Math.PI / 2; rope.position.y = 1.8; g.add(rope);
+    g.add(at(new THREE.Mesh(new THREE.BoxGeometry(44, 1, 200), lam("#c9b48f")), 0, 1.9, 0));
+    for (const z of [-90, 90]) for (const x of [-6, 0, 6]) g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 28, 6), lam("#f2e3b5")), x, 15, z));
+    for (const z of [-1, 1]) g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(120, 70, 6), white)), 0, 35, z * (G.h / 2 + 30)));
+    const pav = new THREE.Group();
+    pav.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(200, 90, 90), lam("#f1e4c4"))), 0, 45, 0));
+    const r = hip(240, 130, 50, ctx.tileMat); r.position.y = 90 + 25; pav.add(r);
+    for (let k = 0; k < 4; k++) pav.add(at(new THREE.Mesh(new THREE.BoxGeometry(210, 8, 20), lam("#9a958b")), 0, 6 + k * 10, 55 + k * 18));
+    pav.position.set(G.w / 2 + 120, 0, 0); pav.rotation.y = Math.PI / 2; g.add(pav);
+  } else {
+    for (let k = 0; k < 10; k++) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(G.w / 10, 1, G.h), k % 2 ? grass : grass2), -G.w / 2 + G.w / 20 + k * G.w / 10, 1.5, 0));
+    const line = (x, z, w, d) => g.add(at(new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), white), x, 2.2, z));
+    line(0, -G.h / 2, G.w, 4); line(0, G.h / 2, G.w, 4); line(-G.w / 2, 0, 4, G.h); line(G.w / 2, 0, 4, G.h); line(0, 0, 4, G.h);
+    const circ = new THREE.Mesh(new THREE.RingGeometry(78, 82, 48), white); circ.rotation.x = -Math.PI / 2; circ.position.y = 2.3; g.add(circ);
+    for (const sx of [-1, 1]) {
+      line(sx * (G.w / 2 - 80), 0, 4, 300); line(sx * (G.w / 2 - 40), -150, 80, 4); line(sx * (G.w / 2 - 40), 150, 80, 4);
+      const goal = new THREE.Group();
+      for (const z of [-60, 60]) goal.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 80, 8), white), 0, 40, z));
+      goal.add(at(new THREE.Mesh(new THREE.BoxGeometry(5, 5, 124), white), 0, 80, 0));
+      const net = new THREE.Mesh(new THREE.BoxGeometry(40, 80, 120), new THREE.MeshLambertMaterial({ color: "#ffffff", transparent: true, opacity: 0.25, wireframe: true }));
+      net.position.set(sx * 20, 40, 0); goal.add(net);
+      goal.position.set(sx * G.w / 2, 0, 0); g.add(goal);
+    }
+    for (let k = 0; k < 4; k++) g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(G.w * 0.6, 10, 22), lam(k % 2 ? "#9a958b" : "#b8b2a4"))), 0, 6 + k * 12, -(G.h / 2 + 40 + k * 22)));
+  }
+  g.position.set(G.x, ctx.gy, G.y);
+  return g;
+}
+// a wooden beach chair (sit on it with E)
+export function buildChair(c, gy) {
+  const g = new THREE.Group(), wood = lam("#a0703a"), cloth = lam(["#d6362b", "#2f7fd0", "#f2c12e", "#3fae4a"][Math.abs(Math.round(c.y / 70)) % 4]);
+  for (const [x, z] of [[-14, -11], [14, -11], [-14, 11], [14, 11]]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(3, 18, 3), wood), x, 9, z));
+  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(32, 3, 26), cloth), 0, 19, 0));
+  const back = new THREE.Mesh(new THREE.BoxGeometry(3, 34, 26), cloth); back.position.set(-15, 34, 0); back.rotation.z = -0.35; g.add(back);
+  for (const z of [-13, 13]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(26, 3, 3), wood), 0, 28, z));
+  g.rotation.y = -c.a; g.position.set(c.x, gy, c.y);
+  return g;
 }

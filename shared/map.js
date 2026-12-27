@@ -781,7 +781,7 @@
       // ---------- the real highways, with their bends and ghat curves ----------
       let wseed = 1.3;
       const keepOut = [];   // circles roads go round: forts, temples, the Round
-      for (const [id, R] of [["bekal", 900], ["angelo", 760], ["palakkadfort", 900], ["vadakkunnathan", 1330], ["fortkochi", 1250], ["kovalam", 650],
+      for (const [id, R] of [["bekal", 900], ["angelo", 760], ["palakkadfort", 900], ["vadakkunnathan", 1950], ["fortkochi", 1250], ["kovalam", 650],
         ["gopuram", 720], ["malampuzha", 1000], ["athirappilly", 520], ["edakkal", 420], ["munnar", 650], ["kozhikode", 420]]) {
         const l = map.landmarks.find((q) => q.id === id); if (l) keepOut.push([l.x, l.y, R]);
       }
@@ -952,7 +952,7 @@
       // map.thrissur describes it for the client; map.rects carries the solid parts. ----
       {
         const V = map.landmarks.find((l) => l.id === "vadakkunnathan");
-        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1050, RW = 120, WALL = 780, WT = 26;
+        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1400, RW = 130, WALL = 900, WT = 26;
         let ts = 4111; const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
         const T = { cx, cy, RR, RW, WALL, WT, shops: [], temples: [], elephants: [], lamps: [] };
         map.thrissur = T;
@@ -969,9 +969,19 @@
         // the Round itself, and the roads leaving it: MG Road west to the highway, and short roads N, E, S
         const ring = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; ring.push([Math.round(cx + Math.cos(a) * RR), Math.round(cy + Math.sin(a) * RR)]); }
         map.paths.push({ w: RW, pts: ring, ring: true });
-        { let best = null, bd = Infinity; for (let pi = 0; pi < map.highways; pi++) for (const q of map.paths[pi].pts) { const d = Math.hypot(q[0] - cx, q[1] - cy); if (d < bd && d > RR + 300) { bd = d; best = q; } }
-          if (best) { const a = Math.atan2(best[1] - cy, best[0] - cx); map.paths.push({ w: 76, pts: [[Math.round(cx + Math.cos(a) * (RR + 20)), Math.round(cy + Math.sin(a) * (RR + 20))], [best[0], best[1]]] }); } }
-        const radial = [[0, -1], [1, 0], [0, 1]]; for (const [dx, dy] of radial) map.paths.push({ w: 70, pts: [[cx + dx * (RR + 20), cy + dy * (RR + 20)], [cx + dx * (RR + 820), cy + dy * (RR + 820)]] });
+        // the six roads that leave the Round, as in Thrissur, each running out to the highway it meets
+        const RADIALS = [[-1.85, "Shoranur Road"], [-0.75, "Patturaikkal Road"], [0.45, "Palace Road"], [1.62, "MG Road"], [2.35, "Kuruppam Road"], [-2.75, "Poonkunnam Road"]];
+        T.radials = RADIALS.map(([a]) => a);
+        for (const [a, name] of RADIALS) {
+          const ux = Math.cos(a), uy = Math.sin(a), pts = [];
+          for (let d = RR + 20; d <= RR + 2600; d += 110) { const bend = Math.sin((d - RR) / 900) * 120; pts.push([Math.round(cx + ux * d - uy * bend), Math.round(cy + uy * d + ux * bend)]); }
+          const end = pts[pts.length - 1];
+          let best = null, bd = 7000;
+          for (let pi = 0; pi < map.highways; pi++) for (const q of map.paths[pi].pts) { const vx = q[0] - end[0], vy = q[1] - end[1], d = Math.hypot(vx, vy); if (d < bd && (vx * ux + vy * uy) > -d * 0.3) { bd = d; best = q; } }
+          if (best) { const n = Math.ceil(bd / 110); for (let k = 1; k <= n; k++) pts.push([Math.round(end[0] + (best[0] - end[0]) * k / n), Math.round(end[1] + (best[1] - end[1]) * k / n)]); }
+          map.paths.push({ w: name === "MG Road" ? 80 : 68, name, pts });
+          const lp = pts[Math.min(pts.length - 1, 10)]; map.labels.push([lp[0], lp[1], name]);
+        }
         // Vadakkunnathan: square laterite wall with a gopuram in the middle of each side
         const h2 = WALL / 2, gap = 130;
         for (const side of [-1, 1]) {
@@ -1010,7 +1020,7 @@
         }
         // shops all round the outside of the Round, facing in (gaps where roads leave)
         const inner = RR + RW / 2 + 44;
-        const gapsAt = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+        const gapsAt = T.radials;
         for (let a = 0.06; a < Math.PI * 2 - 0.03;) {
           const big = tr() < 0.16, front = big ? 220 : 110 + tr() * 80, depth = big ? 220 : 140 + tr() * 60;
           const da = front / (inner + depth / 2), mid = a + da / 2;
@@ -1469,6 +1479,75 @@
         }
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;
+      }
+      // ---- the countryside off the highways: village churches, mosques and temples, wide paddy
+      // fields with a few palms on the bunds, and rubber plantations in the eastern midlands ----
+      {
+        let cs = 5150; const cr = () => ((cs = (cs * 16807) % 2147483647) / 2147483647);
+        const TYPES = ["vchurch", "mosque", "smalltemple"];
+        let n = 0;
+        for (let pi = 0; pi < map.highways; pi++) {
+          const P = map.paths[pi].pts;
+          for (let i = 40; i < P.length - 40; i += pi === 0 ? 70 : 60) {
+            const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sd = cr() < 0.5 ? -1 : 1;
+            const nx = -(b[1] - a[1]) / l * sd, ny = (b[0] - a[0]) / l * sd;
+            const type = TYPES[n % 3];
+            const spot = placeFree(a[0] + nx * 520, a[1] + ny * 520, 300, 300, 30, 600);
+            if (!spot) continue;
+            n++;
+            const [x, y] = spot, face = Math.atan2(-ny, -nx);      // facing the road
+            if (type === "smalltemple") { map.sites.push({ type, id: "vt" + n, x, y, s: 70, face }); map.rects.push({ x: x - 40, y: y - 40, w: 80, h: 80, kind: "tsr" }); }
+            else { map.sites.push({ type, id: type + n, x, y, face }); map.rects.push({ x: x - 70, y: y - 55, w: 140, h: 110, kind: "tsr" }); }
+            map.flat.push({ x: x - 170, y: y - 170, w: 340, h: 340 });
+            map.trees = map.trees.filter((t) => Math.hypot(t.x - x, t.y - y) > 180);
+          }
+        }
+        // paddy fields in the midlands and Kuttanad
+        for (let k = 0; k < 70 && map.zones.filter((z) => z.type === "paddy").length < 40; k++) {
+          const y = 3000 + cr() * (H2 - 6000), span = eastX(y) - coastX(y);
+          const x = coastX(y) + 1500 + cr() * span * 0.55, w = 900 + Math.round(cr() * 700), h = 600 + Math.round(cr() * 500);
+          const spot = placeFree(x, y, w + 100, h + 100, 20, 900);
+          if (!spot || heightAt(map, spot[0], spot[1]) > 10) continue;
+          map.zones.push({ type: "paddy", shape: "rect", x: Math.round(spot[0] - w / 2), y: Math.round(spot[1] - h / 2), w, h });
+          map.trees = map.trees.filter((t) => !(t.x > spot[0] - w / 2 - 20 && t.x < spot[0] + w / 2 + 20 && t.y > spot[1] - h / 2 - 20 && t.y < spot[1] + h / 2 + 20));
+          for (let j = 0; j < 4; j++) map.trees.push({ x: Math.round(spot[0] - w / 2 + cr() * w), y: Math.round(spot[1] + (j % 2 ? 1 : -1) * (h / 2 + 30)), r: 15, canopy: 72, kind: "coconut" });
+        }
+        // rubber estates: rows of slim trees
+        let est = 0;
+        for (let k = 0; k < 60 && est < 12; k++) {
+          const y = 20000 + cr() * (H2 - 40000), span = eastX(y) - coastX(y);
+          const x = coastX(y) + span * (0.5 + cr() * 0.3);
+          const spot = placeFree(x, y, 760, 560, 20, 900);
+          if (!spot) continue;
+          est++;
+          for (let r = 0; r < 6; r++) for (let c = 0; c < 8; c++) map.trees.push({ x: Math.round(spot[0] - 315 + c * 90 + (r % 2) * 20), y: Math.round(spot[1] - 225 + r * 90), r: 8, canopy: 40, kind: "euca" });
+          map.labels.push([spot[0], spot[1] - 300, "Rubber estate"]);
+        }
+      }
+      // ---- beach chairs to sit on (Kovalam, Kozhikode, Fort Kochi, Alappuzha, Varkala, Kannur's Payyambalam)
+      // and cricket and football grounds by the towns ----
+      {
+        map.chairs = [];
+        for (const [lat, lon] of [[8.40, 76.98], [11.26, 75.77], [9.965, 76.24], [9.49, 76.32], [8.735, 76.70], [11.88, 75.36], [12.39, 75.03]]) {
+          const [, gyy] = geo(lat, lon); let y0 = Math.round(gyy);
+          for (let k = 0; k < 8; k++) { const y = y0 - 260 + k * 70, x = Math.round(coastX(y) + 60 + (k % 2) * 34); if (!rectHit(x, y, 20)) map.chairs.push({ x, y, a: Math.PI }); }
+        }
+        map.grounds = [];
+        for (const [type, town] of [["football", "Malappuram"], ["football", "Kozhikode"], ["football", "Kannur"], ["cricket", "Ernakulam"], ["cricket", "Thiruvananthapuram"], ["cricket", "Thrissur"], ["football", "Kollam"]]) {
+          const t = map.towns.find((q) => q.name === town); if (!t) continue;
+          const W = type === "cricket" ? 1100 : 900, Hh = type === "cricket" ? 1000 : 600;
+          const at2 = placeFree(t.x + 1500, t.y + 900, W + 120, Hh + 120, 20, 5000);
+          if (!at2) continue;
+          map.grounds.push({ type, x: at2[0], y: at2[1], w: W, h: Hh, town });
+          map.landmarks.push({ id: `${type}_${town.toLowerCase()}`, name: `${town} ${type === "cricket" ? "Cricket" : "Football"} Ground`, ml: type === "cricket" ? "ക്രിക്കറ്റ് ഗ്രൗണ്ട്" : "ഫുട്ബോൾ ഗ്രൗണ്ട്", x: at2[0], y: at2[1], r: Math.round(Math.max(W, Hh) / 2) });
+          map.flat.push({ x: at2[0] - W / 2 - 80, y: at2[1] - Hh / 2 - 80, w: W + 160, h: Hh + 160 });
+          map.rects.push({ x: at2[0] - W / 2 - 60, y: at2[1] - Hh / 2 - 60, w: W + 120, h: Hh + 120, kind: "ground-area", soft: true });
+          map.labels.push([at2[0], at2[1] - Hh / 2 - 90, type === "cricket" ? `🏏 ${town} Cricket Ground` : `⚽ ${town} Football Ground`]);
+          map.trees = map.trees.filter((q) => !(Math.abs(q.x - at2[0]) < W / 2 + 80 && Math.abs(q.y - at2[1]) < Hh / 2 + 80));
+          const [q] = nearestOn(at2[0] - W / 2 - 60, at2[1], -1); if (q) map.paths.push({ w: 52, pts: [[Math.round(at2[0] - W / 2 - 40), at2[1]], [q[0], q[1]]] });
+        }
+        // the soft markers only kept other things off the grounds while placing; they are not walls
+        map.rects = map.rects.filter((r) => r.kind !== "ground-area");
       }
       // ---- the way in: a big "Welcome to Kerala" gate on NH 544 at Walayar, with cars, bikes,
       // scooties, autos and jeeps parked by it so you can pick one and drive off ----

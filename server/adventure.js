@@ -344,6 +344,7 @@ class AdventureRoom extends Room {
       if (p.jailUntil > 0 && now >= p.jailUntil) this.releaseJail(p, "time");
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
+      if (p.sitChair != null) { if (p.input.mx || p.input.my) p.sitChair = null; else { const ch = this.map.chairs[p.sitChair]; p.x = ch.x; p.y = ch.y; p.a = ch.a; p.input.fire = false; continue; } }
       if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
       if (c) {
         if (p.input.cs) this.acceptCarState(p, c, p.input.cs, now);
@@ -402,8 +403,9 @@ class AdventureRoom extends Room {
       }
     }
     super.tick(dt);
-    // bodies: players and bots push each other apart instead of walking through
-    {
+    // bodies: players and bots push each other apart instead of walking through (not in team
+    // missions, where the team has to stand together on stones and pass things hand to hand)
+    if (!this.missions && this.constructor.name !== "MissionRoom") {
       const list = [...this.players.values()].filter((q) => q.alive && !q.car && q.onTrain == null && !(q.jailUntil > now));
       const R = C.PLAYER_R * 2 - 2;
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -489,6 +491,13 @@ class AdventureRoom extends Room {
     p.onTrain = ti;
     this.emit({ type: "train_board", id: p.id, st: sts[k].name });
     return { ok: true, st: sts[k].name };
+  }
+  // sit down on a beach chair; walking gets you up again
+  sit(id, i) {
+    const p = this.players.get(id), ch = (this.map.chairs || [])[i];
+    if (!p || !ch || p.car || p.onTrain != null || Math.hypot(ch.x - p.x, ch.y - p.y) > 90) return { ok: false };
+    p.sitChair = i; p.x = ch.x; p.y = ch.y; p.a = ch.a;
+    return { ok: true };
   }
   trainLeave(id) {
     const p = this.players.get(id), now = Date.now();
@@ -848,12 +857,15 @@ class AdventureRoom extends Room {
     let mx = x - p.x, my = y - p.y;
     const len = Math.hypot(mx, my) || 1;
     mx /= len; my /= len;
-    if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5) {
+    const now = Date.now();
+    if (ai.detourUntil > now) {
+      // walking round something: go sideways (and a little back) along the wall for a while
+      const t = mx; mx = -my * ai.side - mx * 0.25; my = t * ai.side - my * 0.25;
+    } else if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 0.5) {
       ai.stuck += dt;
-      // stuck behind something: sidestep for a moment
-      if (ai.stuck > 0.5) { ai.side = ai.side || (Math.random() < 0.5 ? 1 : -1); const t = mx; mx = -my * ai.side; my = t * ai.side; }
-      if (ai.stuck > 2.5) { ai.stuck = 0; ai.side = 0; if (p.job) this.quitJob(p); ai.goJob = null; }
-    } else { ai.stuck = Math.max(0, ai.stuck - dt); }
+      if (ai.stuck > 0.4) { ai.side = ai.side ? -ai.side * (Math.random() < 0.7 ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1); ai.detourUntil = now + 900 + Math.random() * 1400; ai.stuck = 0; ai.tries = (ai.tries || 0) + 1; }
+      if (ai.tries > 8) { ai.tries = 0; ai.side = 0; if (p.job) this.quitJob(p); ai.goJob = null; }
+    } else { ai.stuck = Math.max(0, ai.stuck - dt); if (Math.random() < dt * 0.2) ai.tries = 0; }
     ai.lastX = p.x; ai.lastY = p.y;
     p.input.mx = mx; p.input.my = my; p.input.a = Math.atan2(my, mx);
   }
@@ -894,7 +906,7 @@ class AdventureRoom extends Room {
     super.spawn(p, initial);
     // everyone starts at the Welcome to Kerala gate
     const W = this.map.welcome;
-    if (initial && W && !p.bot && !p._returned) { const [x, y] = W.spawn[Math.floor(Math.random() * W.spawn.length)]; Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); p.a = Math.atan2(W.hy, W.hx); }
+    if (initial && W && !p.bot && !p._returned && this.constructor.name !== "MissionRoom") { const [x, y] = W.spawn[Math.floor(Math.random() * W.spawn.length)]; Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); p.a = Math.atan2(W.hy, W.hx); }
     if (process.env.ADV_SPAWN && !p.bot) { const [x, y, a] = process.env.ADV_SPAWN.split(",").map(Number); Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); if (!isNaN(a)) p.a = a; }
   }
 
@@ -1004,7 +1016,7 @@ class AdventureRoom extends Room {
     snap.mode = "adventure";
     const byId = this.players;
     const now = Date.now();
-    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; if (q.onTrain != null) p.tn = q.onTrain; } }
+    for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; if (q.onTrain != null) p.tn = q.onTrain; if (q.sitChair != null) p.si = 1; } }
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);

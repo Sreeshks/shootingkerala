@@ -3,14 +3,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildVehicle, seatRiders } from "./vehicles3d.js";
-import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose } from "./person3d.js";
+import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose, seatPerson } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
 import { buildStation } from "./station3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
+import { createBirds } from "./birds3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
-import { buildSites, buildFortWall, buildWelcome, tickWelcome } from "./sites3d.js";
+import { buildSites, buildFortWall, buildWelcome, tickWelcome, buildGround, buildChair } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
@@ -690,7 +691,7 @@ const skyLook = { cloud: 0.42, cloudCol: new THREE.Color("#ffffff"), sunVis: 1, 
 const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#02060f"), _tmpC = new THREE.Color();
 let lastSkyT = performance.now();
 // walking people and self-driving traffic (Adventure, while playing)
-let street = null;
+let street = null, birds = null;
 const streetPeople = [];
 scene.onBeforeRender = () => {
   const now = performance.now(), dt = Math.min(0.1, (now - lastSkyT) / 1000); lastSkyT = now;
@@ -723,6 +724,8 @@ scene.onBeforeRender = () => {
     const vx = (focus.x - (streetVel.x ?? focus.x)) / Math.max(dt, 0.001), vy = (focus.y - (streetVel.y ?? focus.y)) / Math.max(dt, 0.001);
     streetVel.x = focus.x; streetVel.y = focus.y; streetVel.vx += (vx - streetVel.vx) * Math.min(1, dt * 10); streetVel.vy += (vy - streetVel.vy) * Math.min(1, dt * 10);
     street.update(dt, { x: focus.x, y: focus.y, vx: streetVel.vx, vy: streetVel.vy }, streetPeople, live && !(mineP && mineP.tn != null));
+    if (!birds) birds = createBirds(scene, { isTouch, getMap: () => MAP, groundY: (x, z) => (world.groundY ? world.groundY(x, z) : 0) });
+    birds.update(dt, focus, live && !(mineP && mineP.tn != null), streetPeople);
   }
   if (grassOn() && !gfxLow) grass.update(camera.position.x, camera.position.z, world.groundY || (() => 0), grassAllowed, true);
   else grass.mesh.visible = false;
@@ -1247,6 +1250,8 @@ function buildWorld(map, decoys = false) {
   }
   world.welcome = null;
   if (map.welcome) { const wb = buildWelcome(map.welcome, { laterite: sharedMat.laterite, tileMat, gy: SK.heightAt(map, map.welcome.x, map.welcome.y) }); wb.group.traverse((o) => { o.userData.keep = true; }); add(wb.group); world.welcome = wb; }
+  for (const G of map.grounds || []) add(buildGround(G, { tileMat, gy: SK.heightAt(map, G.x, G.y) }));
+  for (const c of map.chairs || []) add(buildChair(c, SK.heightAt(map, c.x, c.y)));
   world.plotBoards = new Map();
   for (const pl of map.plots || []) {
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 128;
@@ -1727,22 +1732,38 @@ const frondGeo = (() => {
 })();
 const frondMats = [lambert("#2f7a34", { side: THREE.DoubleSide }), lambert("#3f9443", { side: THREE.DoubleSide })];
 const trunkMat = lambert("#7a5a3a");
+// coconut palms: a few shared trunk shapes that curve the way real ones do (unit height, scaled)
+const palmTrunks = [0, 1, 2, 3].map((k) => {
+  const g = new THREE.CylinderGeometry(6.5, 12.5, 1, 10, 12, true); g.translate(0, 0.5, 0);
+  const pos = g.attributes.position, bend = [0.0, 0.10, 0.17, 0.24][k];
+  for (let i = 0; i < pos.count; i++) { const t = pos.getY(i); const swell = 1 + 0.12 * Math.max(0, 1 - t * 6); pos.setX(i, pos.getX(i) * swell + bend * t * t * 260 / 1); pos.setZ(i, pos.getZ(i) * swell); }
+  g.computeVertexNormals(); g.userData.shared = true; return { g, bend };
+});
+// a bunch of coconuts under the fronds: green tender ones, some yellowing, a few brown
+const nutGeo = (() => { const g = new THREE.SphereGeometry(6.5, 9, 7); g.scale(1, 1.18, 1); g.userData.shared = true; return g; })();
+const nutMats = ["#4f7d26", "#6b9a2e", "#a8a136", "#7a5520"].map((c) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: 40, specular: "#333" }); m.userData.shared = true; return m; });
 function buildCoconut(t, i, solid = true) {
   const g = new THREE.Group();
   seed = 300 + i;
   const h = 240 + srand() * 70, lean = (srand() - 0.5) * 0.18, leanDir = srand() * Math.PI * 2;
   const F = getFoliage();
-  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 12, h, 9), F.ring));
-  trunk.position.y = h / 2;
+  const TV = palmTrunks[Math.floor(srand() * palmTrunks.length)];
+  const trunk = shadow(new THREE.Mesh(TV.g, F.ring));
+  trunk.scale.set(1, h, 1);
   const crown = new THREE.Group();
-  crown.position.y = h;
+  crown.position.set(TV.bend * 260, h, 0);
   for (let k = 0; k < 12; k++) {
     const f = shadow(new THREE.Mesh(F.frond, F.frondMat), true, false);
     // fronds fan out all round; upper ones point up, lower ones droop
     f.rotation.set(0, (k / 12) * Math.PI * 2 + srand() * 0.3, (k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25) + (srand() - 0.5) * 0.2, "YXZ");
     crown.add(f);
   }
-  for (let k = 0; k < 5; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(7, 8, 6), lambert("#6b4a1f")); c.position.set(Math.cos(k * 1.3) * 8, -8, Math.sin(k * 1.3) * 8); crown.add(c); }
+  const nuts = 6 + Math.floor(srand() * 7);
+  for (let k = 0; k < nuts; k++) {
+    const a = (k / nuts) * Math.PI * 2 + srand() * 0.4, r = 7 + srand() * 5;
+    const c = new THREE.Mesh(nutGeo, nutMats[srand() < 0.55 ? 0 : srand() < 0.6 ? 1 : srand() < 0.6 ? 2 : 3]);
+    c.position.set(Math.cos(a) * r, -6 - srand() * 9, Math.sin(a) * r); c.rotation.set(srand() * 0.6, 0, srand() * 0.6); crown.add(c);
+  }
   const tree = new THREE.Group(); tree.add(trunk, crown);
   tree.rotation.set(Math.cos(leanDir) * lean, 0, Math.sin(leanDir) * lean);
   g.add(tree);
@@ -1750,6 +1771,9 @@ function buildCoconut(t, i, solid = true) {
   if (solid) solids.push(trunk);
   return g;
 }
+const mangoGeo = (() => { const g = new THREE.SphereGeometry(5.5, 10, 8); g.scale(0.85, 1.35, 0.75); g.translate(0, 0, 1.2); g.userData.shared = true; return g; })();
+const stalkGeo = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 9, 4); g.userData.shared = true; return g; })();
+const mangoMats = ["#5c8f2a", "#8fae34", "#d9b334", "#e8902b", "#d1562b"].map((c) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: 60, specular: "#444" }); m.userData.shared = true; return m; });
 function buildMango(t, i) {
   const g = new THREE.Group();
   seed = 500 + i;
@@ -1769,10 +1793,12 @@ function buildMango(t, i) {
     s.scale.set(r, r, r); s.rotation.y = srand() * 6;
     s.position.set(Math.cos(a) * d, 158 + srand() * 58, Math.sin(a) * d); g.add(s);
   }
-  for (let k = 0; k < 10; k++) {
-    const a = srand() * Math.PI * 2, d = 50 + srand() * 50;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(6, 8, 6), lambert("#f2b632")); m.scale.y = 1.3;
-    m.position.set(Math.cos(a) * d, 115 + srand() * 40, Math.sin(a) * d); g.add(m);
+  // mangoes hang on short stalks at the edge of the canopy: green, blushing yellow and orange-red when ripe
+  for (let k = 0; k < 14; k++) {
+    const a = srand() * Math.PI * 2, d = 46 + srand() * 46, y = 132 + srand() * 46;
+    const m = new THREE.Mesh(mangoGeo, mangoMats[Math.floor(srand() * mangoMats.length)]);
+    m.position.set(Math.cos(a) * d, y, Math.sin(a) * d); m.rotation.set(0.25, a, 0.2); g.add(m);
+    const st = new THREE.Mesh(stalkGeo, F.bark); st.position.set(Math.cos(a) * d, y + 11, Math.sin(a) * d); g.add(st);
   }
   g.position.set(t.x, 0, t.y);
   solids.push(trunk);
@@ -1965,6 +1991,15 @@ class Avatar {
     this.body.rotation.x = 0;
     animatePerson(this.person, this.walk, walking && !p.pr, this.gun.visible && !p.pr, dt);
     if (p.pr) prayPose(this.person);
+    if (!!p.si !== !!this.sitting) {
+      // swap to a seated body (legs bent at the knee) or back to the standing one
+      this.sitting = !!p.si;
+      this.body.remove(this.person);
+      const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = (this.oc || "").split(",");
+      const np = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, this.sitting ? { seat: true } : {});
+      if (this.sitting) { seatPerson(np); np.position.y = -22; }
+      this.body.add(np); this.person = np;
+    }
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
     const seekerView = curMode === "hide" && myRole === "s" && p.r === "h";
@@ -2284,6 +2319,7 @@ function pressE() {
     return;
   }
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
+  if (curMode === "adventure" && actKind === "sit" && actStore) { socket.emit("sit", MAP.chairs.indexOf(actStore)); return; }
   if (curMode === "adventure" && actKind === "plotbuy" && actStore) {
     if (!account.get()) { pushFeed("👤 Log in (on the home screen) to buy a house. It stays in your name.", "info"); return; }
     const plot = actStore; account.push(true);
@@ -2591,6 +2627,14 @@ function carPrompt() {
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.toggle("hidden", !stopped);
       $("#carTip").innerHTML = stopped && here ? `🚆 Stopped at <b>${esc(here.name)}</b> · <span lang="ml">${esc(here.ml)}</span> · ${k("E")} to get off (${T[6]}s)` : `🚆 On the Kerala Express… get off at the next station`;
       $("#carBtn").textContent = "🚶 Get off";
+      return;
+    }
+    if (mineT && mineT.si) { $("#carTip").classList.remove("hidden"); $("#carBtn").classList.add("hidden"); $("#carTip").innerHTML = "🏖️ Relaxing on the beach chair… walk to get up"; return; }
+    const chair = nearest(MAP.chairs, 70);
+    if (chair) {
+      actKind = "sit"; actStore = chair;
+      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
+      $("#carTip").innerHTML = `Press ${k("E")} to sit on the beach chair 🏖️`; $("#carBtn").textContent = "🪑 Sit";
       return;
     }
     const plot = nearest(MAP.plots, 130, (q) => ({ x: q.gate[0], y: q.gate[1] }));

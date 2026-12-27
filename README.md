@@ -193,3 +193,19 @@ public/index.html  The game: lobby, HUD and overlays
 Made with ❤️ in Kerala.
 
 - **More famous places:** Fort Kochi on the sea front (Chinese nets on the beach, St. Francis Church, Dutch houses), Mattancherry Palace (nalukettu with its palace temple), Guruvayur temple (gopurams, golden flagstaff, gold-roofed sreekovil, Rudratheertham, temple tuskers), Kovalam beach with the Vizhinjam lighthouse, shacks and umbrellas, and Malampuzha dam with its garden and fountains. You can pray at Guruvayur and at the Mattancherry palace temple too.
+
+## Keralam open world (the "Kerala GTA")
+
+- **Real Kerala:** the map follows Kerala's real coastline and border with Karnataka and Tamil Nadu. Towns, forts, temples and airports sit at their real latitude and longitude. The real highways run with their bends and ghat curves: NH 66, NH 544, MC Road, NH 966, NH 766, NH 85, NH 183, NH 744 and more. The railway runs Manjeshwar to Parassala, with big stations at Kasaragod, Kannur, Kozhikode, Shoranur, Thrissur, Ernakulam, Kottayam, Kollam and Thiruvananthapuram.
+- **Start:** everyone enters at the *Welcome to Kerala* gate at Walayar. The gates swing open, and cars, bikes, scooties, autos and jeeps are parked there to pick from.
+- **Trains:** wait on a platform, board the Kerala Express when it stops, and ride it. Get off at any station.
+- **Free hands:** you walk with empty hands. Press Q or 1–9 for a gun. Town gun shops have a shopkeeper who fetches what you buy and lays it on the counter for you to pick up.
+- **Street life with bodies:** people and players don't pass through each other. Bump someone and they stagger and shout in Malayalam (spoken aloud where the device has a Malayalam voice). Hit them with a car and they fly and get up angry. Crash into traffic and the driver yells.
+- **Police:** shooting people gives wanted stars (shown at the top right). Police jeeps, then a helicopter, come after you. They speed up gently. Lie low and the stars fade.
+- **Weather by the day:** a 12-minute day. Some days stay dry, others get an afternoon or evening shower, and some mornings are misty. Storms have forked lightning, rolling thunder and rain sound. To use real recordings, drop `rain.ogg` and `thunder1.ogg`–`thunder3.ogg` into `public/audio/` and the game picks them up.
+- **Countryside:** village churches, mosques and temples, paddy fields, rubber estates, cricket and football grounds, beach chairs to sit on, birds pecking by the road, and ducks on the lakes.
+- **Accounts and property:** sign up with a name and password on the home screen. Your coins, guns, clothes and colours are saved on the server. Buy a *veedum parambum* (house and land) out along the highways; your name goes on the gate for everyone to see, and your garage gives you a jeep.
+
+### Saving data
+
+Accounts and houses are kept in `DATA_DIR/kalimuttam.json` (default `./data`). With Docker, mount that folder as a volume so it survives redeploys. The included `docker-compose.yml` does this (`./data:/app/data`).
