@@ -69,7 +69,7 @@ export function buildStation(st, ctx) {
   const clock = new THREE.Mesh(new THREE.CircleGeometry(14, 24), lam("#fbfaf4")); clock.position.set(-76, 112, 0); clock.rotation.y = -Math.PI / 2; sb.add(clock);
   const hand = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 1.5), lam("#1b1b1b")); hand.position.set(-77, 115, 0); sb.add(hand);
   const nb = boardTex(st.name, st.ml); const front = new THREE.Mesh(new THREE.PlaneGeometry(150, 36), nb); front.position.set(101.5 + 1, 92, 0); front.rotation.y = Math.PI / 2; sb.add(front);
-  sb.position.set(bx, 0, 0); g.add(sb);
+  sb.scale.y = 1.55; sb.position.set(bx, 0, 0); g.add(sb);
   // foot over-bridge across the track at the north end
   const fz = -380;
   for (const side of [-1, 1]) {

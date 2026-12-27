@@ -1282,3 +1282,31 @@ body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-p
 
 /* Adventure: coins live in the bottom row; the old items strip is not shown */
 #advItems { display: none !important; }
+
+/* ---- home: your character, the three main games, and the rest under "More games" ---- */
+.lb-stage { display: grid; grid-template-columns: minmax(170px, 0.8fr) minmax(0, 2fr); gap: 14px; align-items: stretch; margin-bottom: 12px; }
+.lb-char { position: relative; border-radius: 18px; background: radial-gradient(ellipse at 50% 85%, rgba(230,191,90,0.35), rgba(15,35,24,0.55) 70%); border: 1px solid rgba(230,191,90,0.35); min-height: 230px; overflow: hidden; }
+.lb-char canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.lb-dress { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 6px 14px; font: 700 0.8rem inherit; background: rgba(255,255,255,0.92); color: #1f3d2b; cursor: pointer; white-space: nowrap; }
+.lb-feat { display: grid; grid-template-rows: 1.4fr 1fr; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lb-feat .g-card:first-child { grid-column: 1 / -1; }
+.lb-feat .g-card { min-height: 0; }
+.lb-feat .g-card:first-child .g-em { font-size: 2.6rem; }
+.lb-feat .g-card:first-child b { font-size: 1.35rem; }
+.lb-more { width: 100%; border: 1px solid rgba(230,191,90,0.45); background: rgba(15,35,24,0.55); color: var(--gold-lt, #f3d98a); font: 800 0.95rem inherit; border-radius: 12px; padding: 10px; cursor: pointer; }
+.lb-more[aria-expanded="true"] span { display: inline-block; transform: rotate(180deg); }
+.lb-more-box { margin-top: 12px; }
+.lb-acct { border: 1px solid rgba(230,191,90,0.55); background: rgba(15,35,24,0.6); color: #fff; border-radius: 999px; padding: 6px 12px; font: 700 0.85rem inherit; cursor: pointer; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.acct-ui { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(0,0,0,0.55); }
+.acct-card { position: relative; width: min(360px, 92vw); background: #fffaf0; color: #1f3d2b; border-radius: 18px; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
+.acct-card h2 { margin: 0 0 8px; }
+.acct-card input { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #c9b48f; font: 600 1rem inherit; }
+.acct-row { display: flex; gap: 8px; margin-top: 6px; }
+.acct-row .lb-btn { flex: 1; }
+.acct-x { position: absolute; top: 10px; right: 12px; border: 0; background: none; font-size: 1.1rem; cursor: pointer; }
+@media (max-height: 520px) { .lb-stage { grid-template-columns: 150px minmax(0, 1fr); } .lb-char { min-height: 170px; } .lb-feat { grid-template-rows: 1fr 1fr; } }
+
+.scolors { padding: 10px; }
+.cswatch { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.csw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.25); cursor: pointer; }
+.csw.on { outline: 3px solid #e6bf5a; outline-offset: 2px; }

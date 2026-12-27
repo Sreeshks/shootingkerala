@@ -170,6 +170,7 @@
         case "hedge": g.fillStyle = "#24592a"; rr(g, b.x, b.y, b.w, b.h, 12); g.fill(); g.fillStyle = "rgba(140,200,90,0.35)"; for (let x = b.x + 8; x < b.x + b.w - 4; x += 16) { g.beginPath(); g.arc(x, b.y + b.h / 2, 6, 0, Math.PI * 2); g.fill(); } break;
         case "crate": g.fillStyle = "#9a6b3c"; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = "#5e3d1e"; g.lineWidth = 3; g.strokeRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4); break;
         case "rail": g.fillStyle = "#5e3d1e"; g.fillRect(b.x, b.y, b.w, b.h); break;
+        case "cwall": g.fillStyle = "#b5653f"; g.fillRect(b.x, b.y, b.w, b.h); break;
         case "rock": g.fillStyle = "#7b746b"; rr(g, b.x, b.y, b.w, b.h, 18); g.fill(); g.fillStyle = "rgba(255,255,255,0.12)"; rr(g, b.x + 6, b.y + 6, b.w * 0.5, b.h * 0.4, 10); g.fill(); break;
         case "lighthouse": g.fillStyle = "#c8372d"; g.beginPath(); g.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 4, 0, Math.PI * 2); g.fill(); break;
         case "temple": case "gopuram":

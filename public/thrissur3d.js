@@ -46,7 +46,7 @@ export function kalasham(y) {
 // the temple wall: laterite with a white band and tiled coping on top
 export function buildTempleWall(b, ctx) {
   const g = new THREE.Group(), L = Math.max(b.w, b.h), T = Math.min(b.w, b.h), horiz = b.w >= b.h;
-  const H = 82;
+  const H = 120;
   const body = SH(new THREE.Mesh(new THREE.BoxGeometry(L, H, T), ctx.laterite)); body.position.y = H / 2;
   const band = SH(new THREE.Mesh(new THREE.BoxGeometry(L, 12, T + 2), lam("#f1ead8")), false); band.position.y = H - 6;
   const roof = ridge(L + 6, T + 22, 16, ctx.tileMat); roof.position.y = H;
@@ -124,11 +124,14 @@ export function nilavilakku(x, z) {
   g.position.set(x, 0, z);
   return g;
 }
+// temple buildings are built a size up in height so you walk in under the roofs comfortably
+export const TALL = 1.65;
+const tall = (g, k = TALL) => { g.scale.y *= k; return g; };
 export function buildThrissur(T, add, ctx) {
   SOLIDS = ctx.solids || null;
   const P = T.parts, h2 = T.WALL / 2;
   // Vadakkunnathan: four gopurams on the wall, facing out
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(gopuram(T.cx + dx * h2, T.cy + dz * h2, Math.atan2(dz, dx), 170, 96, P.gap - 30, ctx));
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(tall(gopuram(T.cx + dx * h2, T.cy + dz * h2, Math.atan2(dz, dx), 170, 96, P.gap - 30, ctx), 1.35));
   // nalambalam: four long wings with low walls, wooden pillars and a big sloping roof
   const [NW, NH, NT] = P.nal;
   const wing = (x, z, L, along) => {
@@ -139,12 +142,12 @@ export function buildThrissur(T, add, ctx) {
     const r = ridge(L + 20, NT + 54, 44, ctx.tileMat); r.position.y = 68; g.add(r); if (SOLIDS) SOLIDS.push(r);
     if (!along) g.rotation.y = Math.PI / 2;
     g.position.set(x, 0, z);
-    add(g);
+    add(tall(g));
   };
   wing(T.cx, T.cy - NH / 2 + NT / 2, NW, true); wing(T.cx, T.cy + NH / 2 - NT / 2, NW, true);
   for (const s of [-1, 1]) { const L = NH / 2 - NT - 40; wing(T.cx + s * (NW / 2 - NT / 2), T.cy - NH / 2 + NT + L / 2, L, false); wing(T.cx + s * (NW / 2 - NT / 2), T.cy + 40 + L / 2, L, false); }
-  add(roundShrine(P.round[0], P.round[1], ctx));
-  add(squareShrine(P.square[0], P.square[1], 54, ctx));
+  add(tall(roundShrine(P.round[0], P.round[1], ctx)));
+  add(tall(squareShrine(P.square[0], P.square[1], 54, ctx)));
   // koothambalam: the temple theatre, a pillared hall under a steep, tall roof
   {
     const [kx, kz, kw, kd] = P.kooth, g = new THREE.Group();
@@ -153,7 +156,7 @@ export function buildThrissur(T, add, ctx) {
     g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(kw - 30, 50, kd - 30), latticeMat())), 0, 43, 0));
     const r = hip(kw + 40, kd + 40, 100, ctx.tileMat); r.position.y = 78 + 50; g.add(r);
     g.add(kalasham(178));
-    g.position.set(kx, 0, kz); add(g);
+    g.position.set(kx, 0, kz); add(tall(g, 1.5));
   }
   add(deepasthambham(P.deepa[0], P.deepa[1]));
   // brass nilavilakku lamps, lit, on both sides of every sreekovil door
@@ -171,8 +174,8 @@ export function buildThrissur(T, add, ctx) {
   // Paramekkavu and Thiruvambady: a gopuram facing the Round, a two-tier shrine and a lamp
   for (const t of T.temples) {
     const out = t.face, gx = t.x + Math.cos(out) * t.s / 2, gz = t.y + Math.sin(out) * t.s / 2;
-    add(gopuram(gx, gz, out, 140, 80, 80, ctx));
-    add(squareShrine(t.x, t.y, 80, ctx));
+    add(tall(gopuram(gx, gz, out, 140, 80, 80, ctx), 1.35));
+    add(tall(squareShrine(t.x, t.y, 80, ctx)));
     add(deepasthambham(t.x + Math.cos(out) * 90, t.y + Math.sin(out) * 90));
   }
   // kudamattam elephants

@@ -91,7 +91,7 @@ class Room {
 
   emit(ev) { this.events.push(ev); }
 
-  addPlayer({ id, name, district, bot = false, weapon = "pistol", weapons = null, outfit = "mundu", glasses = false, team = null }) {
+  addPlayer({ id, name, district, bot = false, weapon = "pistol", weapons = null, outfit = "mundu", glasses = false, team = null, oc = "" }) {
     let tm = null;
     if (this.teams) {
       const n = { T: 0, M: 0 };
@@ -111,7 +111,7 @@ class Room {
       x: 0, y: 0, a: 0, hp: C.MAX_HP, alive: true, respawnAt: 0, shieldUntil: 0,
       kills: 0, deaths: 0, points: 0, coins: 0, streak: 0,
       loadout, wi: 0, weapon: loadout[0], ammo: WEAPONS[loadout[0]].mag, ammoBy: {}, reloadUntil: 0, lastShot: 0,
-      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses),
+      outfit: SK.OUTFITS[outfit] ? outfit : "mundu", glasses: SK.cleanExtras(glasses), oc: /^#[0-9a-f]{6},#[0-9a-f]{6}$/i.test(oc) ? oc : "",
       input: { mx: 0, my: 0, a: 0, fire: false, reload: false },
       joinedAt: Date.now(),
       ai: bot ? { wp: null, stuck: 0, lastX: 0, lastY: 0, react: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0 } : null,
@@ -170,6 +170,7 @@ class Room {
     if (!p || !lo) return;
     if (typeof lo.outfit === "string" && SK.OUTFITS[lo.outfit]) p.outfit = lo.outfit;
     if (lo.glasses !== undefined) p.glasses = SK.cleanExtras(lo.glasses);
+    if (lo.oc !== undefined) p.oc = /^#[0-9a-f]{6},#[0-9a-f]{6}$/i.test(lo.oc) ? lo.oc : "";
     if (typeof lo.weapon === "string" && WEAPONS[lo.weapon]) {
       if (!p.loadout.includes(lo.weapon)) p.loadout.push(lo.weapon);
       p.ammoBy[p.weapon] = p.ammo;
@@ -485,7 +486,7 @@ class Room {
         hp: p.hp, al: p.alive ? 1 : 0, ra: p.respawnAt, sh: now < p.shieldUntil ? 1 : 0,
         sq: p.lastSeq || 0, jp: p.jumpAt && now - p.jumpAt < 700 ? now - p.jumpAt : undefined,
         k: p.kills, de: p.deaths, pt: p.points, co: p.coins, am: p.ammo, rl: p.reloadUntil ? 1 : 0,
-        sl: now < (p.slowUntil || 0) ? 1 : 0, w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses || 0,
+        sl: now < (p.slowUntil || 0) ? 1 : 0, w: p.weapon, w2: p.loadout.length > 1 ? p.loadout[(p.wi + 1) % p.loadout.length] : "", o: p.outfit, gl: p.glasses || 0, oc: p.oc || undefined,
       })),
       bullets: this.bullets.map((b) => [Math.round(b.x), Math.round(b.y), +Math.atan2(b.vy, b.vx).toFixed(2), b.kind]),
       pickups: this.pickups.map((m) => [m.id, m.x, m.y, m.kind]),

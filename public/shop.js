@@ -23,6 +23,14 @@ const eq = {
   x: SK.parseExtras(store.get("eq-x", store.get("eq-g", false) ? "glasses" : "")).filter((id) => owned.x.has(id)),
 };
 let tab = "guns", confirming = null, previewW = null, previewX = null;
+// logging in brings your saved things from the server: pick them up
+window.addEventListener("profile-loaded", () => {
+  owned.w = new Set(store.get("owned-w", ["pistol"])); owned.o = new Set(store.get("owned-o", ["mundu"])); owned.x = new Set(store.get("owned-x", []));
+  owned.w.add("pistol"); owned.o.add("mundu");
+  eq.w = owned.w.has(store.get("eq-w", "pistol")) ? store.get("eq-w", "pistol") : "pistol";
+  eq.o = owned.o.has(store.get("eq-o", "mundu")) ? store.get("eq-o", "mundu") : "mundu";
+  eq.x = SK.parseExtras(store.get("eq-x", "")).filter((id) => owned.x.has(id));
+});
 // wearing something takes off whatever was in that slot
 function wear(id) { const slot = SK.EXTRAS[id].slot; eq.x = eq.x.filter((x) => SK.EXTRAS[x].slot !== slot); eq.x.push(id); }
 const extrasStr = (list) => SK.cleanExtras(list.join(","));
@@ -38,7 +46,17 @@ function priceTag(item) {
   return off() ? `<s>🪙 ${item.price}</s> ${c ? "🪙 " + c : "FREE"}` : `🪙 ${item.price}`;
 }
 
-export function loadout() { return { weapon: eq.w, weapons: [...owned.w], outfit: eq.o, glasses: extrasStr(eq.x) }; }
+export function loadout() { return { weapon: eq.w, weapons: [...owned.w], outfit: eq.o, glasses: extrasStr(eq.x), oc: store.get("oc", "") || "" }; }
+// your own colours for the shirt and the mundu / trousers
+const SWATCH = ["#f4f1e6", "#ffffff", "#1b1b1b", "#c8302a", "#e67e22", "#f2c12e", "#3fae4a", "#1f6f4a", "#2f7fd0", "#16386e", "#8e44ad", "#e98bb0", "#8a6a4a", "#b59a5b", "#7f8c8d", "#00a8a8"];
+function colorPanel() {
+  const O = SK.OUTFITS[eq.o] || SK.OUTFITS.mundu, [t, b] = String(store.get("oc", "") || "").split(",");
+  const row = (which, cur) => `<div class="cswatch">${SWATCH.map((c) => `<button type="button" class="csw ${c === cur ? "on" : ""}" data-oc="${which}:${c}" style="background:${c}" aria-label="${c}"></button>`).join("")}</div>`;
+  return `<div class="scolors"><b>🎨 Your colours for ${esc(O.name)}</b>
+    <p class="muted small">Shirt / top</p>${row("t", t || O.top)}
+    <p class="muted small">Mundu / bottom</p>${row("b", b || O.bottom)}
+    <button type="button" class="sbtn" data-oc="reset">Back to the shop colours</button></div>`;
+}
 const wallet = () => store.get("wallet", 0);
 function setWallet(v) { store.set("wallet", v); const w = $("#walletAmt"); if (w) w.textContent = v; $("#shopWallet").textContent = v; }
 function save() {
@@ -79,6 +97,7 @@ function render() {
   document.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("active", b.dataset.stab === tab));
   const byPrice = (a, b) => a.price - b.price;
   const list = tab === "guns" ? Object.values(SK.WEAPONS).filter((w) => !w.hidden).sort(byPrice).map((w) => card("w", w))
+    : tab === "colors" ? [colorPanel()]
     : tab === "dress" ? Object.values(SK.OUTFITS).filter((o) => !o.hidden).sort(byPrice).map((o) => card("o", o))
       : Object.values(SK.EXTRAS).sort(byPrice).map((x) => card("g", x));
   $("#shopList").innerHTML = list.join("");
@@ -87,6 +106,13 @@ function render() {
 }
 
 document.addEventListener("click", (e) => {
+  const oc = e.target.closest("[data-oc]");
+  if (oc && !$("#shop").classList.contains("hidden")) {
+    const O = SK.OUTFITS[eq.o] || SK.OUTFITS.mundu, [t, b] = String(store.get("oc", "") || "").split(",");
+    if (oc.dataset.oc === "reset") store.set("oc", "");
+    else { const [w, c] = oc.dataset.oc.split(":"); store.set("oc", w === "t" ? `${c},${b || O.bottom}` : `${t || O.top},${c}`); }
+    window.dispatchEvent(new Event("loadout-change")); render(); return;
+  }
   const t = e.target.closest("[data-stab]");
   if (t) { tab = t.dataset.stab; confirming = null; previewW = null; previewX = null; render(); return; }
   const b = e.target.closest("[data-act]");
@@ -148,7 +174,8 @@ function rebuildPreview() {
   figure = new THREE.Group();
   const color = "#e63946";
   const tryOn = previewX && !eq.x.includes(previewX) ? (() => { const keep = eq.x.filter((x) => SK.EXTRAS[x].slot !== SK.EXTRAS[previewX].slot); return [...keep, previewX]; })() : eq.x;
-  figure.add(buildPerson(previewO || eq.o, color, extrasStr(tryOn)));
+  const oc = String(store.get("oc", "") || ""), O = SK.OUTFITS[previewO || eq.o] || SK.OUTFITS.mundu, [ct, cb] = oc.split(",");
+  figure.add(buildPerson(oc && !previewO ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : previewO || eq.o, color, extrasStr(tryOn)));
   figure.add(buildGun(previewW || eq.w));
   figure.rotation.y = spin;
   scene.add(figure);

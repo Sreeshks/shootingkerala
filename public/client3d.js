@@ -14,6 +14,8 @@ import { buildSites, buildFortWall } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
+import { initAccount } from "./account.js";
+import { createLobbyChar } from "./lobbychar.js";
 import { createSnakes } from "./snakes3d.js";
 import { createLudo } from "./ludo3d.js";
 import { createZombies } from "./zombies3d.js";
@@ -94,7 +96,7 @@ const MODE_HELP = {
 // the games on the home screen
 const GAMES = [
   { id: "mission", em: "🎯", name: "Team Missions", ml: "ടീം ദൗത്യം", pl: "1–8 · one team", acc: "#ffe3a3", cat: "Action" },
-  { id: "adventure", em: "🗺️", name: "Adventure", ml: "സാഹസികം", pl: "1–50 · open world", acc: "#cfe3b0", cat: "Action" },
+  { id: "adventure", em: "🌴", name: "Keralam Open World", ml: "കേരളം · ഓപ്പൺ വേൾഡ്", pl: "1–50 · drive, shoot, buy a house", acc: "#cfe3b0", cat: "Action" },
   { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
   { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
@@ -109,11 +111,14 @@ const GAMES = [
   { id: "mono", em: "🏷️", name: "Kachavadam", ml: "കച്ചവടം", pl: "2–6", acc: "#bfe0e6", cat: "Board" },
   { id: "onam", em: "🎉", name: "Onam Games", ml: "ഓണക്കളികൾ", pl: "2–8 · party", acc: "#f6c3a6", cat: "Board" },
 ];
+const FEATURED = ["adventure", "mission", "shoot"];
 function renderGameCards() {
   const card = (g) => `<button class="mode-tab g-card" data-mode="${g.id}" role="tab" style="--acc:${g.acc}"><span class="g-em">${g.em}</span><b>${g.name}</b><small lang="ml">${g.ml}</small><span class="g-pl">👥 ${g.pl}</span></button>`;
-  $("#gridAction").innerHTML = GAMES.filter((g) => g.cat === "Action").map(card).join("");
+  $("#gridFeat").innerHTML = FEATURED.map((id) => card(GAMES.find((g) => g.id === id))).join("");
+  $("#gridAction").innerHTML = GAMES.filter((g) => g.cat === "Action" && !FEATURED.includes(g.id)).map(card).join("");
   $("#gridBoard").innerHTML = GAMES.filter((g) => g.cat === "Board").map(card).join("");
 }
+$("#moreBtn").onclick = () => { const box = $("#moreBox"), open = box.classList.toggle("hidden") === false; $("#moreBtn").setAttribute("aria-expanded", open); };
 renderGameCards();
 let misChapter = Math.min(store.get("mchap", 1), store.get("mchapSel", 1));
 // Rebuild the lobby's 3D background only when the map really changes, and only after the tap has
@@ -166,6 +171,32 @@ document.addEventListener("click", (e) => {
 renderModes();
 
 const socket = io({ transports: ["websocket", "polling"] });
+const account = initAccount(socket, store);
+// the character on the home screen, wearing your look and your own colours
+function myLook() {
+  const o = store.get("eq-o", "mundu"), O = SK.OUTFITS[o] || SK.OUTFITS.mundu, oc = String(store.get("oc", "") || "");
+  const [top, bottom] = oc.split(",");
+  return { outfit: oc ? { ...O, top: top || O.top, bottom: bottom || O.bottom } : o, extras: store.get("eq-x", ""), weapon: store.get("eq-w", "pistol") };
+}
+const lobbyChar = createLobbyChar($("#lbChar"), myLook);
+$("#lbDress").onclick = () => openShop();
+window.addEventListener("loadout-change", () => lobbyChar.refresh());
+window.addEventListener("profile-loaded", () => { lobbyChar.refresh(); const w = $("#walletAmt"); if (w) w.textContent = store.get("wallet", 0); });
+// house-and-land plots: who owns which (everyone sees the owner's name on the gate)
+const plotOwners = new Map();
+socket.on("plot_update", (u) => { if (u && u.id) { plotOwners.set(u.id, u.name); drawPlotBoard(u.id); } });
+function loadPlots() { socket.emit("plots", (o) => { plotOwners.clear(); for (const [id, n] of Object.entries(o || {})) plotOwners.set(id, n); for (const p of MAP.plots || []) drawPlotBoard(p.id); }); }
+function drawPlotBoard(id) {
+  const b = world.plotBoards && world.plotBoards.get(id); if (!b) return;
+  const plot = (MAP.plots || []).find((q) => q.id === id), owner = plotOwners.get(id), g = b.cv.getContext("2d");
+  g.fillStyle = owner ? "#1f3d2b" : "#fff6dc"; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = owner ? "#e6bf5a" : "#c0392b"; g.lineWidth = 8; g.strokeRect(4, 4, 248, 120);
+  g.textAlign = "center"; g.fillStyle = owner ? "#f3d98a" : "#c0392b";
+  g.font = "bold 26px 'Noto Sans Malayalam', sans-serif";
+  if (owner) { g.fillText(plot ? plot.ml : "", 128, 44); g.fillStyle = "#ffffff"; g.font = "bold 30px sans-serif"; g.fillText(owner, 128, 84, 236); g.font = "18px sans-serif"; g.fillStyle = "#cfe3b0"; g.fillText("ഉടമ · Owner", 128, 110); }
+  else { g.fillText("വിൽപ്പനയ്ക്ക്", 128, 40); g.font = "bold 28px sans-serif"; g.fillText("FOR SALE", 128, 76); g.fillStyle = "#1f3d2b"; g.font = "bold 24px sans-serif"; g.fillText(`${plot ? plot.price : ""} 🪙`, 128, 108); }
+  b.tex.needsUpdate = true;
+}
 socket.on("connect_error", () => setErr("Can't reach the game server. Check your internet and try again."));
 socket.on("disconnect", () => { if (inGame) { exitGame(); setErr("Disconnected from the server. Tap a button to play again."); } });
 
@@ -975,7 +1006,7 @@ function buildWorld(map, decoys = false) {
   const wood = lambert("#6b4426");
   const H = { house: 120, laterite: 62, shop: 105, bench: 22, auto: 48, rail: 30, boat: 80, hedge: 42, crate: 40, stone: 52, rock: 90, temple: 70, lighthouse: 260, gopuram: 300 };
   for (const b of map.rects) {
-    const h = H[b.kind] || 60;
+    const h = map.adventure ? ({ laterite: 135, shop: 160, house: 150, stone: 130, temple: 140, cwall: 44 }[b.kind] || H[b.kind] || 60) : (H[b.kind] || 60);
     let mesh;
     if (b.kind === "ledpole") continue; // built with its LED board below
     if (b.kind === "tsr") continue;   // invisible solid: drawn by the Thrissur Round builder
@@ -984,6 +1015,13 @@ function buildWorld(map, decoys = false) {
     if (b.kind === "bldg" || b.kind === "home") {
       const sb = buildStreetBuilding(b, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite });
       add(sb.group); for (const m of sb.solids) solids.push(m);
+      continue;
+    }
+    if (b.kind === "cwall") {
+      // compound wall round a house plot: laterite with a white coping
+      const wl = add(shadow(new THREE.Mesh(tiledBox(b.w, h, b.h, Math.max(b.w, b.h) / 64, 1), sharedMat.laterite))); wl.position.set(b.x + b.w / 2, h / 2, b.y + b.h / 2);
+      const cap = add(new THREE.Mesh(new THREE.BoxGeometry(b.w + 4, 6, b.h + 4), lambert("#f1ead8"))); cap.position.set(b.x + b.w / 2, h + 3, b.y + b.h / 2);
+      solids.push(wl);
       continue;
     }
     if (b.kind === "kinar") { const wl = add(buildWell()); wl.position.set(b.x + b.w / 2, 0, b.y + b.h / 2); continue; }
@@ -1207,6 +1245,21 @@ function buildWorld(map, decoys = false) {
     for (let k = 0; k < 4; k++) world.trains.push(mkTrain());
     world.train = world.trains[0];
   }
+  world.plotBoards = new Map();
+  for (const pl of map.plots || []) {
+    const cv = document.createElement("canvas"); cv.width = 256; cv.height = 128;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const bd = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(64, 32), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    face.position.y = 62; bd.add(face);
+    for (const sx of [-26, 26]) { const post = new THREE.Mesh(new THREE.BoxGeometry(3, 60, 3), lambert("#4a3a2c")); post.position.set(sx, 30, 0); bd.add(post); }
+    const [gx, gz] = pl.gate, out = pl.gs === "N" ? [0, -1] : pl.gs === "S" ? [0, 1] : pl.gs === "W" ? [-1, 0] : [1, 0];
+    bd.position.set(gx + out[0] * 26 + (out[1] ? 52 : 0), SK.heightAt(map, gx, gz), gz + out[1] * 26 + (out[0] ? 52 : 0));
+    bd.rotation.y = out[0] ? Math.PI / 2 : 0;
+    bd.traverse((o) => { o.userData.keep = true; }); add(bd);
+    world.plotBoards.set(pl.id, { cv, tex });
+  }
+  if (map.plots) setTimeout(() => { for (const pl of map.plots) drawPlotBoard(pl.id); loadPlots(); }, 0);
   world.gunshops = [];
   for (const gs of map.gunshops || []) {
     const b = buildGunShop({ ...gs, rackGuns: ["pistol", "smg", "shotgun", "rifle", "sniper"] }, { gy: SK.heightAt(map, gs.x, gs.y) });
@@ -1825,8 +1878,9 @@ class Avatar {
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
-    this.outfit = p.o || "mundu"; this.gl = p.gl || 0;
-    const person = buildPerson(this.outfit, p.c, p.gl);
+    this.outfit = p.o || "mundu"; this.gl = p.gl || 0; this.oc = p.oc || "";
+    const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = this.oc.split(",");
+    const person = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl);
     this.body.add(person);
     this.person = person;
     this.band = person.userData.band;
@@ -2228,6 +2282,19 @@ function pressE() {
     return;
   }
   if (curMode === "adventure" && actKind === "store" && actStore) { openStore(actStore); return; }
+  if (curMode === "adventure" && actKind === "plotbuy" && actStore) {
+    if (!account.get()) { pushFeed("👤 Log in (on the home screen) to buy a house. It stays in your name.", "info"); return; }
+    const plot = actStore; account.push(true);
+    setTimeout(() => socket.emit("plot_buy", plot.id, (r) => {
+      if (r && r.ok) { store.set("wallet", r.wallet); wallet = r.wallet; sfx("coin"); queueAnnounce(`🏡 ${plot.name} is yours!`, "Your name is on the gate now. Come back any time."); }
+      else pushFeed(r && r.why === "money" ? `Need ${plot.price} 🪙 (you have ${store.get("wallet", 0)})` : r && r.why === "sold" ? "Someone just bought it" : r && r.why === "max" ? "You can own up to 3 houses" : r && r.why === "far" ? "Stand at the gate" : "Can't buy that now", "info");
+    }), 300);
+    return;
+  }
+  if (curMode === "adventure" && actKind === "plotgarage" && actStore) {
+    socket.emit("home_garage", actStore.id, vehicle && VEHICLES[vehicle] && !VEHICLES[vehicle].air ? vehicle : "jeep", (r) => { if (r && r.ok) pushFeed(`🚙 Your ${r.veh} is at the gate · energy topped up`, "me"); });
+    return;
+  }
   if (curMode === "adventure" && actKind === "pickgun" && actStore) {
     const id = takeGun(actStore.st);
     if (id) { const ow = store.get("owned-w", ["pistol"]); if (!ow.includes(id)) { ow.push(id); store.set("owned-w", ow); } equipGun(id); sfx("coin"); pushFeed(`${WEAPONS[id].emoji} You picked up the ${esc(WEAPONS[id].name)}`, "me"); lastGtaKey = ""; }
@@ -2522,6 +2589,24 @@ function carPrompt() {
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.toggle("hidden", !stopped);
       $("#carTip").innerHTML = stopped && here ? `🚆 Stopped at <b>${esc(here.name)}</b> · <span lang="ml">${esc(here.ml)}</span> · ${k("E")} to get off (${T[6]}s)` : `🚆 On the Kerala Express… get off at the next station`;
       $("#carBtn").textContent = "🚶 Get off";
+      return;
+    }
+    const plot = nearest(MAP.plots, 130, (q) => ({ x: q.gate[0], y: q.gate[1] }));
+    if (plot) {
+      const owner = plotOwners.get(plot.id), acc = account.get(), mine2 = owner && acc && owner.toLowerCase() === acc.name.toLowerCase();
+      $("#carTip").classList.remove("hidden");
+      if (!owner) {
+        actKind = "plotbuy"; actStore = plot; $("#carBtn").classList.remove("hidden");
+        $("#carTip").innerHTML = `🏡 <b>${esc(plot.name)}</b> · <span lang="ml">${esc(plot.ml)}</span> · house &amp; land near ${esc(plot.near)} · <b>${plot.price} 🪙</b> · ${k("E")} to buy${acc ? "" : " (log in first)"}`;
+        $("#carBtn").textContent = `🏡 Buy ${plot.price}🪙`;
+      } else if (mine2) {
+        actKind = "plotgarage"; actStore = plot; $("#carBtn").classList.remove("hidden");
+        $("#carTip").innerHTML = `🏡 Your home, <b>${esc(plot.name)}</b> · ${k("E")} to take a 🚙 jeep from your garage and rest (+⚡)`;
+        $("#carBtn").textContent = "🚙 Garage";
+      } else {
+        $("#carBtn").classList.add("hidden");
+        $("#carTip").innerHTML = `🏡 <b>${esc(owner)}</b>-ന്റെ വീട് · ${esc(plot.name)}`;
+      }
       return;
     }
     const gsw = (world.gunshops || []).find((g) => g.st.mode === "waiting" && Math.hypot(g.x - me.x, g.y - 52 - me.y) < 150);
@@ -2850,7 +2935,7 @@ function frame(nowP) {
     seen.add(p.id);
     let av = avatars.get(p.id);
     if (p.cr) p.al = 0; // inside a vehicle
-    if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0))) { av.dispose(); av = null; }
+    if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0) || av.oc !== (p.oc || ""))) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
   }
@@ -3127,7 +3212,7 @@ $("#stClose").onclick = closeStore;
 $("#stDress").onclick = () => openShop();
 $("#storeUi").addEventListener("click", (e) => { if (e.target.id === "storeUi") closeStore(); });
 window.addEventListener("loadout-change", () => {
-  if (inGame && curMode === "adventure") { const lo = loadout(); socket.emit("loadout", { outfit: lo.outfit, glasses: lo.glasses }); renderStore(); }
+  if (inGame) { const lo = loadout(); socket.emit("loadout", { outfit: lo.outfit, glasses: lo.glasses, oc: lo.oc }); if (curMode === "adventure") renderStore(); }
 });
 $("#jhQuit").onclick = () => { socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: view.yaw, jq: 1 }); };
 

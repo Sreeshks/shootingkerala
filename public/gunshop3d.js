@@ -12,7 +12,7 @@ const SH = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
 // s: { x, y (shop centre), w, h, rackGuns } — open side faces -y (north)
 export function buildGunShop(s, ctx) {
   const g = new THREE.Group();
-  const W = s.w, D = s.h, H = 96;
+  const W = s.w, D = s.h, H = 150;
   const wall = lam("#e9dcc0"), dark = lam("#3a2a1e"), glass = new THREE.MeshPhongMaterial({ color: "#bfe3ee", transparent: true, opacity: 0.35, shininess: 90 });
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(W, 4, D), lam("#8a6a4a"))), 0, 2, 0));                 // wooden floor
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(W, H, 14), wall)), 0, H / 2, D / 2 - 7));               // back wall

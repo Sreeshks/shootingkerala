@@ -513,6 +513,18 @@ class AdventureRoom extends Room {
     return { ok: true, name: h.name };
   }
 
+  // a vehicle of your own at your gate (one at a time: the last one goes)
+  spawnVehicleAt(id, x, y, veh = "jeep") {
+    const p = this.players.get(id);
+    if (!p || !SK.VEHICLES[veh] || SK.VEHICLES[veh].air || veh === "pjeep" || veh === "kjeep") veh = "jeep";
+    if (!p) return { ok: false };
+    if (p.ownCar) { const i = this.cars.findIndex((c) => c.id === p.ownCar && !c.driver && !c.pax.length); if (i >= 0) this.cars.splice(i, 1); }
+    const pos = SK.resolveCircle(this.map, x + rand(-30, 30), y + rand(-30, 30), SK.VEHICLES[veh].r);
+    const c = { id: this.nextId++, veh, x: pos.x, y: pos.y, h: 0, vx: 0, vy: 0, s: 0, alt: 0, fuel: 100, driver: null, pax: [] };
+    this.cars.push(c); p.ownCar = c.id;
+    return { ok: true, veh };
+  }
+
   garageSpawn(id, veh = "jeep") {
     const p = this.players.get(id);
     if (!p || !p.home || !SK.VEHICLES[veh]) return { ok: false };

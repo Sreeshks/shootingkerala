@@ -1,0 +1,12 @@
+services:
+  kalimuttam:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATA_DIR=/app/data
+    volumes:
+      # accounts, coins and who owns which house live here; keep this folder between deploys
+      - ./data:/app/data

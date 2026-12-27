@@ -36,6 +36,7 @@
       <div class="lb-right">
         <div class="lb-coins" title="Your coins">🪙 <b id="walletAmt">0</b></div>
         <button class="lb-play" id="quickBtn"><span>PLAY</span><small id="playSub">Quick match</small></button>
+        <button class="lb-acct" id="acctBtn" type="button">👤 Login</button>
         <button class="lb-icon" id="shopBtn" title="Shop">🛒<span>Shop</span></button>
         <button class="lb-icon" id="howBtn" title="Controls">⌨️<span>Controls</span></button>
       </div>
@@ -43,10 +44,17 @@
 
     <!-- games -->
     <main class="lb-games" aria-label="Games">
-      <h3 class="lb-cat">Action</h3>
-      <div class="lb-grid" role="tablist" aria-label="Action games" id="gridAction"></div>
-      <h3 class="lb-cat">Board &amp; party</h3>
-      <div class="lb-grid" role="tablist" aria-label="Board and party games" id="gridBoard"></div>
+      <div class="lb-stage">
+        <div class="lb-char"><canvas id="lbChar" aria-label="Your character"></canvas><button type="button" class="lb-dress" id="lbDress">👕 Change look</button></div>
+        <div class="lb-feat" role="tablist" aria-label="Main games" id="gridFeat"></div>
+      </div>
+      <button type="button" class="lb-more" id="moreBtn" aria-expanded="false">🎮 More games <span>▾</span></button>
+      <div class="lb-more-box hidden" id="moreBox">
+        <h3 class="lb-cat">Action</h3>
+        <div class="lb-grid" role="tablist" aria-label="Action games" id="gridAction"></div>
+        <h3 class="lb-cat">Board &amp; party</h3>
+        <div class="lb-grid" role="tablist" aria-label="Board and party games" id="gridBoard"></div>
+      </div>
     </main>
 
     <!-- right: mode options -->
@@ -93,6 +101,22 @@
     </aside>
     <div class="lb-rotate">Turn your phone sideways to play ↻</div>
   </section>
+
+  <!-- ============ ACCOUNT ============ -->
+  <div class="acct-ui hidden" id="acctUi" role="dialog" aria-label="Account">
+    <div class="acct-card">
+      <button class="acct-x" id="acClose" type="button" aria-label="Close">✕</button>
+      <h2>👤 Your account</h2>
+      <div id="acIn">
+        <p class="small">Log in to keep your coins, guns, clothes and the houses you buy. They're saved on the server and stay in your name.</p>
+        <input id="acName" maxlength="14" placeholder="Name" autocomplete="username" />
+        <input id="acPass" type="password" maxlength="40" placeholder="Password" autocomplete="current-password" />
+        <div class="acct-row"><button class="lb-btn" id="acLogin" type="button">Log in</button><button class="lb-btn lb-create" id="acSignup" type="button">Create account</button></div>
+      </div>
+      <div id="acOut" class="hidden"><p id="acWho"></p><button class="lb-btn" id="acLogout" type="button">Log out</button></div>
+      <p class="err" id="acMsg" role="alert"></p>
+    </div>
+  </div>
 
   <!-- ============ HUD ============ -->
   <div id="hud" class="hidden">
@@ -378,6 +402,7 @@
             <button class="tab active" data-stab="guns">🔫 Guns</button>
             <button class="tab" data-stab="dress">👕 Dress</button>
             <button class="tab" data-stab="extras">😎 Extras</button>
+            <button class="tab" data-stab="colors">🎨 Colours</button>
           </div>
           <div class="shop-list" id="shopList"></div>
         </div>

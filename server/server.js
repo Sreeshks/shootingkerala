@@ -19,6 +19,8 @@ const { KuttiRoom } = require("./kutti.js");
 const { PoliceRoom } = require("./police.js");
 const { MissionRoom } = require("./mission.js");
 const { VallamRoom } = require("./vallam.js");
+const Store = require("./store.js");
+const KERALAM = SK.getMap("keralam");
 const ROOM_TYPES = { mission: MissionRoom, police: PoliceRoom, kutti: KuttiRoom, vallam: VallamRoom, gotti: GottiRoom, mono: MonoRoom, carrom: CarromRoom, onam: OnamRoom, zombie: ZombieRoom, shoot: Room, hide: HideRoom, race: RaceRoom, adventure: AdventureRoom, snakes: SnakesRoom, ludo: LudoRoom };
 
 const PORT = process.env.PORT || 3000;
@@ -53,6 +55,36 @@ function cleanName(raw) {
 
 io.on("connection", (socket) => {
   let room = null;
+  let acct = null;            // logged-in account token
+  let tries = 0, triesAt = 0;
+  const slow = () => { const now = Date.now(); if (now - triesAt > 60000) { tries = 0; triesAt = now; } return ++tries > 8; };
+  // accounts: sign up, log in, come back with a saved token, keep coins and owned things
+  socket.on("acct_register", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.register(m.name, m.pass); if (r.ok) acct = r.token; cb(r); });
+  socket.on("acct_login", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.login(m.name, m.pass); if (r.ok) acct = r.token; cb(r); });
+  socket.on("acct_resume", (t, cb) => { if (typeof cb !== "function") return; const r = Store.resume(t); if (r.ok) acct = r.token; cb(r); });
+  socket.on("acct_save", (prof, cb) => { const r = acct ? Store.saveProfile(acct, prof) : { ok: false }; if (typeof cb === "function") cb(r); });
+  socket.on("acct_logout", (cb) => { if (acct) Store.logout(acct); acct = null; if (typeof cb === "function") cb({ ok: true }); });
+  socket.on("plots", (cb) => { if (typeof cb === "function") cb(Store.plots()); });
+  socket.on("home_garage", (id, veh, cb) => {
+    if (typeof cb !== "function") return;
+    const plot = (KERALAM.plots || []).find((q) => q.id === id), u = acct && Store.byToken(acct);
+    const me = room && room.players && room.players.get(socket.id);
+    if (!plot || !u || !me || !room.spawnVehicleAt || Store.ownerOf(id) !== u.name) return cb({ ok: false });
+    if (Math.hypot(me.x - plot.gate[0], me.y - plot.gate[1]) > 260) return cb({ ok: false, why: "far" });
+    me.en = 100;
+    cb(room.spawnVehicleAt(socket.id, plot.gate[0], plot.gate[1], veh));
+  });
+  socket.on("plot_buy", (id, cb) => {
+    if (typeof cb !== "function") return;
+    const plot = (KERALAM.plots || []).find((q) => q.id === id);
+    if (!plot) return cb({ ok: false });
+    if (!acct) return cb({ ok: false, why: "login" });
+    const me = room && room.players && room.players.get(socket.id);
+    if (!me || Math.hypot(me.x - plot.gate[0], me.y - plot.gate[1]) > 260) return cb({ ok: false, why: "far" });
+    const r = Store.buyPlot(acct, plot);
+    if (r.ok) { me.home = { ...plot, x: plot.gate[0], y: plot.gate[1] }; io.emit("plot_update", { id, name: r.name }); }
+    cb(r);
+  });
 
   socket.on("join", (msg, reply) => {
     if (typeof reply !== "function") return;
@@ -93,7 +125,7 @@ io.on("connection", (socket) => {
       const bot = [...room.players.values()].find((p) => p.bot);
       if (bot) room.removePlayer(bot.id);
     }
-    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, weapons: msg.weapons, returnToken: msg.returnToken, outfit: msg.outfit, glasses: SK.cleanExtras(msg.glasses), team: msg.team });
+    room.addPlayer({ id: socket.id, name, district, vehicle: msg.vehicle, weapon: msg.weapon, weapons: msg.weapons, returnToken: msg.returnToken, outfit: msg.outfit, glasses: SK.cleanExtras(msg.glasses), team: msg.team, oc: typeof msg.oc === "string" ? msg.oc : "" });
     socket.join(room.code);
     reply({ ok: true, id: socket.id, code: room.code, map: room.map.id, mode: room.mode, teams: !!room.teams, team: (room.players.get(socket.id) || {}).team || null });
   });

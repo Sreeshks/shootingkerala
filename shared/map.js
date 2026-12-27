@@ -1400,19 +1400,7 @@
           map.labels.push([x, y - 80, "⛽ Petrol Bunk"]);
           return { id: i + 1, x, y };
         });
-        map.forSale = [
-          ["kasaragod_h", "Bekal Tharavadu", "ബേക്കൽ തറവാട്", 0.07, 250],
-          ["kozhikode_h", "Kozhikode Villa", "കോഴിക്കോട് വീട്", 0.27, 250],
-          ["thrissur_h", "Thrissur Illam", "തൃശ്ശൂർ ഇല്ലം", 0.54, 250],
-          ["kochi_h", "Fort Kochi Home", "ഫോർട്ട് കൊച്ചി വീട്", 0.68, 250],
-          ["kovalam_h", "Kovalam Beach House", "കോവളം വീട്", 0.96, 250],
-        ].map(([id, name, ml, yf, price]) => {
-          const y0 = Math.round(H2 * yf), sp = placeFree(nhAt(y0) - 330, y0, 260, 260, 20, 3000) || [Math.round(nhAt(y0) - 330), y0], x = sp[0], y = sp[1];
-          map.flat.push({ x: x - 120, y: y - 120, w: 240, h: 240 });
-          map.rects.push({ x: x - 65, y: y - 55, w: 130, h: 110, kind: "house" });
-          map.labels.push([x, y - 80, `🏡 ${name}`]);
-          return { id, name, ml, x, y, price };
-        });
+        map.forSale = [];
       }
       // ---- town streets: rows of shops along the highway through each town, homes behind them,
       // and small villages in between. They're solid rects ("bldg"/"home"), so walls stop you. ----
@@ -1480,6 +1468,53 @@
         }
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;
+      }
+      // ---- veedum parambum: house-and-land plots for sale, out along the highways. A laterite
+      // compound wall with a gate to the road, a tiled house and coconut trees. Buy one with your
+      // account and it stays in your name for everyone to see. ----
+      {
+        map.plots = [];
+        const NAMES = [["Lakshmi Nivas", "ലക്ഷ്മി നിവാസ്"], ["Sreeragam", "ശ്രീരാഗം"], ["Thekkethil", "തെക്കേതിൽ"], ["Puthenveedu", "പുത്തൻവീട്"], ["Kizhakkethil", "കിഴക്കേതിൽ"],
+          ["Vadakkethil", "വടക്കേതിൽ"], ["Padinjattethil", "പടിഞ്ഞാറ്റേതിൽ"], ["Mangalath", "മംഗലത്ത്"], ["Pallathu", "പള്ളത്ത്"], ["Kunnumpurath", "കുന്നുമ്പുറത്ത്"],
+          ["Nandanam", "നന്ദനം"], ["Gokulam", "ഗോകുലം"], ["Thanal", "തണൽ"], ["Sneha Bhavan", "സ്നേഹഭവൻ"], ["Panchami", "പഞ്ചമി"], ["Kaveri", "കാവേരി"],
+          ["Thottathil", "തോട്ടത്തിൽ"], ["Ambadi", "അമ്പാടി"], ["Vrindavanam", "വൃന്ദാവനം"], ["Chaithanyam", "ചൈതന്യം"]];
+        let ps = 9090; const pr = () => ((ps = (ps * 16807) % 2147483647) / 2147483647);
+        const COLS = ["#f3e3b5", "#cfe8d6", "#f6d1b8", "#f4f1e6", "#cfe0ee", "#f2c9cf", "#e9e4a6", "#d9cbe8"];
+        const PW = 340, PH = 300, WT = 14;
+        for (let pi = 0; pi < map.highways && map.plots.length < 40; pi++) {
+          const P = map.paths[pi].pts;
+          for (let i = 30; i < P.length - 30 && map.plots.length < 40; i += pi === 0 ? 95 : 75) {
+            const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = pr() < 0.5 ? -1 : 1;
+            const nx = -(b[1] - a[1]) / l * side, ny = (b[0] - a[0]) / l * side;
+            const off = map.paths[pi].w / 2 + 340;
+            const spot = placeFree(a[0] + nx * off, a[1] + ny * off, PW + 60, PH + 60, 20, 500);
+            if (!spot) continue;
+            const [cx, cy] = spot, x = cx - PW / 2, y = cy - PH / 2;
+            // the gate faces the road: pick the wall side nearest it
+            const gs = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "W" : "E") : (ny > 0 ? "N" : "S");
+            const wall = (wx, wy, ww, wh) => map.rects.push({ x: Math.round(wx), y: Math.round(wy), w: Math.round(ww), h: Math.round(wh), kind: "cwall" });
+            const G = 70;
+            if (gs === "N") { wall(x, y, PW / 2 - G / 2, WT); wall(x + PW / 2 + G / 2, y, PW / 2 - G / 2, WT); } else wall(x, y, PW, WT);
+            if (gs === "S") { wall(x, y + PH - WT, PW / 2 - G / 2, WT); wall(x + PW / 2 + G / 2, y + PH - WT, PW / 2 - G / 2, WT); } else wall(x, y + PH - WT, PW, WT);
+            if (gs === "W") { wall(x, y + WT, WT, PH / 2 - G / 2 - WT); wall(x, y + PH / 2 + G / 2, WT, PH / 2 - G / 2 - WT); } else wall(x, y + WT, WT, PH - 2 * WT);
+            if (gs === "E") { wall(x + PW - WT, y + WT, WT, PH / 2 - G / 2 - WT); wall(x + PW - WT, y + PH / 2 + G / 2, WT, PH / 2 - G / 2 - WT); } else wall(x + PW - WT, y + WT, WT, PH - 2 * WT);
+            const gate = gs === "N" ? [cx, y] : gs === "S" ? [cx, y + PH] : gs === "W" ? [x, cy] : [x + PW, cy];
+            // the house, set back from the gate, facing it
+            const hw = 150, hh = 130;
+            const home = gs === "N" || gs === "S"
+              ? { x: Math.round(cx - hw / 2), y: Math.round(gs === "N" ? y + PH - WT - 30 - hh : y + WT + 30), w: hw, h: hh, kind: "home", face: 1, fz: gs === "N" ? -1 : 1, fl: pr() < 0.4 ? 2 : 1, roof: "tile", col: COLS[Math.floor(pr() * COLS.length)], plot: map.plots.length }
+              : { x: Math.round(gs === "W" ? x + PW - WT - 30 - hh : x + WT + 30), y: Math.round(cy - hw / 2), w: hh, h: hw, kind: "home", face: gs === "W" ? -1 : 1, fl: pr() < 0.4 ? 2 : 1, roof: "tile", col: COLS[Math.floor(pr() * COLS.length)], plot: map.plots.length };
+            map.rects.push(home);
+            for (const [tx, ty] of [[x + 40, y + 40], [x + PW - 40, y + 40], [x + 40, y + PH - 40], [x + PW - 40, y + PH - 40]]) map.trees.push({ x: Math.round(tx), y: Math.round(ty), r: 15, canopy: 72, kind: pr() < 0.75 ? "coconut" : "mango" });
+            map.flat.push({ x: x - 30, y: y - 30, w: PW + 60, h: PH + 60 });
+            map.floors.push({ x: x + WT, y: y + WT, w: PW - 2 * WT, h: PH - 2 * WT, kind: "courtyard" });
+            let tn = null, td = Infinity; for (const t of map.towns) { const d = Math.hypot(t.x - cx, t.y - cy); if (d < td) { td = d; tn = t; } }
+            const price = Math.round((td < 6000 ? 3000 : td < 15000 ? 1800 : 900) * (0.85 + pr() * 0.3) / 50) * 50;
+            const nm = NAMES[map.plots.length % NAMES.length];
+            map.plots.push({ id: "plot" + map.plots.length, name: nm[0], ml: nm[1], x: Math.round(cx), y: Math.round(cy), w: PW, h: PH, gate: gate.map(Math.round), gs, price, near: tn ? tn.name : "" });
+          }
+        }
+        map.forSale = [];
       }
       // ---- coconut groves: thousands of extra palms (thick by the coast, round every home,
       // thinner inland). Solid like trees, drawn by the client as instanced palms. ----

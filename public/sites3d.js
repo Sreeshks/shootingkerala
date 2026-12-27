@@ -4,7 +4,9 @@
    sreekovil and the Padmatheertham tank). */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { hip, ridge, kalasham, squareShrine, deepasthambham, gopuram } from "./thrissur3d.js";
+import { hip, ridge, kalasham, squareShrine as squareShrine0, deepasthambham, gopuram as gopuram0, TALL } from "./thrissur3d.js";
+const squareShrine = (...a) => { const g = squareShrine0(...a); g.scale.y *= TALL; return g; };
+const gopuram = (...a) => { const g = gopuram0(...a); g.scale.y *= 1.35; return g; };
 import { buildElephant } from "./animals3d.js";
 import { compactModel } from "./person3d.js";
 
@@ -187,7 +189,7 @@ function padmanabha(s, add, ctx) {
     for (let k = -L / 2 + 12; k <= L / 2 - 12; k += 24) for (const zz of [-s.CT / 2, s.CT / 2]) g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(7, 70, 7), m)), k, 45, zz));
     g.add(at(blockBox(L + 10, 12, s.CT + 30, m), 0, 86, 0));
     if (!along) g.rotation.y = Math.PI / 2;
-    g.position.set(x, 0, z); add(g);
+    g.scale.y = TALL; g.position.set(x, 0, z); add(g);
   };
   corridor(s.cx, s.cy - s.CH / 2 + s.CT / 2, s.CW, true); corridor(s.cx, s.cy + s.CH / 2 - s.CT / 2, s.CW, true);
   corridor(s.cx - s.CW / 2 + s.CT / 2, s.cy, s.CH, false);
@@ -199,7 +201,7 @@ function padmanabha(s, add, ctx) {
   const r = hip(190, 160, 70, gold); r.position.y = 80 + 35; sk.add(r);
   sk.add(at(new THREE.Mesh(new THREE.BoxGeometry(2, 44, 30), lam("#2a1a10")), 76, 36, 0));
   for (let k = 0; k < 3; k++) { const ka = kalasham(150); ka.children.forEach((c) => (c.material = gold)); ka.position.x = -40 + k * 40; sk.add(ka); }
-  sk.position.set(s.cx - 45, 0, s.cy); add(sk);
+  sk.scale.y = TALL; sk.position.set(s.cx - 45, 0, s.cy); add(sk);
   add(deepasthambham(s.cx + 120, s.cy));
   // Padmatheertham: stepped stone banks round the tank
   const [tx, tz, tw, td] = s.tank;
@@ -234,7 +236,7 @@ function palace(s, add, ctx) {
     for (let k = -L / 2 + 16; k <= L / 2 - 16; k += 30) for (const zz of [-1, 1]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(14, 30, 2), lam("#5a3820")), k, 80, zz * (T / 2 + 1)));
     const r = ridge(L + 30, T + 60, 56, ctx.tileMat); r.position.y = 114; g.add(r);
     if (!along) g.rotation.y = Math.PI / 2;
-    g.position.set(x, 0, z); add(g);
+    g.scale.y = 1.35; g.position.set(x, 0, z); add(g);
   };
   wing(s.x, s.y - S / 2 + T / 2, S, true); wing(s.x, s.y + S / 2 - T / 2, S, true); wing(s.x + S / 2 - T / 2, s.y, S - 2 * T, false);
   const sideL = S / 2 - T - 40; for (const sg of [-1, 1]) wing(s.x - S / 2 + T / 2, s.y + sg * (40 + sideL / 2), sideL, false);
@@ -251,7 +253,7 @@ function guruvayur(s, add, ctx) {
     for (let k = -L / 2 + 10; k <= L / 2 - 10; k += 22) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 56, 4), lam("#5a3820")), k, 40, NT / 2 + 4));
     const r = ridge(L + 20, NT + 54, 44, ctx.tileMat); r.position.y = 68; g.add(r); if (ctx.solids) ctx.solids.push(r);
     if (!along) g.rotation.y = Math.PI / 2;
-    g.position.set(x, 0, z); add(g);
+    g.scale.y = TALL; g.position.set(x, 0, z); add(g);
   };
   wing(s.cx, s.cy - NH / 2 + NT / 2, NW, true); wing(s.cx, s.cy + NH / 2 - NT / 2, NW, true);
   for (const sx of [-1, 1]) { const L = NH / 2 - NT - 40; wing(s.cx + sx * (NW / 2 - NT / 2), s.cy - NH / 2 + NT + L / 2, L, false); wing(s.cx + sx * (NW / 2 - NT / 2), s.cy + 40 + L / 2, L, false); }
@@ -264,7 +266,7 @@ function guruvayur(s, add, ctx) {
   sk.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(46, 16, 46), lam("#f4efe2"))), 0, 108, 0));
   const r2 = hip(80, 80, 40, gold); r2.position.y = 116 + 20; sk.add(r2);
   const ka = kalasham(156); ka.children.forEach((c) => (c.material = gold)); sk.add(ka);
-  sk.position.set(s.cx, 0, s.cy); add(sk);
+  sk.scale.y = TALL; sk.position.set(s.cx, 0, s.cy); add(sk);
   // the tall golden flagstaff (dhwajasthambham) and the deepasthambham at the east gate
   const fl = new THREE.Group();
   fl.add(at(blockBox(26, 16, 26, ctx.laterite), 0, 8, 0));
@@ -296,7 +298,7 @@ function kovalam(s, add, ctx) {
     h.add(at(new THREE.Mesh(new THREE.BoxGeometry(62, 4, 50), lam("#7a5230")), 0, 10, 0));
     h.add(at(new THREE.Mesh(new THREE.BoxGeometry(56, 24, 4), lam("#8a6a42")), 0, 22, 24));
     const roof = hip(90, 78, 40, lam("#c9a86a")); roof.position.y = 60 + 20; h.add(roof);
-    h.position.set(x, 0, z); add(h);
+    h.scale.y = 1.6; h.position.set(x, 0, z); add(h);
   }
   // umbrellas and sun beds on the sand
   const cols = ["#d6362b", "#2f7fd0", "#f2c12e", "#3fae4a", "#e67e22"];
