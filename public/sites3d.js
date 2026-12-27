@@ -359,3 +359,48 @@ export function buildSites(sites, add, ctx) {
     else if (s.type === "smalltemple") { add(squareShrine(s.x, s.y, s.s, ctx)); add(deepasthambham(s.x + Math.cos(s.face) * 90, s.y + Math.sin(s.face) * 90)); }
   }
 }
+
+// "Welcome to Kerala" at Walayar: two tall Kerala-style pillars with tiled caps, an arch with
+// the board, and a pair of iron gates that swing open when you arrive.
+export function buildWelcome(W, ctx) {
+  const g = new THREE.Group();
+  const half = W.w / 2 + 40, H = 260;
+  const white = lam("#f4efe2");
+  for (const sd of [-1, 1]) {
+    const p = new THREE.Group();
+    p.add(at(blockBox(54, 30, 54, ctx.laterite), 0, 15, 0));
+    p.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(44, H, 44), white)), 0, 30 + H / 2, 0));
+    for (const y of [80, 160, 240]) p.add(at(new THREE.Mesh(new THREE.BoxGeometry(48, 8, 48), lam("#b5653f")), 0, y, 0));
+    const cap = hip(70, 70, 40, ctx.tileMat); cap.position.y = 30 + H + 20; p.add(cap);
+    const k = kalasham(30 + H + 40); k.children.forEach((c) => (c.material = gold)); p.add(k);
+    p.position.set(0, 0, sd * half); g.add(p);
+  }
+  // the arch beam and the board, readable from both sides
+  g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(30, 26, half * 2), lam("#8b2f24"))), 0, 30 + H - 30, 0));
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 256;
+  const x2 = c.getContext("2d");
+  const grd = x2.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, "#1f6f4a"); grd.addColorStop(1, "#0f3d29"); x2.fillStyle = grd; x2.fillRect(0, 0, 1024, 256);
+  x2.strokeStyle = "#e6bf5a"; x2.lineWidth = 14; x2.strokeRect(8, 8, 1008, 240);
+  x2.textAlign = "center"; x2.fillStyle = "#f3d98a"; x2.font = "bold 74px 'Noto Sans Malayalam', sans-serif"; x2.fillText("കേരളത്തിലേക്ക് സ്വാഗതം", 512, 108);
+  x2.fillStyle = "#ffffff"; x2.font = "bold 58px sans-serif"; x2.fillText("WELCOME TO KERALA · GOD'S OWN COUNTRY", 512, 196, 980);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 40, (half * 2 - 40) / 4), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  board.rotation.y = Math.PI / 2; board.position.set(0, 30 + H - 30 - 50 - (half * 2 - 40) / 8 + 26, 0); g.add(board);
+  // two iron gate leaves hinged at the pillars
+  const leaves = [];
+  for (const sd of [-1, 1]) {
+    const hinge = new THREE.Group(); hinge.position.set(0, 0, sd * (half - 22));
+    const len = half - 22, leaf = new THREE.Group();
+    for (let i = 0; i <= 10; i++) leaf.add(at(new THREE.Mesh(new THREE.BoxGeometry(3, 110, 3), lam("#2b2b2b")), 0, 60, -sd * (i / 10) * len));
+    for (const y of [12, 60, 112]) leaf.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 5, len), lam("#c9962b")), 0, y, -sd * len / 2));
+    hinge.add(leaf); g.add(hinge); leaves.push({ hinge, sd });
+  }
+  g.rotation.y = -Math.atan2(W.hy, W.hx);
+  g.position.set(W.x, ctx.gy, W.y);
+  return { group: g, leaves, open: 0 };
+}
+export function tickWelcome(st, dt, near) {
+  if (near) st.open = Math.min(1, st.open + dt * 0.5);
+  const a = st.open * st.open * (3 - 2 * st.open) * 1.6;
+  for (const L of st.leaves) L.hinge.rotation.y = -L.sd * a;   // swing inward, into Kerala
+}

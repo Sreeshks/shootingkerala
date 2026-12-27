@@ -89,7 +89,8 @@ class AdventureRoom extends Room {
   // vehicles parked by the highway, boats along the coast & lakes, planes & helicopters at airports
   parkCars() {
     this.cars = [];
-    const kinds = ["auto", "auto", "jeep", "bike", "scooty", "auto", "jeep", "bus"];
+    const kinds = ["auto", "car", "jeep", "bike", "scooty", "auto", "car", "bus"];
+    for (const [x, y, h, veh] of (this.map.welcome && this.map.welcome.park) || []) this.cars.push({ id: this.nextId++, veh, x, y, h, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [], welcome: true });
     const pts = this.map.paths ? this.map.paths[0].pts : this.map.spawns;
     for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 100))) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
@@ -874,6 +875,7 @@ class AdventureRoom extends Room {
     if (!p.bot) { p.loadout = ["kai", ...p.loadout.filter((w) => w !== "kai")]; p.wi = 0; p.weapon = "kai"; p.ammo = 99; p.ammoBy.kai = 99; }
     const saved = info && info.returnToken && this.savedAdventurers.get(info.returnToken);
     if (saved) {
+      p._returned = true;
       this.savedAdventurers.delete(info.returnToken);
       p.x = saved.x; p.y = saved.y; p.a = saved.a;
       p.coins = saved.coins; p.points = saved.points;
@@ -890,6 +892,9 @@ class AdventureRoom extends Room {
   // testing aid: ADV_SPAWN="x,y" puts human players at that spot
   spawn(p, initial) {
     super.spawn(p, initial);
+    // everyone starts at the Welcome to Kerala gate
+    const W = this.map.welcome;
+    if (initial && W && !p.bot && !p._returned) { const [x, y] = W.spawn[Math.floor(Math.random() * W.spawn.length)]; Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); p.a = Math.atan2(W.hy, W.hx); }
     if (process.env.ADV_SPAWN && !p.bot) { const [x, y, a] = process.env.ADV_SPAWN.split(",").map(Number); Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); if (!isNaN(a)) p.a = a; }
   }
 

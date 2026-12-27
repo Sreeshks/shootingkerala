@@ -133,6 +133,32 @@ function jeep(color) {
   return g;
 }
 
+// a family car (hatchback): rounded body in the player's colour, glass all round, alloy wheels
+const carPaint = new Map();
+function car(color) {
+  const g = new THREE.Group();
+  const col = color && color !== "#ffffff" ? color : "#d8dde2";
+  if (!carPaint.has(col)) carPaint.set(col, new THREE.MeshPhongMaterial({ color: col, specular: "#ffffff", shininess: 70 }));
+  const paint = carPaint.get(col);
+  const body = slab([[-38, 10], [36, 10], [40, 16], [40, 27], [30, 31], [-38, 32]], 44, paint, 4);
+  const cabin = slab([[-34, 31], [16, 31], [6, 50], [-28, 51], [-35, 42]], 40, paint, 4);
+  const glassF = new THREE.Mesh(new THREE.PlaneGeometry(36, 22), glassMat); glassF.rotation.y = Math.PI / 2; glassF.rotation.x = 0; glassF.rotation.z = 0.95; glassF.position.set(11.6, 40.6, 0);
+  const sideL = slab([[-31, 34], [10, 34], [3, 47], [-26, 48], [-31, 41]], 41, glassMat, 0.4);
+  const glassB = new THREE.Mesh(new THREE.PlaneGeometry(32, 14), glassMat); glassB.rotation.y = -Math.PI / 2; glassB.rotation.z = -0.5; glassB.position.set(-35.5, 44, 0);
+  const pillar = slab([[-12, 32], [-9, 32], [-10, 50], [-13, 50]], 41.4, paint, 0.5);
+  const grille = slab([[39, 15], [41.5, 15], [41.5, 22], [39, 22]], 26, "#1b1b1b", 0.4);
+  const bumperF = slab([[36, 8], [42, 8], [42, 14], [36, 14]], 44, "#2b2b2b", 1.5);
+  const bumperB = slab([[-41, 8], [-36, 8], [-36, 14], [-41, 14]], 44, "#2b2b2b", 1.5);
+  const lampMat = mat("#fff6c8"), tail = mat("#c0392b");
+  const lamps = [-14, 14].flatMap((z) => { const l = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 9), lampMat); l.position.set(40.8, 25, z); const t = new THREE.Mesh(new THREE.BoxGeometry(2, 5, 7), tail); t.position.set(-38.6, 26, z); return [l, t]; });
+  const mirror = [-23, 23].map((z) => { const m = box(4, 4, 5, "#1b1b1b"); m.position.set(12, 36, z); return m; });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(14, 4), new THREE.MeshBasicMaterial({ map: wordTex("KL 07", "#ffffff", "#111111") })); plate.rotation.y = Math.PI / 2; plate.position.set(42.2, 11, 0);
+  const driver = rider(color); driver.scale.setScalar(0.8); driver.position.set(-6, 26, -9);
+  const ws = [[24, -22], [24, 22], [-24, -22], [-24, 22]].map(([x, z]) => { const w = wheel(10.5, 7); w.position.set(x, 10.5, z); return w; });
+  g.add(body, cabin, glassF, sideL, glassB, pillar, grille, bumperF, bumperB, ...lamps, ...mirror, plate, driver, ...ws);
+  return g;
+}
+
 // police jeep: white with a blue band, a red-blue light bar and POLICE on the bonnet
 function pjeep(color) {
   const g = jeep(color);
@@ -288,7 +314,7 @@ function houseboat(color) {
   return g;
 }
 
-const BUILDERS = { auto, bike, scooty, jeep, bus, pjeep, kjeep, boat, houseboat, plane, heli };
+const BUILDERS = { auto, bike, scooty, jeep, car, bus, pjeep, kjeep, boat, houseboat, plane, heli };
 
 export function buildVehicle(id, color, noRider = false) {
   const g = (BUILDERS[id] || auto)(color);

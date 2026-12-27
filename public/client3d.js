@@ -10,7 +10,7 @@ import { buildStation } from "./station3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
-import { buildSites, buildFortWall } from "./sites3d.js";
+import { buildSites, buildFortWall, buildWelcome, tickWelcome } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
@@ -1245,6 +1245,8 @@ function buildWorld(map, decoys = false) {
     for (let k = 0; k < 4; k++) world.trains.push(mkTrain());
     world.train = world.trains[0];
   }
+  world.welcome = null;
+  if (map.welcome) { const wb = buildWelcome(map.welcome, { laterite: sharedMat.laterite, tileMat, gy: SK.heightAt(map, map.welcome.x, map.welcome.y) }); wb.group.traverse((o) => { o.userData.keep = true; }); add(wb.group); world.welcome = wb; }
   world.plotBoards = new Map();
   for (const pl of map.plots || []) {
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 128;
@@ -3393,6 +3395,7 @@ $("#gtaWheel").addEventListener("click", (e) => {
 });
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
+  if (world.welcome && MAP.welcome) tickWelcome(world.welcome, dt, Math.hypot(MAP.welcome.x - me.x, MAP.welcome.y - me.y) < 1400);
   for (const gs of world.gunshops || []) if (Math.abs(gs.x - me.x) < 1500 && Math.abs(gs.y - me.y) < 1500) tickGunShop(gs.st, dt);
   if (world.trains && world.trains.length && latest && latest.trs) {
     latest.trs.forEach(([tx, ty, th], k) => {

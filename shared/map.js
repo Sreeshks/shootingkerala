@@ -314,6 +314,7 @@
     auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, seats: 3, desc: "Balanced and easy to drive" },
     bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, seats: 2, desc: "Fastest top speed, slides in corners" },
     scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, seats: 2, desc: "Quickest start, low top speed" },
+    car:    { id: "car",    name: "Car",           ml: "കാർ",      emoji: "🚗", max: 640, accel: 460, turn: 2.6, grip: 0.95, r: 30, mass: 1.5, seats: 4, desc: "A family hatchback: quick, comfy, four seats" },
     jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Grips corners like it's on a Munnar ghat" },
     pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Four seats, siren on top" },
     kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, seats: 4, desc: "Four seats, the getaway car" },
@@ -1468,6 +1469,25 @@
         }
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;
+      }
+      // ---- the way in: a big "Welcome to Kerala" gate on NH 544 at Walayar, with cars, bikes,
+      // scooties, autos and jeeps parked by it so you can pick one and drive off ----
+      {
+        const P = map.paths[1].pts, i = Math.max(5, P.length - 14), a = P[i], b = P[i - 1];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, hx = (b[0] - a[0]) / l, hy = (b[1] - a[1]) / l;   // heading into Kerala
+        const nx = -hy, ny = hx, W = map.paths[1].w;
+        const wel = { x: a[0], y: a[1], hx, hy, w: W + 40, park: [], spawn: [] };
+        for (const sd of [-1, 1]) { const px = a[0] + nx * sd * (W / 2 + 40), py = a[1] + ny * sd * (W / 2 + 40); map.rects.push({ x: Math.round(px - 22), y: Math.round(py - 22), w: 44, h: 44, kind: "tsr" }); }
+        // the parking ground just inside, on the left of the road
+        const cx = a[0] + hx * 420 + nx * (W / 2 + 230), cy = a[1] + hy * 420 + ny * (W / 2 + 230);
+        map.flat.push({ x: Math.round(cx - 380), y: Math.round(cy - 380), w: 760, h: 760 });
+        map.floors.push({ x: Math.round(cx - 230), y: Math.round(cy - 200), w: 460, h: 400, kind: "courtyard" });
+        const kinds = ["car", "car", "bike", "scooty", "auto", "jeep", "car", "bike", "scooty", "jeep"];
+        kinds.forEach((v, k) => { const row = Math.floor(k / 5), col = k % 5; wel.park.push([Math.round(cx - 180 + col * 90), Math.round(cy - 90 + row * 170), Math.atan2(-hy, -hx) + Math.PI / 2 * 0, v]); });
+        for (let k = 0; k < 8; k++) wel.spawn.push([Math.round(a[0] + hx * (180 + (k % 4) * 40) + nx * ((k < 4 ? -1 : 1) * 60)), Math.round(a[1] + hy * (180 + (k % 4) * 40) + ny * ((k < 4 ? -1 : 1) * 60))]);
+        map.welcome = wel;
+        map.labels.push([Math.round(a[0]), Math.round(a[1] - 300), "🚪 Welcome to Kerala · Walayar"]);
+        map.landmarks.push({ id: "welcome", name: "Welcome to Kerala gate", ml: "കേരളത്തിലേക്ക് സ്വാഗതം", x: Math.round(cx), y: Math.round(cy), r: 200 });
       }
       // ---- veedum parambum: house-and-land plots for sale, out along the highways. A laterite
       // compound wall with a gate to the road, a tiled house and coconut trees. Buy one with your

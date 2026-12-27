@@ -9,7 +9,7 @@ import { buildPerson, animatePerson, STREET_LOOKS } from "./person3d.js";
 import { buildVehicle } from "./vehicles3d.js";
 
 const TOWEL = ["#d6362b", "#2f7fd0", "#3fae4a", "#f2c12e", "#9b59b6", "#e67e22", "#1abc9c", "#ffffff"];
-const VEH = [["auto", 0.34, 300], ["auto", 0.2, 300], ["bus", 0.14, 250], ["bike", 0.14, 380], ["scooty", 0.1, 320], ["jeep", 0.08, 340]];
+const VEH = [["auto", 0.3, 300], ["car", 0.22, 360], ["bus", 0.14, 250], ["bike", 0.14, 380], ["scooty", 0.1, 320], ["jeep", 0.1, 340]];
 const VCOL = ["#d6362b", "#2f7fd0", "#3fae4a", "#f2c12e", "#222222", "#e67e22"];
 
 // what people shout
