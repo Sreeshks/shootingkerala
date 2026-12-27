@@ -73,7 +73,7 @@ $("#walletAmt").textContent = wallet;
 const setErr = (m) => ($("#homeErr").textContent = m || "");
 
 // game mode + vehicle pickers
-let gameMode = store.get("mode", "mission");
+let gameMode = store.get("mode", "adventure");
 if (!["mission", "shoot", "race", "hide", "adventure", "snakes", "ludo", "zombie", "onam", "carrom", "mono", "gotti", "vallam", "kutti", "police"].includes(gameMode)) gameMode = "shoot";
 let vehicle = store.get("veh", "auto");
 if (!VEHICLES[vehicle]) vehicle = "auto";
@@ -97,7 +97,7 @@ const MODE_HELP = {
 // the games on the home screen
 const GAMES = [
   { id: "mission", em: "🎯", name: "Team Missions", ml: "ടീം ദൗത്യം", pl: "1–8 · one team", acc: "#ffe3a3", cat: "Action" },
-  { id: "adventure", em: "🌴", name: "Keralam Open World", ml: "കേരളം · ഓപ്പൺ വേൾഡ്", pl: "1–50 · drive, shoot, buy a house", acc: "#cfe3b0", cat: "Action" },
+  { id: "adventure", em: "🌴", name: "Keralam Open World", ml: "കേരളം · ഓപ്പൺ വേൾഡ്", pl: "1–50 · open world", acc: "#cfe3b0", cat: "Action" },
   { id: "shoot", em: "🔫", name: "Shooting", ml: "വെടി", pl: "2–10 · teams", acc: "#f6c3a6", cat: "Action" },
   { id: "zombie", em: "🧟", name: "Zombie Kerala", ml: "സോംബി കേരളം", pl: "1–10 · co-op", acc: "#cfe3b0", cat: "Action" },
   { id: "race", em: "🏁", name: "Race", ml: "ഓട്ടം", pl: "1–10", acc: "#bfe0e6", cat: "Action" },
@@ -518,7 +518,7 @@ function handleEvents(s) {
         if (e.id === myId) { queueAnnounce(`✈️ Landed at ${esc(e.name)}!`, `${esc(e.ml)} (${esc(e.code)})`); sfx("kill"); }
         break;
       case "dog_bite":
-        if (e.id === myId) { hurtFlash(); sfx("hit"); dmgText(e.x, e.y, "🐕 കടി! -12⚡", "mine"); }
+        if (e.id === myId) { hurtFlash(); sfx("hit"); dmgText(e.x, e.y, "🐕 കടി! -4⚡", "mine"); }
         break;
       case "dog_scared":
         if (e.id === myId) { sfx("coin"); dmgText(e.x, e.y, "🐕💨 ഓടിച്ചു! +3🪙", "heal"); }
@@ -987,7 +987,7 @@ function buildWorld(map, decoys = false) {
     const deck = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(z.w, 6, z.h), lambert("#7a5230"))));
     deck.position.set(z.x + z.w / 2, 8, z.y + z.h / 2);
   }
-  const riceSpots = [];
+  const riceSpots = [], lateChunks = [];
   for (const z of map.zones) {
     if (z.type !== "paddy") continue;
     for (let zz = z.y + 18; zz < z.y + z.h - 10; zz += 22) for (let x = z.x + 16; x < z.x + z.w - 10; x += 20) {
@@ -996,11 +996,20 @@ function buildWorld(map, decoys = false) {
     }
   }
   if (riceSpots.length) {
-    const riceGeo = new THREE.ConeGeometry(3.5, 20, 4); riceGeo.translate(0, 10, 0);
-    const rice = add(new THREE.InstancedMesh(riceGeo, lambert("#5fae3e"), riceSpots.length));
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+    // rice plants in patches of the map, each drawn only when you're near (the paddy floor shows from afar)
+    const riceGeo = new THREE.ConeGeometry(3.5, 20, 3); riceGeo.translate(0, 10, 0); riceGeo.userData.shared = true;
+    const riceMat = lambert("#5fae3e");
+    const SQ = 2000, buckets = new Map(), keep = isTouch ? 0.45 : 1;
     seed = 5;
-    riceSpots.forEach(([x, z], i) => { e.set((srand() - 0.5) * 0.3, srand() * 3, (srand() - 0.5) * 0.3); q.setFromEuler(e); const s = 0.8 + srand() * 0.5; sc.set(s, s, s); pos.set(x + srand() * 6, 0, z + srand() * 6); mtx.compose(pos, q, sc); rice.setMatrixAt(i, mtx); });
+    for (const sp of riceSpots) { if (srand() > keep) continue; const k = Math.floor(sp[0] / SQ) * 10000 + Math.floor(sp[1] / SQ); let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(sp); }
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+    for (const list of buckets.values()) {
+      const rice = new THREE.InstancedMesh(riceGeo, riceMat, list.length);
+      let cx = 0, cz = 0;
+      list.forEach(([x, z], i) => { e.set((srand() - 0.5) * 0.3, srand() * 3, (srand() - 0.5) * 0.3); q.setFromEuler(e); const s = (0.8 + srand() * 0.5) * (isTouch ? 1.25 : 1); sc.set(s, s, s); pos.set(x + srand() * 6, SK.heightAt(map, x, z), z + srand() * 6); mtx.compose(pos, q, sc); rice.setMatrixAt(i, mtx); cx += x; cz += z; });
+      rice.computeBoundingSphere(); rice.userData.keep = true; add(rice);
+      lateChunks.push({ mesh: rice, x: cx / list.length, z: cz / list.length, r: SQ * 0.75, lim: isTouch ? 1600 : 2800 });
+    }
   }
 
   // solid objects
@@ -1264,7 +1273,7 @@ function buildWorld(map, decoys = false) {
     bd.position.set(gx + out[0] * 26 + (out[1] ? 52 : 0), SK.heightAt(map, gx, gz), gz + out[1] * 26 + (out[0] ? 52 : 0));
     bd.rotation.y = out[0] ? Math.PI / 2 : 0;
     bd.traverse((o) => { o.userData.keep = true; }); add(bd);
-    world.plotBoards.set(pl.id, { cv, tex });
+    world.plotBoards.set(pl.id, { cv, tex, g: bd });
   }
   if (map.plots) setTimeout(() => { for (const pl of map.plots) drawPlotBoard(pl.id); loadPlots(); }, 0);
   world.gunshops = [];
@@ -1313,6 +1322,7 @@ function buildWorld(map, decoys = false) {
     c.position.y += SK.heightAt(map, c.position.x, c.position.z);
   }
   bakeStatic(worldGroup, map.adventure ? 1800 : CHUNK);
+  world.chunks.push(...lateChunks);
   if (map.groves && map.groves.length) buildGroves(map, add);
   if (map.adventure && map.paths && map.paths[0]) buildPoles(map.paths[0], add);
   // big map on a phone: render at native-ish resolution to keep the frame rate up
@@ -1734,13 +1744,13 @@ const frondMats = [lambert("#2f7a34", { side: THREE.DoubleSide }), lambert("#3f9
 const trunkMat = lambert("#7a5a3a");
 // coconut palms: a few shared trunk shapes that curve the way real ones do (unit height, scaled)
 const palmTrunks = [0, 1, 2, 3].map((k) => {
-  const g = new THREE.CylinderGeometry(6.5, 12.5, 1, 10, 12, true); g.translate(0, 0.5, 0);
+  const g = new THREE.CylinderGeometry(6.5, 12.5, 1, 7, 6, true); g.translate(0, 0.5, 0);
   const pos = g.attributes.position, bend = [0.0, 0.10, 0.17, 0.24][k];
   for (let i = 0; i < pos.count; i++) { const t = pos.getY(i); const swell = 1 + 0.12 * Math.max(0, 1 - t * 6); pos.setX(i, pos.getX(i) * swell + bend * t * t * 260 / 1); pos.setZ(i, pos.getZ(i) * swell); }
   g.computeVertexNormals(); g.userData.shared = true; return { g, bend };
 });
 // a bunch of coconuts under the fronds: green tender ones, some yellowing, a few brown
-const nutGeo = (() => { const g = new THREE.SphereGeometry(6.5, 9, 7); g.scale(1, 1.18, 1); g.userData.shared = true; return g; })();
+const nutGeo = (() => { const g = new THREE.SphereGeometry(6.5, 6, 4); g.scale(1, 1.18, 1); g.userData.shared = true; return g; })();
 const nutMats = ["#4f7d26", "#6b9a2e", "#a8a136", "#7a5520"].map((c) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: 40, specular: "#333" }); m.userData.shared = true; return m; });
 function buildCoconut(t, i, solid = true) {
   const g = new THREE.Group();
@@ -1758,7 +1768,7 @@ function buildCoconut(t, i, solid = true) {
     f.rotation.set(0, (k / 12) * Math.PI * 2 + srand() * 0.3, (k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25) + (srand() - 0.5) * 0.2, "YXZ");
     crown.add(f);
   }
-  const nuts = 6 + Math.floor(srand() * 7);
+  const nuts = 4 + Math.floor(srand() * 4);
   for (let k = 0; k < nuts; k++) {
     const a = (k / nuts) * Math.PI * 2 + srand() * 0.4, r = 7 + srand() * 5;
     const c = new THREE.Mesh(nutGeo, nutMats[srand() < 0.55 ? 0 : srand() < 0.6 ? 1 : srand() < 0.6 ? 2 : 3]);
@@ -1771,8 +1781,8 @@ function buildCoconut(t, i, solid = true) {
   if (solid) solids.push(trunk);
   return g;
 }
-const mangoGeo = (() => { const g = new THREE.SphereGeometry(5.5, 10, 8); g.scale(0.85, 1.35, 0.75); g.translate(0, 0, 1.2); g.userData.shared = true; return g; })();
-const stalkGeo = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 9, 4); g.userData.shared = true; return g; })();
+const mangoGeo = (() => { const g = new THREE.SphereGeometry(5.5, 6, 4); g.scale(0.85, 1.35, 0.75); g.translate(0, 0, 1.2); g.userData.shared = true; return g; })();
+const stalkGeo = (() => { const g = new THREE.CylinderGeometry(0.5, 0.5, 9, 3); g.userData.shared = true; return g; })();
 const mangoMats = ["#5c8f2a", "#8fae34", "#d9b334", "#e8902b", "#d1562b"].map((c) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: 60, specular: "#444" }); m.userData.shared = true; return m; });
 function buildMango(t, i) {
   const g = new THREE.Group();
@@ -1794,7 +1804,7 @@ function buildMango(t, i) {
     s.position.set(Math.cos(a) * d, 158 + srand() * 58, Math.sin(a) * d); g.add(s);
   }
   // mangoes hang on short stalks at the edge of the canopy: green, blushing yellow and orange-red when ripe
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 8; k++) {
     const a = srand() * Math.PI * 2, d = 46 + srand() * 46, y = 132 + srand() * 46;
     const m = new THREE.Mesh(mangoGeo, mangoMats[Math.floor(srand() * mangoMats.length)]);
     m.position.set(Math.cos(a) * d, y, Math.sin(a) * d); m.rotation.set(0.25, a, 0.2); g.add(m);
@@ -3440,7 +3450,9 @@ $("#gtaWheel").addEventListener("click", (e) => {
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
   if (world.welcome && MAP.welcome) tickWelcome(world.welcome, dt, Math.hypot(MAP.welcome.x - me.x, MAP.welcome.y - me.y) < 1400);
-  for (const gs of world.gunshops || []) if (Math.abs(gs.x - me.x) < 1500 && Math.abs(gs.y - me.y) < 1500) tickGunShop(gs.st, dt);
+  // small detailed things are only drawn when you're close enough to see them
+  for (const gs of world.gunshops || []) { const near = Math.hypot(gs.x - me.x, gs.y - me.y) < (isTouch ? 900 : 1500); gs.st.g.visible = near; if (near) tickGunShop(gs.st, dt); }
+  if (world.plotBoards) for (const b of world.plotBoards.values()) b.g.visible = Math.hypot(b.g.position.x - me.x, b.g.position.z - me.y) < 1600;
   if (world.trains && world.trains.length && latest && latest.trs) {
     latest.trs.forEach(([tx, ty, th], k) => {
       const tg = world.trains[k]; if (!tg) return;

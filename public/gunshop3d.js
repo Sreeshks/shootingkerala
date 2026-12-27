@@ -2,7 +2,7 @@
    shop chettan behind the counter. When you buy something he walks to the rack, takes the gun
    down, carries it back and lays it on the counter in front of you; you then pick it up. */
 import * as THREE from "three";
-import { buildPerson, animatePerson, buildGun } from "./person3d.js";
+import { buildPerson, animatePerson, buildGun, compactModel } from "./person3d.js";
 
 const mats = new Map();
 const lam = (c) => { if (!mats.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c }); m.userData.shared = true; mats.set(c, m); } return mats.get(c); };
@@ -35,12 +35,12 @@ export function buildGunShop(s, ctx) {
   const slots = [];
   (s.rackGuns || []).forEach((id, i) => {
     const n = s.rackGuns.length, x = -((W - 70) / 2) + (i * (W - 70)) / Math.max(1, n - 1);
-    const gun = buildGun(id, 0); gun.position.set(x - 20, 62 + (i % 2 ? -12 : 12), -4); gun.rotation.y = Math.PI / 2; gun.scale.setScalar(0.9);
+    const gun = buildGun(id, 0); compactModel(gun); gun.position.set(x - 20, 62 + (i % 2 ? -12 : 12), -4); gun.rotation.y = Math.PI / 2; gun.scale.setScalar(0.9);
     rack.add(gun); slots.push({ id, x, gun });
   });
   rack.position.set(0, 0, D / 2 - 16); g.add(rack);
   // the shop chettan
-  const keeper = buildPerson("mundu", "#2f7fd0", "", { noCompact: true });
+  const keeper = buildPerson("mundu", "#2f7fd0", "");
   keeper.position.set(0, 0, cz + 30); keeper.rotation.y = Math.PI / 2;   // faces the front (-z)
   g.add(keeper);
   g.position.set(s.x, ctx.gy, s.y);

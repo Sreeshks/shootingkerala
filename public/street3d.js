@@ -116,6 +116,8 @@ export function createStreetLife(scene, opts) {
       const side = rr() < 0.5 ? -1 : 1;
       p.x = q.x + q.tz * side * -62; p.z = q.z + q.tx * side * 62; p.ux = q.tx; p.uz = q.tz;
     } else return false;
+    // spread out: not in a bunch with others already there
+    if (peds.some((o) => o !== p && o.live && Math.hypot(o.x - p.x, o.z - p.z) < 170)) { p.live = false; return false; }
     if (rr() < 0.5) { p.ux = -p.ux; p.uz = -p.uz; }
     p.lx = p.x; p.lz = p.z;                       // a point on the line they keep to
     p.live = true; p.idle = 0; p.state = "walk"; p.t = 0; p.vx = p.vz = 0; p.mesh.rotation.set(0, 0, 0);
@@ -221,7 +223,7 @@ export function createStreetLife(scene, opts) {
           if (d < R && d > 0.01) {
             p.x = me.x + (dx / d) * R; p.z = me.y + (dz / d) * R;
             const mv = me.vx != null ? Math.hypot(me.vx, me.vy) : 0;
-            if (p.state === "walk" && mv > 60) knock(p, dx, dz, 90 + mv * 0.3, "bump");
+            if (p.state === "walk" && mv > 60) knock(p, dx, dz, Math.min(140, 90 + mv * 0.2), "bump");
           }
         } else {
           // my vehicle
@@ -293,5 +295,5 @@ export function createStreetLife(scene, opts) {
       b.sp.position.set(ox, groundY(ox, oz) + b.dy, oz);
     }
   }
-  return { update, root, shoot };
+  return { update, root, shoot, peds, cars };
 }

@@ -66,16 +66,34 @@
         }
       }
     }
-    for (const pth of map.paths || []) {
-      const d = pth.pts;
-      g.lineJoin = "round"; g.lineCap = "round";
-      g.strokeStyle = "#4f5052"; g.lineWidth = pth.w; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-      g.setLineDash([30, 40]); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 4; g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+    // Kerala's own outline: the land past the eastern border is another state, drawn pale
+    const px = 1 / Math.max(0.0001, Math.abs(g.getTransform().a));      // one screen pixel in world units
+    if (map.eastX) {
+      const H = map.world.h, W = map.world.w + 4000;
+      g.fillStyle = "#cfc7ae"; g.beginPath(); g.moveTo(W, -400);
+      for (let y = -400; y <= H + 400; y += 400) g.lineTo(map.eastX(y), y);
+      g.lineTo(W, H + 400); g.closePath(); g.fill();
+      g.strokeStyle = "#7a5a3a"; g.lineWidth = Math.max(16, 2.2 * px); g.setLineDash([Math.max(90, 9 * px), Math.max(60, 5 * px)]);
+      g.beginPath(); for (let y = -400; y <= H + 400; y += 400) g.lineTo(map.eastX(y), y); g.stroke(); g.setLineDash([]);
     }
+    const trace = (d) => { g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
+    g.lineJoin = "round"; g.lineCap = "round";
     if (map.railway && map.railway.length > 1) {
-      g.lineJoin = "round"; g.lineCap = "round";
-      g.strokeStyle = "#5c4a38"; g.lineWidth = 22; g.beginPath(); map.railway.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
-      g.setLineDash([12, 16]); g.strokeStyle = "#cfd8dc"; g.lineWidth = 10; g.beginPath(); map.railway.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+      trace(map.railway); g.strokeStyle = "#5c4a38"; g.lineWidth = Math.max(22, 2.6 * px); g.stroke();
+      g.setLineDash([Math.max(12, 4 * px), Math.max(16, 5 * px)]); g.strokeStyle = "#f0f0ea"; g.lineWidth = Math.max(10, 1.2 * px); g.stroke(); g.setLineDash([]);
+    }
+    // far out, highways show as bright lines you can follow; close up they're tarmac
+    const far = px > 14;
+    for (const pth of [...(map.paths || [])].reverse()) {
+      const hw = map.highways && map.paths.indexOf(pth) < map.highways;
+      trace(pth.pts);
+      if (far) {
+        g.strokeStyle = hw ? "#8a5a12" : "#6f6f68"; g.lineWidth = Math.max(pth.w, (hw ? 5.4 : 3) * px); g.stroke();
+        g.strokeStyle = hw ? "#ffd257" : "#ffffff"; g.lineWidth = Math.max(pth.w * 0.7, (hw ? 3.6 : 1.8) * px); g.stroke();
+      } else {
+        g.strokeStyle = "#4f5052"; g.lineWidth = Math.max(pth.w, 3 * px); g.stroke();
+        g.setLineDash([30, 40]); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 4; g.stroke(); g.setLineDash([]);
+      }
     }
     for (const f of map.floors) {
       if (f.kind === "sandpoly") { g.fillStyle = "#e3cf9a"; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }

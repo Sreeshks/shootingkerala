@@ -449,7 +449,7 @@
       map.rects.push({ x: ox + 210, y: oy + 100, w: 64, h: 18, kind: "bench" });
       // gun shop: open front to the north, a counter, the chettan behind it
       {
-        const gx = ox + 320, gy = oy + 230, gw = 180, gh = 160;
+        const gx = ox + 368, gy = oy + 232, gw = 180, gh = 160;
         map.rects.push({ x: gx, y: gy + gh - 14, w: gw, h: 14, kind: "tsr" });
         map.rects.push({ x: gx, y: gy, w: 14, h: gh, kind: "tsr" });
         map.rects.push({ x: gx + gw - 14, y: gy, w: 14, h: gh, kind: "tsr" });

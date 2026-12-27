@@ -2,6 +2,7 @@
    peck by the roadside and fly off when you come close; white ducks paddle about in the lakes,
    ponds and paddy water. Local to your screen and cheap: a small pool that follows you. */
 import * as THREE from "three";
+import { compactModel } from "./person3d.js";
 
 const mats = new Map();
 const lam = (c) => { if (!mats.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c }); m.userData.shared = true; mats.set(c, m); } return mats.get(c); };
@@ -17,6 +18,8 @@ function bird(kind) {
   for (const z of [-1.6, 1.6]) g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 4, 4), lam("#555")), 0.5, 2, z));
   const wings = [-1, 1].map((sd) => { const w = new THREE.Mesh(new THREE.BoxGeometry(7, 0.8, 7), lam(bodyC)); w.geometry.translate(0, 0, sd * 3.5); w.position.set(0, 9, sd * 3); g.add(w); return w; });
   if (!crow) { const eye = at(new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), lam("#f2c12e")), 8, 11.4, 1.8); g.add(eye); }
+  head.userData.keep = true; for (const w of wings) w.userData.keep = true;
+  compactModel(g, (o) => o.userData.keep);          // one mesh for the body, beak, tail and legs
   g.userData = { head, wings };
   return g;
 }
@@ -27,6 +30,7 @@ function duck() {
   const head = at(new THREE.Mesh(new THREE.SphereGeometry(3.4, 8, 6), lam("#f6f4ee")), 10, 12.5, 0); g.add(head);
   const beak = at(new THREE.Mesh(new THREE.BoxGeometry(5, 1.4, 3), lam("#e8902b")), 14, 12, 0); g.add(beak);
   const tail = at(new THREE.Mesh(new THREE.ConeGeometry(3, 6, 5), lam("#f6f4ee")), -11, 5, 0); tail.rotation.z = Math.PI / 2 + 0.5; g.add(tail);
+  compactModel(g, () => false);
   return g;
 }
 

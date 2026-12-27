@@ -193,6 +193,12 @@
     const sx0 = (cam.x - W / 2 / cam.s) * b.k, sy0 = (cam.y - H / 2 / cam.s) * b.k, sw = (W / cam.s) * b.k, sh = (H / cam.s) * b.k;
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0), cx1 = Math.min(b.img.width, sx0 + sw), cy1 = Math.min(b.img.height, sy0 + sh);
+    if (fmMap.eastX) {
+      // no box round Kerala: the sea runs on to the west and the next state to the east
+      const mid = ((fmMap.world.w * 0.98 * b.k - sx0) / sw) * W;
+      g.fillStyle = "#3f8eb5"; g.fillRect(0, 0, W, H);
+      if (mid < W) { g.fillStyle = "#cfc7ae"; g.fillRect(Math.max(0, mid), 0, W, H); }
+    }
     if (cx1 > cx0 && cy1 > cy0) g.drawImage(b.img, cx0, cy0, cx1 - cx0, cy1 - cy0, ((cx0 - sx0) / sw) * W, ((cy0 - sy0) / sh) * H, ((cx1 - cx0) / sw) * W, ((cy1 - cy0) / sh) * H);
     // the sharp layer, moved/scaled to where it belongs while you pan or zoom
     if (detail.s && detail.map === fmMap.id && wantDetail(b)) {
