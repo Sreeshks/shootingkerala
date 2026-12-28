@@ -16,7 +16,7 @@
   function start() {
     set(0.97, "കളിമുറ്റം ഒരുക്കുന്നു…", "Getting the courtyard ready");
     window.addEventListener("kali-ready", function () { set(1); setTimeout(api.done, 150); }, { once: true });
-    script("/socket.io/socket.io.js").then(function () { return script("/shared/map.js"); }).then(function () { return script("/mapdraw.js"); }).then(function () { return script("/maps-ui.js"); }).then(function () { return script("/client3d.js", true); }).then(function () { api.t = setTimeout(api.done, 15000); }).catch(fail);
+    script("/socket.io/socket.io.js").then(function () { return script("/shared/map.js"); }).then(function () { return script("/shared/story.js"); }).then(function () { return script("/mapdraw.js"); }).then(function () { return script("/maps-ui.js"); }).then(function () { return script("/client3d.js", true); }).then(function () { api.t = setTimeout(api.done, 15000); }).catch(fail);
   }
   function fail(e) { console.warn("boot:", e && e.message); say.textContent = "ഇന്റർനെറ്റ് കിട്ടുന്നില്ല"; sub.textContent = "Check your connection"; var b = document.getElementById("bootAgain"); b.style.display = "inline-block"; b.onclick = function () { location.reload(); }; }
   async function worker() {

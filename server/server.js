@@ -146,6 +146,7 @@ io.on("connection", (socket) => {
   socket.on("fly_board", (cb) => { if (typeof cb !== "function") return; cb(room && room.flyBoard ? room.flyBoard(socket.id) : { ok: false }); });
   socket.on("strike", (k, a) => { if (room && room.strike) room.strike(socket.id, String(k), a); });
   socket.on("chappal", (cb) => { const r = room && room.chappal ? room.chappal(socket.id) : { ok: false }; if (typeof cb === "function") cb(r); });
+  socket.on("story", (what, v, paid, cb) => { let r = { ok: false }; if (room && room.storyAct) r = what === "start" ? room.storyStart(socket.id, v, paid) : room.storyAct(socket.id, String(what)); if (typeof cb === "function") cb(r); });
   socket.on("pooram", (what, v, off, cb) => { const r = room && room.pooramAct ? room.pooramAct(socket.id, String(what), v, off) : { ok: false }; if (typeof cb === "function") cb(r); });
   socket.on("civ_down", () => { if (room && room.civDown) room.civDown(socket.id); });
   socket.on("civ_hit", () => { if (room && room.civHit) room.civHit(socket.id); });

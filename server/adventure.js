@@ -118,6 +118,7 @@ class AdventureRoom extends Room {
   }
 
   removePlayer(id) {
+    { const q = this.players.get(id); if (q && q.story) this.storyStop(q); }
     const p = this.players.get(id);
     if (p && p.car) this.toggleCar(p);
     super.removePlayer(id);
@@ -143,7 +144,7 @@ class AdventureRoom extends Room {
       return;
     }
     let best = null, bd = 90;
-    for (const c of this.cars) { if ((c.driver ? 1 : 0) + c.pax.length >= this.seatsOf(c) || (p.lv >= 300) !== (c.alt > 12 && !(SK.VEHICLES[c.veh] || {}).air)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
+    for (const c of this.cars) { if (c.chaseFor || (c.driver ? 1 : 0) + c.pax.length >= this.seatsOf(c) || (p.lv >= 300) !== (c.alt > 12 && !(SK.VEHICLES[c.veh] || {}).air)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
     if (!best) return;
     p.car = best.id; p.lv = 0;
     if (!best.driver) { best.driver = p.id; best.csAt = 0; } else best.pax.push(p.id);
@@ -331,7 +332,7 @@ class AdventureRoom extends Room {
   tick(dt) {
     const now = Date.now();
     if (now - (this.gatesAt || 0) > 400) { this.gatesAt = now; SK.gatesTick(this.map, now / 1000); }
-    if (this.phase === "playing") { this.pooramTick(now); this.landBlows(now); if (now - (this.trainHitAt || 0) > 90) { this.trainHitAt = now; this.trainHits(now); }
+    if (this.phase === "playing") { this.pooramTick(now); this.storyTick(dt, now); this.thugBullets(dt, now); this.landBlows(now); if (now - (this.trainHitAt || 0) > 90) { this.trainHitAt = now; this.trainHits(now); }
       for (const p of this.players.values()) { if (p.ch && (p.weapon !== "kai" || p.car || !p.alive)) p.ch = 0; if (p.lastHp > p.hp) p.hurtAt = now; if (p.alive && p.hp < C.MAX_HP && now - (p.hurtAt || 0) > 8000) { p.heal = (p.heal || 0) + dt * 6; if (p.heal >= 1) { p.heal -= 1; p.hp = Math.min(C.MAX_HP, p.hp + 1); } } p.lastHp = p.hp; } }
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
     if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
@@ -360,6 +361,7 @@ class AdventureRoom extends Room {
       if (p.jailUntil > 0 && now >= p.jailUntil) this.releaseJail(p, "time");
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (p.fly) { p.input.fire = false; this.flyTick(p, now); continue; }
+      if (p.story && p.story.said) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; }
       if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
       if (p.el != null) { const e = this.map.thrissur.elephants[p.el]; p.x = e.x; p.y = e.y; p.lv = 0; p.a = p.input.a; p.input.fire = false; continue; }
       if (p.sitChair != null) { if (p.input.mx || p.input.my) p.sitChair = null; else { const ch = this.map.chairs[p.sitChair]; p.x = ch.x; p.y = ch.y; p.a = ch.a; p.input.fire = false; continue; } }
@@ -555,6 +557,7 @@ class AdventureRoom extends Room {
       if (k === "throw") { p.ch = 0; p.chBack = now + 5000; this.bullets.push({ id: this.nextId++, owner: p.id, x: p.x + Math.cos(a) * 26, y: p.y + Math.sin(a) * 26, vx: Math.cos(a) * 650, vy: Math.sin(a) * 650, left: S.r, dmg: 20, kind: "chappal", boom: 0, slow: 0, knock: 10 }); continue; }
       let best = null, bd = S.r + C.PLAYER_R;
       for (const q of this.players.values()) { if (q === p || !q.alive || q.car || q.onTrain != null || q.fly || (q.lv || 0) !== (p.lv || 0)) continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d < bd && (dx * Math.cos(a) + dy * Math.sin(a)) > d * 0.5) { bd = d; best = q; } }
+      { const th = this.thugNear(p, a, bd); if (th) { this.thugHit(th.t, p, { dmg: S.dmg + 3, knock: S.knock + 6, vx: Math.cos(a), vy: Math.sin(a), k }, now); continue; } }
       if (best) { this.emit({ type: "ouch", id: best.id, by: p.id, k, x: Math.round(best.x), y: Math.round(best.y) }); this.damage(best, { owner: p.id, dmg: S.dmg, knock: S.knock, vx: Math.cos(a), vy: Math.sin(a) }, now); }
     }
     this.blows = left;
@@ -717,7 +720,7 @@ class AdventureRoom extends Room {
           cr.x += Math.cos(cr.a) * 205 * dt; cr.y += Math.sin(cr.a) * 205 * dt;
         } else if (now - (cr.biteAt || 0) > 4000) {
           cr.biteAt = now;
-          near.en = Math.max(20, near.en - 4);
+          if (!(near.story && near.story.said)) near.en = Math.max(20, near.en - 4);
           near.hp = Math.max(40, near.hp - 4);
           cr.scaredUntil = now + 7000;                 // one nip, then it runs off barking
           this.emit({ type: "dog_bite", id: near.id, x: cr.x, y: cr.y });
@@ -1113,7 +1116,7 @@ class AdventureRoom extends Room {
       portal = { g: pt.game, in: inRing.length, r: ready.length, me: this.portalReady.get(v.id) === pt.game ? 1 : 0 };
     }
     const now = Date.now();
-    return {
+    return this.storySnap({
       ...snap,
       portal,
       tx: v.taxi ? [Math.round(v.taxi.destX), Math.round(v.taxi.destY), v.taxi.name, v.taxi.pay] : null,
@@ -1122,9 +1125,10 @@ class AdventureRoom extends Room {
       pickups: snap.pickups.filter(([, x, y]) => Math.abs(x - v.x) < ADV.VIEW && Math.abs(y - v.y) < ADV.VIEW),
       found: [...v.found],
       job: v.job ? { k: v.job.kind, i: v.job.i, n: v.job.steps.length, x: v.job.steps[v.job.i].x, y: v.job.steps[v.job.i].y, r: v.job.steps[v.job.i].r, w: v.job.steps[v.job.i].work, pr: +v.job.prog.toFixed(2), lb: v.job.steps[v.job.i].label, end: v.job.ends ? v.job.ends - snap.t : 0 } : null,
-    };
+    }, v, now);
   }
 }
 
 require("./pooram.js")(AdventureRoom);
+require("./story.js")(AdventureRoom);
 module.exports = { AdventureRoom, ADV };

@@ -9,6 +9,7 @@ import { createStreetLife } from "./street3d.js";
 import { createHud } from "./hudedit.js";
 import { VOICES } from "./voicelines.js";
 import { pooramGame } from "./pooram.js";
+import { storyMode } from "./story.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
@@ -260,6 +261,7 @@ gameMenu.addEventListener("click", (e) => { if (e.target === gameMenu) closeGame
 $("#gmMap").onclick = () => { closeGameMenu(); $("#mapBtn").click(); };
 $("#gmFs").onclick = () => { closeGameMenu(); toggleFullscreen(); };
 $("#gmHelp").onclick = () => { closeGameMenu(); $("#helpBtn").click(); };
+$("#gmStory").onclick = () => { closeGameMenu(); if (story && curMode === "adventure") story.open(); };
 $("#gmHud").onclick = () => { closeGameMenu(); editHud(); };
 $("#gmCopy").onclick = () => $("#copyBtn").click();
 $("#gmSound").onclick = () => { muted = !muted; store.set("muted", muted); $("#gmSound").textContent = muted ? "🔇 Sound off" : "🔊 Sound on"; };
@@ -347,7 +349,7 @@ function bankCoins() {
 }
 
 function exitGame() {
-  bankCoins();
+  bankCoins(); if (story) story.clear();
   inGame = false;
   socket.emit("leave");
   if (document.pointerLockElement) document.exitPointerLock();
@@ -400,7 +402,7 @@ function toggleMap() {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
     landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
-    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : []), ...(MAP.metro ? MAP.metro.stations.map((q) => [q.x, q.y, "Ⓜ️"]) : []), ...(world.rail ? Array.from({ length: SK.RAIL.N }, (_, i) => { const q = SK.railPose(MAP, i, world.rail.sec), p = SK.railAt(MAP, q.s, q.side); return [p.x, p.y, "🚆"]; }) : [])] : null,
+    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.story && latest.story.k !== "evade" ? [[latest.story.x, latest.story.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : []), ...(MAP.metro ? MAP.metro.stations.map((q) => [q.x, q.y, "Ⓜ️"]) : []), ...(world.rail ? Array.from({ length: SK.RAIL.N }, (_, i) => { const q = SK.railPose(MAP, i, world.rail.sec), p = SK.railAt(MAP, q.s, q.side); return [p.x, p.y, "🚆"]; }) : [])] : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
@@ -577,6 +579,7 @@ function handleEvents(s) {
       case "discover":
         if (e.id === myId) { queueAnnounce(`📍 ${esc(e.name)} discovered!`, `${esc(e.ml)} · +20 coins · ${e.count}/${e.total} places`); sfx("kill"); pushFeed(`📍 You discovered <b>${esc(e.name)}</b>`, "me"); }
         break;
+      case "st_step": case "st_got": case "st_seen": case "st_chap": case "st_fail": case "st_done": case "th_strike": case "th_hit": if (story) story.event(e); break;
       case "pooram": case "pooram_win": case "pooram_pay": case "vedi": if (poo) poo.event(e); break;
       case "weather": {
         const wm = { clear: ["☀️ Clear Sky", "Sunny Kerala weather"], rain: ["🌧️ Mazha (Rain)", "Monsoon rain has started!"], mist: ["🌫️ Thanupp (Cool Mist)", "Cool misty breeze across Kerala"] }[e.w];
@@ -1982,6 +1985,7 @@ class Avatar {
   }
 
   // a blow, a flinch, or bending down for the chappal
+  strikeFace(a) { this.face = a; this.aimT = 0.3; }
   strike(k, a) { this.person.userData.strike = k; if (a != null) { this.face = a; this.aimT = 2.2; } }
   // hit by a train: through the air, down on the back, and up again if still alive
   tumble(dt) {
@@ -2206,6 +2210,7 @@ function strikeNow(k) {
   // aim help: the nearest person in front of the camera takes the blow
   let a = view.yaw, ped = street ? street.aim(me.x, me.y, a, R) : null, bd = ped ? Math.hypot(ped.x - me.x, ped.z - me.y) : R, tx = ped && ped.x, ty = ped && ped.z;
   for (const q of latest.players) { if (q.id === myId || !q.al || q.cr || q.tn != null) continue; const dx = q.x - me.x, dy = q.y - me.y, d = Math.hypot(dx, dy); if (d < bd && dx * Math.cos(a) + dy * Math.sin(a) > d * 0.35) { bd = d; tx = q.x; ty = q.y; ped = null; } }
+  for (const q of latest.th || []) { if (q[4] <= 0) continue; const dx = q[1] - me.x, dy = q[2] - me.y, d = Math.hypot(dx, dy); if (d < bd && dx * Math.cos(a) + dy * Math.sin(a) > d * 0.2) { bd = d; tx = q[1]; ty = q[2]; ped = null; } }
   if (tx != null) a = Math.atan2(ty - me.y, tx - me.x); socket.emit("strike", k, +a.toFixed(3)); const av = avatars.get(myId); if (av) av.strike(k, a); sfx("swish");
   setTimeout(() => {
     if (!inGame || !street) return; const land = () => { const h = !ped ? null : T ? ped.live && street.strike(ped.x - Math.cos(a) * 30, ped.z - Math.sin(a) * 30, a, 60, 1.5, true) : street.strike(me.x, me.y, a, R, S.dmg / 9, k === "chap"); if (!h) return; sfx(k === "slap" || k === "chap" || T ? "slap" : "punch", h.x, h.z); comic(h.x, h.z, HITS[Math.floor(Math.random() * HITS.length)]); shake = Math.max(shake, h.down ? 6 : 3); hitMarker(); if (navigator.vibrate && isTouch) navigator.vibrate(h.down ? 45 : 18); if (h.down) socket.emit("civ_down"); };
@@ -2252,6 +2257,8 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 addEventListener("keydown", (e) => {
   if (!inGame) return;
   if (chatOpen) return;
+  if (curMode === "adventure" && !hud.open && story && !(e.repeat) && story.key(e.code)) { e.preventDefault(); audioInit(); return; }
+  if (story && story.talking) { e.preventDefault(); return; }
   if (curMode === "adventure" && !hud.open && $("#storeUi").classList.contains("hidden") && !e.repeat && poo && poo.key(e.code)) { e.preventDefault(); audioInit(); return; }
   if (curMode === "adventure" && (e.code === "Enter" || e.code === "KeyT") && $("#storeUi").classList.contains("hidden")) { e.preventDefault(); openChat(); return; }
   if (BOARD[curMode]) {
@@ -2299,6 +2306,7 @@ cv.addEventListener("mousedown", (e) => {
   audioInit();
   if (curMode === "race" || BOARD[curMode]) return;
   if (document.pointerLockElement !== cv) { cv.requestPointerLock?.(); return; }
+  if (story && story.talking) { story.click(); return; }
   if (e.button === 0) { mouseDown = true; if (poo) poo.tap(); }
   if (e.button === 2 && curMode === "adventure") second();
 });
@@ -2413,7 +2421,7 @@ function ticketPrompt(m, k) {
   return false;
 }
 function pressE() {
-  if (curMode === "adventure" && actKind === "pooram" && actStore) { audioInit(); actStore(); return; }
+  if (curMode === "adventure" && (actKind === "pooram" || actKind === "story") && actStore) { audioInit(); actStore(); return; }
   if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
   if (curMode === "adventure" && actKind === "garage" && actStore) {
     socket.emit("garage", vehicle || "jeep", (r) => { if (r && r.ok) pushFeed(`🚙 Spawned ${r.veh} at your home!`, "me"); });
@@ -2525,6 +2533,7 @@ function readInput() {
   const hit = raycaster.intersectObjects(aimTargets(), false)[0];
   const target = hit ? hit.point : camera.position.clone().addScaledVector(camDir, 2000);
   if (Math.hypot(target.x - me.x, target.z - me.y) > 40) a = Math.atan2(target.z - me.y, target.x - me.x);
+  if (story && story.talking) return { mx: 0, my: 0, a, fire: false };
   const fire = isTouch ? touchIn.fire : mouseDown && document.pointerLockElement === cv;
   return { mx, my, a, fire };
 }
@@ -2539,6 +2548,7 @@ const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), camRay = ne
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), lookDir = new THREE.Vector3();
 const meFloor = () => (MAP.floorAt ? MAP.floorAt({ x: me.x, y: me.y, lv: me.lv }) : null);
 function updateCamera(dt) {
+  if (story && story.talking && curMode === "adventure" && story.camera(camera, dt)) { placeSun(me.x, me.y); return; }
   if (curMode === "adventure" && rideCamera(latest && latest.players.find((p) => p.id === myId))) return;
   const swim = SK.inWater(MAP, me.x, me.y);
   const cyw = Math.cos(view.yaw), syw = Math.sin(view.yaw);
@@ -2745,6 +2755,7 @@ function renderCars(dt, myCarId) {
 let actKind = null, actStore = null;
 function nearest(list, r, pos) { let best = null, bd = r; for (const o of list || []) { const q = pos ? pos(o) : o, d = Math.hypot(q.x - me.x, q.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
 function carPrompt() {
+  { const q = curMode === "adventure" && story && story.prompt(k); if (q) { actKind = q[2] ? "story" : null; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
   { const q = curMode === "adventure" && poo && poo.prompt(k); if (q) { actKind = "pooram"; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
   $("#carTip").classList.remove("travel");
   actKind = null; actStore = null;
@@ -3411,9 +3422,8 @@ window.addEventListener("loadout-change", () => {
 $("#jhQuit").onclick = () => { socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: view.yaw, jq: 1 }); };
 
 function updateJobHud(mine) {
-  const j = latest.job;
-  $("#jobHud").classList.toggle("hidden", !j);
-  jobBeam.visible = !!j;
+  const j = latest.job, sj = !j && latest.story; $("#jobHud").classList.toggle("hidden", !j);
+  jobBeam.visible = !!j || !!(sj && sj.k !== "evade" && sj.k !== "fight" && !story?.talking); if (sj) { jobBeam.position.set(sj.x, SK.heightAt(MAP, sj.x, sj.y), sj.y); jobBeam.children[0].material.opacity = 0.22 + Math.sin(performance.now() / 260) * 0.1; }
   if (!j) return;
   const J = SK.JOBS[j.k];
   const d = Math.hypot(j.x - me.x, j.y - me.y);
@@ -3585,6 +3595,8 @@ function jetSound(v) {
   if (!jet) { if (v < 0.02 || !actx) return; const n = actx.sampleRate * 3, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 5 * Math.min(1, i / 4000, (n - i) / 4000) + Math.sin(i * 0.19) * 0.02; } const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; const f = actx.createBiquadFilter(); f.type = "lowpass"; const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start(); jet = { f, g }; }
   const t = actx.currentTime; jet.g.gain.setTargetAtTime(Math.min(0.5, v * 0.55), t, 0.25); jet.f.frequency.setTargetAtTime(300 + v * 2600, t, 0.3);
 }
+let story = null;
+function makeStory() { story = storyMode({ socket, isTouch, scene, store, sfx, pushFeed, esc, $, speak: speakMl, map: () => MAP, myId: () => myId, avatar: () => avatars.get(myId), comic: (x, y) => comic(x, y, HITS[Math.floor(Math.random() * HITS.length)]), hitMarker: (down) => { hitMarker(); shake = Math.max(shake, down ? 6 : 3); if (isTouch && navigator.vibrate) navigator.vibrate(down ? 45 : 18); }, saved: () => account.push(true) }); }
 let poo = null, pooMap = null, pooNight = false;
 function makePoo() {
   poo = pooramGame({ socket, isTouch, scene, sfx, $, pushFeed, announce: queueAnnounce, map: () => MAP, myId: () => myId, serverNow: () => Date.now() + (clockOffset || 0), night: () => pooNight, look: (a) => { view.yaw = a; view.pitch = 0.12; }, ratio: () => renderer.getPixelRatio(),
@@ -3669,6 +3681,8 @@ function updateWeatherFx(dt) {
       if (t > 480) { scene.remove(B.g); B.g.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); updateWeatherFx.bolt = null; }
     }
   }
+  // the story
+  if (curMode === "adventure") { if (!story) makeStory(); const mn = latest && latest.players.find((p) => p.id === myId); story.frame(dt, mn && mn.cr && myDrive.ready ? myDrive : me, mn, latest, performance.now()); }
   // Thrissur Pooram
   if (MAP.thrissur && curMode === "adventure") { if (!poo) makePoo(); if (pooMap !== worldGroup) { pooMap = worldGroup; poo.setMap(MAP); } pooNight = isNight; const mn = latest && latest.players.find((p) => p.id === myId); poo.frame(dt, mn && mn.cr && myDrive.ready ? myDrive : me, mn, latest && latest.pm, performance.now()); }
   (updateWeatherFx.skyC ||= new THREE.Color()).set(cfg.sky);
@@ -3777,7 +3791,7 @@ function helpFor(mode) {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
     zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
-    adventure: [["Thrissur Pooram", k("J") + " go there · " + k("Space") + " drum · " + k("1") + "–" + k("5") + " umbrellas"], ["Walk", k("W") + k("A") + k("S") + k("D")], ["Run", "Hold " + k("Shift")], ["Fight (free hands)", "Click: punch, slap, kick · right-click: slap · " + k("Z") + " kick"], ["Chappal", k("C") + " take it off or put it on · click to hit · right-click to throw"], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    adventure: [["Thrissur Pooram", k("J") + " go there · " + k("Space") + " drum · " + k("1") + "–" + k("5") + " umbrellas"], ["Walk", k("W") + k("A") + k("S") + k("D")], ["Story mode", k("L")], ["Run", "Hold " + k("Shift")], ["Fight (free hands)", "Click: punch, slap, kick · right-click: slap · " + k("Z") + " kick"], ["Chappal", k("C") + " take it off or put it on · click to hit · right-click to throw"], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
     police: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse"], ["Steal / jeep in & out", k("E")], ["Whistle (police) · Sprint (thief)", k("Q") + " or click"], ["Drive", k("W") + k("S") + " gas/brake, " + k("A") + k("D") + " steer"], ["Scoreboard", k("Tab")], ["Map", k("M")]],
     kutti: [["Aim (batting)", k("A") + " " + k("D") + " or drag"], ["Pop, then hit", k("Space") + " when the meter is high, " + k("Space") + " again in the air"], ["Run (fielding)", k("W") + k("A") + k("S") + k("D") + " or click a spot on the field"], ["Catch", "Be under the kutti when it lands"], ["Sound on/off", k("N")]],
     vallam: [["Row (thuzha)", k("Space") + " or click, on every drum beat"], ["Timing", "Tap when the shrinking ring meets the circle"], ["Together", "When your whole crew is on time, the boat surges"], ["Don't splash", "Extra taps between beats spoil the stroke"], ["Sound on/off", k("N")]],
@@ -3793,7 +3807,7 @@ function helpFor(mode) {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
     zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
-    adventure: [["Thrissur Pooram", "Every second evening: tap പോകാം, then drum, climb an elephant, light rockets"], ["Walk", "Left stick"], ["Run", "Push the stick right out. Slide it far up to keep running"], ["Fight (free hands)", "👊 punch, slap, kick · 🖐️ slap"], ["Chappal", "🩴 take it off or put it on · 🎯 throw it"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    adventure: [["Thrissur Pooram", "Every second evening: tap പോകാം, then drum, climb an elephant, light rockets"], ["Walk", "Left stick"], ["Story mode", "The green card on the left, or ☰ → Story"], ["Run", "Push the stick right out. Slide it far up to keep running"], ["Fight (free hands)", "👊 punch, slap, kick · 🖐️ slap"], ["Chappal", "🩴 take it off or put it on · 🎯 throw it"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
     police: [["Move", "Left stick"], ["Look", "Drag on the right side"], ["Steal / jeep", "The action button"], ["Whistle / Sprint", "The big button"], ["Drive", "◀ ▶ GAS BRAKE"]],
     kutti: [["Aim", "Drag left or right"], ["Pop, then hit", "Tap POP when the meter is high, then ADI in the air"], ["Field", "Tap a spot to run there; be under the kutti to catch"]],
     vallam: [["Row", "Tap THUZHA (or anywhere) on every drum beat"], ["Timing", "When the ring meets the circle"], ["Together", "Your whole crew on time = faster"]],
@@ -4034,8 +4048,8 @@ function drawLocalMinimap() {
   const icon = (x, y, t) => { const lx = (x - x0) * k, ly = (y - y0) * k; if (lx > -10 && lx < 190 && ly > -10 && ly < 130) mmx.fillText(t, lx, ly + 4); };
   for (const s of MAP.stores || []) icon(s.x, s.y, { kada: "🛒", station: "🚆", metro: "Ⓜ️", airport: "✈️", guns: "🔫" }[s.kind] || "☕");
   for (const j of MAP.jobs || []) icon(j.x, j.y, SK.JOBS[j.kind].emoji);
-  if (latest.job) {
-    const j = latest.job, lx = (j.x - x0) * k, ly = (j.y - y0) * k;
+  if (latest.job || latest.story) {
+    const j = latest.job || latest.story, lx = (j.x - x0) * k, ly = (j.y - y0) * k;
     if (lx > 0 && lx < 180 && ly > 0 && ly < 120) { mmx.font = "14px serif"; mmx.fillText("🎯", lx, ly + 5); mmx.font = "10px serif"; }
     else { // arrow on the edge pointing to the target
       const a = Math.atan2(ly - 40, lx - 90), ex = 90 + Math.cos(a) * 80, ey = 40 + Math.sin(a) * 50;
