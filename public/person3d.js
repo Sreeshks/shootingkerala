@@ -1,10 +1,11 @@
 /* Player characters (with shop outfits) and the weapon models. Everything faces +x. */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { lookFor, attachHuman, ready, humanSeat, humanStep } from "./human3d.js";
 
 const SK = window.SK;
 const mats = new Map();
-const mat = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
+const mat = (c = "#c9c2b4") => { if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: c })); return mats.get(c); };
 const SKIN = "#8d5a3b";
 const shade = (m) => { m.castShadow = true; return m; };
 
@@ -69,19 +70,38 @@ const SHIRTS = new Set(["police", "gulf", "groom", "fisher", "kasavu", "chef", "
 // street looks for people who walk the towns (not in the shop): men in shirt & mundu, trousers,
 // women in saree or churidar
 export const STREET_LOOKS = [
-  { id: "s_shirtmundu", top: "#7fa7d6", bottom: "#f4f1e6", border: "#c9962b", shirt: true },
-  { id: "s_shirtmundu2", top: "#e6d3a8", bottom: "#f4f1e6", border: "#c9962b", shirt: true },
-  { id: "s_pants", top: "#ffffff", bottom: "#2f3440", shirt: true, pants: true },
-  { id: "s_pants2", top: "#b04a4a", bottom: "#4a4a52", shirt: true, pants: true },
-  { id: "s_lungi", top: "#f4f1e6", bottom: "#2f7a5a", check: "#1a4a36", border: "#1a4a36" },
-  { id: "s_saree", female: true, top: "#c8302a", bottom: "#f3d27a", border: "#c8302a", saree: true },
-  { id: "s_saree2", female: true, top: "#2a5fa8", bottom: "#7fb8e6", border: "#e0b23a", saree: true },
-  { id: "s_kasavu", female: true, top: "#e0b23a", bottom: "#fbf6e6", border: "#e0b23a", saree: true },
-  { id: "s_churidar", female: true, top: "#e07ab0", bottom: "#f4e6ee", dupatta: "#fbd3e6", churidar: true },
-  { id: "s_churidar2", female: true, top: "#3a9a8a", bottom: "#e6f2ee", dupatta: "#f2c12e", churidar: true },
+  { id: "s1", model: "m_mundu", top: "#7fa7d6", bottom: "#f4f1e6" }, { id: "s2", model: "m_mundu", top: "#e6d3a8", bottom: "#f4f1e6" },
+  { id: "s3", model: "m_mundu2", top: "#9fc3a5", bottom: "#2f5f8a" }, { id: "s4", model: "m_mundu2", top: "#f2efe6", bottom: "#2f7a5a" },
+  { id: "s5", model: "m_shirt" }, { id: "s6", model: "m_shirt", top: "#f2f2f0" }, { id: "s7", model: "m_shirt", top: "#8c3b3b", bottom: "#33363f" },
+  { id: "s8", model: "m_casual" }, { id: "s9", model: "m_polo" }, { id: "s10", model: "m_kurta" },
+  { id: "w1", female: true, model: "f_saree", top: "#8c1f2c", bottom: "#c98a2a" }, { id: "w2", female: true, model: "f_saree", top: "#1f4a86", bottom: "#4f8fc0" },
+  { id: "w3", female: true, model: "f_saree", top: "#b8892e", bottom: "#fbf6e6" }, { id: "w4", female: true, model: "f_saree", top: "#2f6b45", bottom: "#d9b84a" },
+  { id: "w5", female: true, model: "f_churidar" }, { id: "w6", female: true, model: "f_churidar", top: "#3a8f86", bottom: "#3a8f86" },
+  { id: "w7", female: true, model: "f_kurti" }, { id: "w8", female: true, model: "f_kurti", top: "#c8692a" }, { id: "w9", female: true, model: "f_tee" },
 ];
 
+// A realistic body where there is one for the outfit; costumes (Theyyam, Kathakali, Pulikali...)
+// keep their hand-built look. Until the files arrive the hand-built person stands in.
 export function buildPerson(outfitId, color, glasses, opts = {}) {
+  const o = typeof outfitId === "object" ? outfitId : (SK.OUTFITS[outfitId] || SK.OUTFITS.mundu);
+  let h = 7; for (const ch of String(color) + (o.id || "") + (opts.seed || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const look = opts.plain ? null : lookFor(o, h % 97);
+  if (!look) return buildFigure(outfitId, color, glasses, opts);
+  const own = SK.parseExtras(glasses).length || o.headload || o.toque;
+  const g = ready(look.model, opts.hi) && !own ? new THREE.Group() : buildFigure(outfitId, color, glasses, opts);
+  if (own) {
+    const hx = new THREE.Group(), tx = new THREE.Group();
+    for (const m of g.userData.headExtras || []) hx.add(m.clone()); for (const m of g.userData.bodyExtras || []) tx.add(m.clone());
+    g.userData.extras = hx; g.userData.torsoExtras = tx;
+  }
+  g.userData.look = look;
+  // the band that marks the seeker or your team
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 2, 18), mat("#d6362b")); band.visible = false; band.position.set(0.8, look.model[0] === "f" ? 84 : 88, 0);
+g.add(band); g.userData.band = band; g.userData.humanKeep = [band];
+  attachHuman(g, look, opts);
+  return g;
+}
+function buildFigure(outfitId, color, glasses, opts = {}) {
   const o = typeof outfitId === "object" ? outfitId : (SK.OUTFITS[outfitId] || SK.OUTFITS.mundu);
   const female = !!(o.female || opts.female);
   const g = new THREE.Group();
@@ -295,6 +315,7 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
   if (o.headband) hs(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 5, 16), mat(color)), 0, 84);
   // accessories from the Extras tab
   const ex = new Set(SK.parseExtras(glasses));
+  const hx0 = headSpace.children.length;
   const hatY = o.toque ? 118 : o.crown ? 110 : o.headload ? 104 : o.cap ? 92 : 87;
   const put = (gm, c, x, y, z = 0) => hs(new THREE.Mesh(gm, mat(c)), x, y, z);
   if (ex.has("glasses")) { put(new THREE.BoxGeometry(1.6, 3.6, 15), "#111", 9.4, 80); put(new THREE.BoxGeometry(1, 0.8, 18), "#111", 8.8, 81.4); }
@@ -305,6 +326,8 @@ export function buildPerson(outfitId, color, glasses, opts = {}) {
   if (ex.has("kuda")) { put(new THREE.SphereGeometry(26, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2.6), "#d62839", 0, hatY + 6); put(new THREE.SphereGeometry(26.3, 16, 6, 0, Math.PI * 2, Math.PI / 4, Math.PI / 30), "#f2c12e", 0, hatY + 6); put(new THREE.CylinderGeometry(1, 1, 16, 6), "#2b2b2b", 0, hatY + 2); put(new THREE.CylinderGeometry(11.3, 11.3, 2, 14), "#2b2b2b", 0, hatY - 4); }
   if (ex.has("mullappoo")) { for (let i = 0; i < 9; i++) { const a = -1.2 + (i / 8) * 2.4; put(new THREE.SphereGeometry(2.1, 6, 5), "#fffdf2", -10.5 + Math.abs(a) * 1.5, 82 - Math.abs(a) * 4, Math.sin(a) * 9); } }
   if (ex.has("rudraksham")) { for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; const b = new THREE.Mesh(new THREE.SphereGeometry(1.5, 6, 5), mat("#5a2a12")); b.position.set(Math.cos(a) * 8 + 1, 25.5 - (Math.cos(a) > 0 ? Math.cos(a) * 8 : 0), Math.sin(a) * 10.5); torso.add(b); } }
+  g.userData.headExtras = headSpace.children.slice(hx0);
+  if (o.headload || o.toque) g.userData.headExtras.push(...headSpace.children.slice(0, hx0).filter((m) => m.position.y > 13));
   const bird = (z, body, headC, beak, extra) => {
     const bg = new THREE.Group(); bg.position.set(-1, HIP_Y + 30, z); g.add(bg);
     const add2 = (gm, c, x, y) => { const m = new THREE.Mesh(gm, mat(c)); m.position.set(x, y, 0); bg.add(m); return m; };
@@ -358,6 +381,17 @@ export function compactModel(root, skip = () => false) {
       parent.add(m);
     }
   }
+  // painted panels, glass and the like: every part of one material in a joint becomes one mesh
+  for (const parent of groups) {
+    const by = new Map();
+    for (const c of parent.children) if (c.isMesh && !c.isSkinnedMesh && !c.children.length && !c.userData.keep && !skip(c) && c.material && (c.material.isMeshStandardMaterial || c.material.isMeshPhongMaterial) && !c.material.map) { const k = c.material.uuid; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
+    for (const list of by.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((c) => { c.updateMatrix(); const gm = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(); for (const k of Object.keys(gm.attributes)) if (k !== "position" && k !== "normal") gm.deleteAttribute(k); if (!gm.attributes.normal) gm.computeVertexNormals(); return gm.applyMatrix4(c.matrix); });
+      const m = new THREE.Mesh(mergeGeometries(geos, false), list[0].material); geos.forEach((x) => x.dispose()); m.castShadow = list.some((c) => c.castShadow); m.receiveShadow = true; m.userData.compact = true;
+      for (const c of list) parent.remove(c); parent.add(m);
+    }
+  }
   return root;
 }
 
@@ -389,7 +423,8 @@ function poseRig(r, phase, amt, armed) {
   }
 }
 // sitting on a seat with hands forward on handlebars/steering; the mundu now covers the thighs
-export function seatPerson(person) {
+export function seatPerson(person, opts = {}) {
+  if (person && person.userData.look) humanSeat(person, opts);
   const r = person && person.userData.rig;
   if (!r) return;
   r.seated = true;
@@ -403,6 +438,7 @@ export function seatPerson(person) {
 }
 // palms joined at the chest, head a little bowed (thozhal)
 export function prayPose(person) {
+  if (person && person.userData.human) { person.userData.praying = true; return; }
   const r = person && person.userData.rig;
   if (!r) return;
   r.armR.rotation.set(0.55, 0, 0.42); r.armL.rotation.set(-0.55, 0, 0.42);
@@ -410,7 +446,8 @@ export function prayPose(person) {
   r.legL.rotation.set(0, 0, 0); r.legR.rotation.set(0, 0, 0); r.kneeL.rotation.set(0, 0, -0.04); r.kneeR.rotation.set(0, 0, -0.04);
   r.head.rotation.z = -0.22; r.torso.rotation.set(0, 0, -0.05);
 }
-export function animatePerson(person, phase, moving, armed, dt) {
+export function animatePerson(person, phase, moving, armed, dt, act) {
+  if (person && person.userData.human) { humanStep(person, phase, moving, armed, dt, act); return; }
   const r = person && person.userData.rig;
   if (!r || r.seated) return;
   r.head.rotation.z = 0; r.torso.rotation.z = 0;

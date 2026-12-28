@@ -1,6 +1,6 @@
 /* Shop: buy guns, traditional dress and extras with coins. Shows a rotating 3D preview. */
 import * as THREE from "three";
-import { buildPerson, buildGun } from "./person3d.js";
+import { buildPerson, animatePerson, buildGun } from "./person3d.js";
 
 const SK = window.SK;
 const $ = (s) => document.querySelector(s);
@@ -168,6 +168,7 @@ function setupPreview() {
   cv.addEventListener("pointermove", (e) => { if (dragX != null && figure) { figure.rotation.y += (e.clientX - dragX) * 0.02; dragX = e.clientX; } });
   cv.addEventListener("pointerup", () => (dragX = null));
 }
+let who = null;
 function rebuildPreview() {
   if (!renderer) return;
   if (figure) scene.remove(figure);
@@ -175,7 +176,7 @@ function rebuildPreview() {
   const color = "#e63946";
   const tryOn = previewX && !eq.x.includes(previewX) ? (() => { const keep = eq.x.filter((x) => SK.EXTRAS[x].slot !== SK.EXTRAS[previewX].slot); return [...keep, previewX]; })() : eq.x;
   const oc = String(store.get("oc", "") || ""), O = SK.OUTFITS[previewO || eq.o] || SK.OUTFITS.mundu, [ct, cb] = oc.split(",");
-  figure.add(buildPerson(oc && !previewO ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : previewO || eq.o, color, extrasStr(tryOn)));
+  figure.add(who = buildPerson(oc && !previewO ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : previewO || eq.o, color, extrasStr(tryOn), { hi: true }));
   figure.add(buildGun(previewW || eq.w));
   figure.rotation.y = spin;
   scene.add(figure);
@@ -185,6 +186,7 @@ function loop() {
   const cv = $("#shopCanvas"), w = cv.clientWidth, h = cv.clientHeight;
   if (cv.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   if (figure) { figure.rotation.y += 0.008; spin = figure.rotation.y; }
+  if (who && who.userData.human) animatePerson(who, 0, false, true, 1 / 60);     // holding the gun
   renderer.render(scene, camera);
 }
 

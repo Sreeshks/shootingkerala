@@ -2,6 +2,7 @@
    full Pooram dress with nettipattam, bells and riders holding the muthukuda), street dogs, cows,
    and the zoo's tiger, lion, deer and peacock. Everything faces +x. */
 import * as THREE from "three";
+import { attachBeast } from "./beast3d.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildPerson, seatPerson } from "./person3d.js";
 
@@ -119,9 +120,9 @@ export function buildElephant(opts = {}) {
     const umb = opts.umbrella || "#e0182a";
     const riders = [[30, "kuda"], [0, "aalavattam"], [-30, "venchamaram"]].slice(0, opts.riders || 3);
     for (const [x, what] of riders) {
-      const r = buildPerson("mundu", "#f2c12e", "", { seat: true }); seatPerson(r);
+      const r = buildPerson("mundu", "#f2c12e", "", { seat: true });
       r.scale.setScalar(0.92); r.position.set(x - 2, H + 20 - 40, 0); r.rotation.y = 0;
-      const rig = r.userData.rig; rig.armR.rotation.set(0.1, 0, Math.PI - 0.25); rig.armL.rotation.set(-0.1, 0, Math.PI - 0.25); rig.elbowL.rotation.set(0, 0, 0.1); rig.elbowR.rotation.set(0, 0, 0.1);
+seatPerson(r, { up: true, wheel: null });
       g.add(r);
       const top = new THREE.Group(); top.position.set(x + 2, H + 20 + 72, 0); g.add(top);
       if (what === "kuda") {
@@ -280,6 +281,9 @@ export function buildAnimal(kind, id = 0, opts = {}) {
   const g = pick(kind, id, opts);
   // parts that move on their own stay separate when the model is merged
   for (const k of ["tail", "trunk"]) if (g.userData[k]) g.userData[k].userData.keep = true;
+  const n = Math.abs(Number(id) || String(id).length * 7 + (String(id).charCodeAt(0) || 0));
+  const real = kind === "dog" ? ["dog" + (n % 2), 1] : kind === "cow" ? [["cow0", "cow1", "goat0", "goat1"][n % 4], 1] : kind === "deer" ? ["deer", 1.05] : kind === "hen" ? [n % 4 ? "hen" : "rooster", 1.1] : null;
+  if (real) attachBeast(g, real[0], real[1]);
   return g;
 }
 function pick(kind, id, opts) {
@@ -296,6 +300,7 @@ function pick(kind, id, opts) {
 
 // walk cycle for four legs (left-fore, right-hind, right-fore, left-hind), tail wag, ear flap
 export function animateAnimal(g, t, moving, amt = 1) {
+  if (g.userData.beast) { g.userData.beast.update(t, moving, amt); return; }
   const legs = g.userData.legs || [];
   const a = moving ? amt : 0;
   const offs = legs.length === 4 ? [0, Math.PI, Math.PI * 1.5, Math.PI * 0.5] : [0, Math.PI];

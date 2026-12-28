@@ -14,7 +14,7 @@ const mats = new Map();
 const lam = (c) => { if (!mats.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c }); m.userData.shared = true; mats.set(c, m); } return mats.get(c); };
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 const SH = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
-const gold = new THREE.MeshPhongMaterial({ color: "#d9a838", specular: "#fff1c0", shininess: 90 }); gold.userData.shared = true;
+const gold = new THREE.MeshStandardMaterial({ color: "#d9a838", metalness: 0.95, roughness: 0.3, envMapIntensity: 1.7 }); gold.userData.shared = true;
 
 let stoneMats = null;
 function stone(kind, ctx) {

@@ -6,11 +6,11 @@
    Shoot one and they fall; everyone around runs away screaming. */
 import * as THREE from "three";
 import { buildPerson, animatePerson, STREET_LOOKS } from "./person3d.js";
-import { buildVehicle } from "./vehicles3d.js";
+import { buildVehicle, TOWN_SIZE } from "./vehicles3d.js";
 
 const TOWEL = ["#d6362b", "#2f7fd0", "#3fae4a", "#f2c12e", "#9b59b6", "#e67e22", "#1abc9c", "#ffffff"];
 const VEH = [["auto", 0.3, 300], ["car", 0.22, 360], ["bus", 0.14, 250], ["bike", 0.14, 380], ["scooty", 0.1, 320], ["jeep", 0.1, 340]];
-const VCOL = ["#d6362b", "#2f7fd0", "#3fae4a", "#f2c12e", "#222222", "#e67e22"];
+const VCOL = ["#a81c22", "#d9dde0", "#24486e", "#6d747a", "#e7e3da", "#1f5f56", "#8a2f1c", "#23262a"];
 
 // what people shout
 export const LINES = {
@@ -114,7 +114,7 @@ export function createStreetLife(scene, opts) {
     } else if (nh) {
       const { s } = project(me.x, me.y), q = at(s + (rr() < 0.5 ? -1 : 1) * (500 + rr() * 900), {});
       const side = rr() < 0.5 ? -1 : 1;
-      p.x = q.x + q.tz * side * -62; p.z = q.z + q.tx * side * 62; p.ux = q.tx; p.uz = q.tz;
+      p.x = q.x + q.tz * side * -78; p.z = q.z + q.tx * side * 78; p.ux = q.tx; p.uz = q.tz;
     } else return false;
     // spread out: not in a bunch with others already there
     if (peds.some((o) => o !== p && o.live && Math.hypot(o.x - p.x, o.z - p.z) < 170)) { p.live = false; return false; }
@@ -137,7 +137,7 @@ export function createStreetLife(scene, opts) {
     let k = rr(), pickV = VEH[0];
     for (const v of VEH) { if (k < v[1]) { pickV = v; break; } k -= v[1]; }
     const mesh = buildVehicle(pickV[0], VCOL[Math.floor(rr() * VCOL.length)]);
-    root.add(mesh);
+    mesh.scale.setScalar(TOWN_SIZE[pickV[0]] || 1); root.add(mesh);
     return { mesh, kind: pickV[0], max: pickV[2] * (0.85 + rr() * 0.3), v: 0, s: 0, dir: 1, live: false, honkAt: 0, off: 0, spin: 0, yaw: 0, stunned: 0, x: 0, z: 0 };
   }
   function placeCar(c, meS, others) {
@@ -254,15 +254,15 @@ export function createStreetLife(scene, opts) {
       if (!c.live || Math.abs(c.s - meS) > 3200) { if (!placeCar(c, meS, cars)) { c.mesh.visible = false; continue; } }
       at(c.s, P);
       const hx = P.tx * c.dir, hz = P.tz * c.dir, lx = hz, lz = -hx;   // heading and its left side
-      const lane = (c.kind === "bus" ? 22 : 19) + c.off;
+      const lane = (c.kind === "bus" ? 32 : 28) + c.off;
       const x = P.x + lx * lane, z = P.z + lz * lane;
       let gap = Infinity;
       for (const q of tmpBlock) {
         const dx = q.x - x, dz = q.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz);
-        if (fwd > 0 && fwd < 260 && side < 34) gap = Math.min(gap, fwd);
+        if (fwd > 0 && fwd < 260 && side < 40) gap = Math.min(gap, fwd - (c.kind === "bus" ? 60 : 20));
       }
-      if (drive) { const dx = drive.x - x, dz = drive.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz); if (fwd > 0 && fwd < 300 && side < 46) gap = Math.min(gap, fwd); }
-      for (const o of cars) if (o !== c && o.live && o.dir === c.dir) { const f = (o.s - c.s) * c.dir; if (f > 0 && f < 300) gap = Math.min(gap, f - (o.kind === "bus" ? 70 : 40)); }
+      if (drive) { const dx = drive.x - x, dz = drive.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz); if (fwd > 0 && fwd < 300 && side < 52) gap = Math.min(gap, fwd - (c.kind === "bus" ? 90 : 50)); }
+      for (const o of cars) if (o !== c && o.live && o.dir === c.dir) { const f = (o.s - c.s) * c.dir; if (f > 0 && f < 300) gap = Math.min(gap, f - (o.kind === "bus" ? 130 : 60) - (c.kind === "bus" ? 60 : 0)); }
       if (c.stunned > 0) { c.stunned -= dt; gap = 0; }
       const want = gap < 70 ? 0 : gap < 220 ? c.max * (gap - 70) / 150 : c.max;
       c.v += Math.max(-520 * dt, Math.min(260 * dt, want - c.v));
@@ -270,7 +270,7 @@ export function createStreetLife(scene, opts) {
       c.s += c.v * dt * c.dir;
       // crashes with my vehicle: both get shoved, the other driver gets out of his mind
       if (drive) {
-        const dx = x - drive.x, dz = z - drive.y, d = Math.hypot(dx, dz), R = (drive.r || 40) + (c.kind === "bus" ? 60 : 34);
+        const dx = x - drive.x, dz = z - drive.y, d = Math.hypot(dx, dz), R = (drive.r || 40) + (c.kind === "bus" ? 80 : 44);
         if (d < R && d > 0.01) {
           const imp = Math.abs(drive.s || 0) + c.v;
           c.off += (dx * lx + dz * lz) / d * (R - d) * 0.6;

@@ -1318,3 +1318,7 @@ body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-p
 @media (max-height: 520px) { .lb-stage { grid-template-columns: minmax(150px, 1fr) minmax(0, 1.5fr); min-height: calc(100% - 52px); gap: 8px; margin-bottom: 8px; } .lb-more { padding: 7px; font-size: 0.8rem; } .lb-dress { font-size: 0.7rem; padding: 4px 10px; bottom: 6px; } .lb-feat .g-card:first-child .g-em { font-size: 1.6rem; } .lb-feat .g-card:first-child b { font-size: 1rem; } }
 
 .lb-feat .g-card { align-content: center; }
+/* at the wheel on a phone: only the driving buttons */
+body.mode-adventure.driving.touch :is(#fireBtn, #fireBtnL, #reloadBtn, #swapBtn), body.mode-adventure.driving .crosshair { display: none !important; }
+/* the Leave button is a word, so it needs a pill, not a circle */
+body:not(.touch) #leaveBtn { width: auto; min-width: 40px; padding: 0 12px; border-radius: 99px; }

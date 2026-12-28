@@ -48,7 +48,7 @@ export function createLobbyChar(canvas, getLook) {
     if (k === key0) return; key0 = k;
     if (fig) scene.remove(fig);
     fig = new THREE.Group();
-    person = buildPerson(L.outfit, "#e63946", L.extras || "", { noCompact: true });
+    person = buildPerson(L.outfit, "#e63946", L.extras || "", { noCompact: true, hi: true });
     fig.add(person);
     scene.add(fig);
   };

@@ -9,8 +9,8 @@ import { compactModel } from "./person3d.js";
 
 const mats = new Map();
 const lam = (c, extra) => { const k = c + (extra ? JSON.stringify(extra) : ""); if (!mats.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, ...(extra || {}) }); m.userData.shared = true; mats.set(k, m); } return mats.get(k); };
-const brass = new THREE.MeshPhongMaterial({ color: "#c99a3a", specular: "#fff1c0", shininess: 90 }); brass.userData.shared = true;
-const copper = new THREE.MeshPhongMaterial({ color: "#a85a32", specular: "#f2c8a0", shininess: 50 }); copper.userData.shared = true;
+const brass = new THREE.MeshStandardMaterial({ color: "#c99a3a", metalness: 0.95, roughness: 0.3, envMapIntensity: 1.7 }); brass.userData.shared = true;
+const copper = new THREE.MeshStandardMaterial({ color: "#a85a32", metalness: 0.95, roughness: 0.3, envMapIntensity: 1.7 }); copper.userData.shared = true;
 let SOLIDS = null;
 const SH = (m, cast = true) => { m.castShadow = cast; m.receiveShadow = true; if (SOLIDS && m.geometry && m.geometry.parameters && (m.geometry.parameters.width || 0) * (m.geometry.parameters.height || 0) > 900) SOLIDS.push(m); return m; };
 const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };

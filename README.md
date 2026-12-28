@@ -209,3 +209,13 @@ Made with ❤️ in Kerala.
 ### Saving data
 
 Accounts and houses are kept in `DATA_DIR/kalimuttam.json` (default `./data`). With Docker, mount that folder as a volume so it survives redeploys. The included `docker-compose.yml` does this (`./data:/app/data`).
+
+## Look and feel (28 December)
+
+- **People** are realistic, motion-captured figures (`public/human3d.js`, models in `public/people`): walking, running, sitting, praying, aiming, talking. Phones get a lighter mesh and smaller pictures.
+- **Animals** (`public/beast3d.js`, `public/animals`): cows, goats, dogs, hens and deer.
+- **Vehicles** (`public/carbody3d.js`, `public/vehicles3d.js`): curved painted bodies, glass, alloy wheels, real size next to a person. Highways are wide enough for them.
+- **Surfaces** (`public/surface3d.js`, `public/tex`): photo textures for walls, laterite, tiles, tar, grass and soil; light and reflections come from the sky.
+- **Finishing** (`public/post3d.js`): soft corner shade and glow on computers with High graphics only. The game drops to Lite by itself if a device is slow.
+
+Credits: people, animals and their movement from Microsoft Rocketbox (MIT, see `public/people/LICENSE-Rocketbox.md`); ground and wall pictures from Poly Haven (CC0); N8AO (CC0); thunder from @fastmotion/sfx (CC0).

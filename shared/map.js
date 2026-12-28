@@ -311,14 +311,14 @@
   // RACE — vehicles and the Kerala Circuit track
   // =====================================================================
   const VEHICLES = {
-    auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, seats: 3, desc: "Balanced and easy to drive" },
-    bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, seats: 2, desc: "Fastest top speed, slides in corners" },
-    scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, seats: 2, desc: "Quickest start, low top speed" },
-    car:    { id: "car",    name: "Car",           ml: "കാർ",      emoji: "🚗", max: 640, accel: 460, turn: 2.6, grip: 0.95, r: 30, mass: 1.5, seats: 4, desc: "A family hatchback: quick, comfy, four seats" },
-    jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Grips corners like it's on a Munnar ghat" },
-    pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, seats: 4, desc: "Four seats, siren on top" },
-    kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, seats: 4, desc: "Four seats, the getaway car" },
-    bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, seats: 8, desc: "Slow, but pushes everyone out of the way" },
+    auto:   { id: "auto",   name: "Auto rickshaw", ml: "ഓട്ടോ",   emoji: "🛺", max: 520, accel: 430, turn: 2.6, grip: 0.86, r: 26, mass: 1.2, len: 20, seats: 3, desc: "Balanced and easy to drive" },
+    bike:   { id: "bike",   name: "Classic bike",  ml: "ബൈക്ക്",  emoji: "🏍️", max: 640, accel: 470, turn: 2.8, grip: 0.74, r: 20, mass: 0.8, len: 18, seats: 2, desc: "Fastest top speed, slides in corners" },
+    scooty: { id: "scooty", name: "Scooty",        ml: "സ്കൂട്ടി", emoji: "🛵", max: 480, accel: 640, turn: 3.1, grip: 0.9,  r: 18, mass: 0.7, len: 16, seats: 2, desc: "Quickest start, low top speed" },
+    car:    { id: "car",    name: "Car",           ml: "കാർ",      emoji: "🚗", max: 640, accel: 460, turn: 2.6, grip: 0.95, r: 30, mass: 1.5, len: 50, seats: 4, desc: "A family hatchback: quick, comfy, four seats" },
+    jeep:   { id: "jeep",   name: "Hill jeep",     ml: "ജീപ്പ്",   emoji: "🚙", max: 560, accel: 420, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, len: 38, seats: 4, desc: "Grips corners like it's on a Munnar ghat" },
+    pjeep:  { id: "pjeep",  name: "Police jeep",   ml: "പോലീസ് ജീപ്പ്", emoji: "🚓", max: 580, accel: 430, turn: 2.5, grip: 0.97, r: 30, mass: 1.7, len: 38, seats: 4, desc: "Four seats, siren on top" },
+    kjeep:  { id: "kjeep",  name: "Old jeep",      ml: "പഴയ ജീപ്പ്", emoji: "🚙", max: 560, accel: 440, turn: 2.6, grip: 0.95, r: 30, mass: 1.6, len: 38, seats: 4, desc: "Four seats, the getaway car" },
+    bus:    { id: "bus",    name: "KSRTC bus",     ml: "ബസ്",     emoji: "🚌", max: 470, accel: 300, turn: 1.9, grip: 0.95, r: 44, mass: 3.6, len: 108, seats: 8, desc: "Slow, but pushes everyone out of the way" },
     boat:   { id: "boat",   name: "Speedboat",     ml: "ബോട്ട്",  emoji: "🚤", max: 680, accel: 500, turn: 2.4, grip: 0.78, r: 32, mass: 2.2, seats: 4, water: true, advOnly: true, desc: "Fast across Kerala's sea and backwaters" },
     houseboat: { id: "houseboat", name: "Kettuvallam", ml: "കെട്ടുവള്ളം", emoji: "⛵", max: 390, accel: 260, turn: 1.5, grip: 0.88, r: 44, mass: 4.0, seats: 8, water: true, advOnly: true, desc: "Traditional Kerala houseboat for cruising the backwaters" },
     plane:  { id: "plane",  name: "Aeroplane",     ml: "വിമാനം",  emoji: "✈️", max: 1450, accel: 580, turn: 1.5, grip: 0.9, r: 46, mass: 4.5, seats: 6, air: true, advOnly: true, desc: "Flies high from airport to airport across Kerala" },
@@ -1562,7 +1562,7 @@
         map.flat.push({ x: Math.round(cx - 380), y: Math.round(cy - 380), w: 760, h: 760 });
         map.floors.push({ x: Math.round(cx - 230), y: Math.round(cy - 200), w: 460, h: 400, kind: "courtyard" });
         const kinds = ["car", "car", "bike", "scooty", "auto", "jeep", "car", "bike", "scooty", "jeep"];
-        kinds.forEach((v, k) => { const row = Math.floor(k / 5), col = k % 5; wel.park.push([Math.round(cx - 180 + col * 90), Math.round(cy - 90 + row * 170), Math.atan2(-hy, -hx) + Math.PI / 2 * 0, v]); });
+        kinds.forEach((v, k) => { const row = Math.floor(k / 5), col = k % 5; wel.park.push([Math.round(cx - 180 + col * 90), Math.round(cy - 90 + row * 170), -Math.PI / 2, v]); });
         for (let k = 0; k < 8; k++) wel.spawn.push([Math.round(a[0] + hx * (180 + (k % 4) * 40) + nx * ((k < 4 ? -1 : 1) * 60)), Math.round(a[1] + hy * (180 + (k % 4) * 40) + ny * ((k < 4 ? -1 : 1) * 60))]);
         map.welcome = wel;
         map.labels.push([Math.round(a[0]), Math.round(a[1] - 300), "🚪 Welcome to Kerala · Walayar"]);
@@ -1621,6 +1621,8 @@
         let gs = 777; const gr = () => ((gs = (gs * 16807) % 2147483647) / 2147483647);
         const C = 120, block = new Set(), key = (x, y) => Math.floor(x / C) * 100000 + Math.floor(y / C);
         const markLine = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 40); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; for (let dx = -rad; dx <= rad; dx += C / 2) for (let dy = -rad; dy <= rad; dy += C / 2) block.add(key(x + dx, y + dy)); } } };
+        // two real lanes: the tar runs right up to the shops' footpath, so full-size cars and buses fit
+        for (let pi = 0; pi < map.highways; pi++) map.paths[pi].w = Math.round(map.paths[pi].w * 1.55);
         for (const pth of map.paths) markLine(pth.pts, pth.w / 2 + 50);
         if (map.railway) markLine(map.railway, 90);
         const boxOut = (x0, y0, x1, y1) => { for (let x = x0; x <= x1; x += C / 2) for (let y = y0; y <= y1; y += C / 2) block.add(key(x, y)); };
@@ -2023,6 +2025,8 @@
       return false;
     }
     const pos = resolveCircle(map, nx, ny, v.r);
+    // the nose and tail of a long vehicle don't go through walls either
+    if (map.adventure && v.len) for (const e of [v.len, -v.len]) { const ex = pos.x + fx * e, ey = pos.y + fy * e, q = resolveCircle(map, ex, ey, v.r * 0.85); pos.x += q.x - ex; pos.y += q.y - ey; }
     const hit = Math.hypot(pos.x - nx, pos.y - ny) > 0.5;
     if (hit) { st.s *= 0.55; st.vx *= 0.55; st.vy *= 0.55; }
     st.x = pos.x; st.y = pos.y;

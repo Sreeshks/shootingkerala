@@ -150,7 +150,7 @@ export function buildStreetBuilding(b, ctx) {
     shade.rotation.z = fx * -0.22;
     const sg = new THREE.PlaneGeometry(Math.min(d - 10, 190), 44), uv = sg.attributes.uv, cx = (b.sign % 2) * 0.5, cy = 1 - (Math.floor(b.sign / 2) + 1) / 8;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, cx + uv.getX(i) * 0.5, cy + uv.getY(i) * 0.125);
-    const signM = put(new THREE.Mesh(sg, T.sign), frontX + fx * 1.6, FLOOR0 + 8 + (b.fl > 1 ? -2 : 6), 0); signM.rotation.y = fx > 0 ? Math.PI / 2 : -Math.PI / 2; signM.castShadow = false;
+    const signM = put(new THREE.Mesh(sg, T.sign), frontX + fx * 5.6, FLOOR0 + 8 + (b.fl > 1 ? -2 : 6), 0); signM.rotation.y = fx > 0 ? Math.PI / 2 : -Math.PI / 2; signM.castShadow = false;
     if (b.fl === 1) signM.position.y = FLOOR0 - 2 + 24;
     // roof
     if (b.roof === "flat") {

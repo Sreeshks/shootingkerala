@@ -1,6 +1,7 @@
 /* The look of the world: a real sky with sun and clouds, ground that has grain up close,
    water that moves and sparkles, and grass around your feet. Shared by every 3D mode. */
 import * as THREE from "three";
+import { surface, photoGround } from "./surface3d.js";
 
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -29,8 +30,8 @@ function noiseField(n, octaves, s0) {
 // ---------- renderer ----------
 export function setupRenderer(renderer, isTouch) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
-  if (!isTouch) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMappingExposure = 1.3;
+  if (!isTouch) renderer.shadowMap.type = THREE.PCFShadowMap;
 }
 
 // ---------- ground grain ----------
@@ -64,7 +65,8 @@ function getDetailTex(renderer) {
   return detailTex;
 }
 
-export function addGroundDetail(material, renderer, cheap) {
+export function addGroundDetail(material) { return photoGround(material); }
+function oldGroundDetail(material, renderer, cheap) {
   const tex = getDetailTex(renderer);
   material.onBeforeCompile = (sh) => {
     if (material.userData.lite) return;   // Lite graphics: the plain painted ground
@@ -131,7 +133,27 @@ export function waterMaterial(color, opts = {}) {
   waterMats.add(m);
   return m;
 }
+const swayT = { value: 0 };
+// cut-out leaves: soft light on both sides, and a breeze
+export function leafMat(name, o = {}) {
+  const t = new THREE.TextureLoader().load(`/tex/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.MeshLambertMaterial({ map: t, color: o.color || "#ffffff", alphaTest: o.cut || 0.35, side: THREE.DoubleSide, emissive: new THREE.Color("#ffffff"), emissiveMap: t, emissiveIntensity: 0.05 });
+  m.userData.shared = true; const amp = { value: o.sway ?? 1.5 }, tip = o.tip ? "smoothstep(0.1, 1.0, uv.x)" : o.all ? "1.0" : "uv.y";
+  m.onBeforeCompile = (s) => {
+    s.uniforms.swT = swayT; s.uniforms.swA = amp;
+    s.vertexShader = "uniform float swT, swA;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+  { vec3 w0 = (modelMatrix * vec4(position, 1.0)).xyz;
+    #ifdef USE_INSTANCING
+    w0 += instanceMatrix[3].xyz;
+    #endif
+    float s0 = sin(swT * 1.7 + w0.x * 0.013 + w0.z * 0.017) + 0.5 * sin(swT * 4.1 + w0.x * 0.05 + w0.y * 0.04); transformed.xz += s0 * swA * ${tip} * vec2(1.0, 0.6); }`);
+    s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = dot(vNormal, vNormal) > 1e-8 ? normalize(vNormal) : vec3(0.0, 0.0, 1.0);");
+  };
+  m.customProgramCacheKey = () => "leaf" + tip;
+  return m;
+}
 export function tickWater(dt) {
+  swayT.value += dt;
   for (const m of waterMats) {
     if (!m.normalMap) { waterMats.delete(m); continue; }
     m.normalMap.offset.x += m.userData.flow[0] * dt;
@@ -217,8 +239,11 @@ export function createGrass(scene, isTouch) {
   blade.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
   blade.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   blade.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ color: "#7fb653", vertexColors: true, side: THREE.DoubleSide });
-  const mesh = new THREE.InstancedMesh(blade, mat, N);
+  // tufts of real-looking grass: two crossed pictures each, lit from above like the ground
+  const card = new THREE.BufferGeometry(); { const cp = [], cu = [], cn = [], ci = []; for (let k = 0; k < 2; k++) { const a = k * 1.45 + 0.2, x = Math.cos(a) * 15, z = Math.sin(a) * 15, o = k * 4; cp.push(-x, -0.6, -z, x, -0.6, z, x, 13, z, -x, 13, -z); cu.push(0, 0.01, 1, 0.01, 1, 0.98, 0, 0.98); for (let j = 0; j < 4; j++) cn.push(0, 1, 0); ci.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    card.setAttribute("position", new THREE.Float32BufferAttribute(cp, 3)); card.setAttribute("uv", new THREE.Float32BufferAttribute(cu, 2)); card.setAttribute("normal", new THREE.Float32BufferAttribute(cn, 3)); card.setIndex(ci); }
+  const mat = leafMat("tuft", { sway: 1.6, color: "#d6dcc4" });
+  const mesh = new THREE.InstancedMesh(card, mat, N); mesh.receiveShadow = !isTouch;
   mesh.frustumCulled = false; mesh.count = 0;
   scene.add(mesh);
   const spots = [];
@@ -273,6 +298,7 @@ function roadMat(kind, renderer) {
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const m = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   m.userData.shared = true;
+  surface(m, "asphalt", { size: 105, k: 0.85, n: 0.7 });
   return (roadMats[kind] = m);
 }
 export function buildRoadRibbons(paths, groundY, renderer) {

@@ -33,6 +33,8 @@ const io = new Server(server, { cors: { origin: "*" } });
 app.use(express.static(path.join(__dirname, "..", "public")));
 app.use("/shared", express.static(path.join(__dirname, "..", "shared")));
 app.use("/vendor/three", express.static(path.join(__dirname, "..", "node_modules", "three", "build"), { maxAge: "7d" }));
+app.use("/vendor/n8ao", express.static(path.join(__dirname, "..", "node_modules", "n8ao", "dist"), { maxAge: "7d" }));
+app.use("/vendor/postprocessing", express.static(path.join(__dirname, "..", "node_modules", "postprocessing", "build"), { maxAge: "7d" }));
 app.use("/vendor/three-addons", express.static(path.join(__dirname, "..", "node_modules", "three", "examples", "jsm"), { maxAge: "7d" }));
 app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 

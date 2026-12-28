@@ -95,7 +95,7 @@ class AdventureRoom extends Room {
     for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 100))) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
-      const x = x0 - Math.sin(h) * 75 * side, y = y0 + Math.cos(h) * 75 * side;
+      const x = x0 - Math.sin(h) * 92 * side, y = y0 + Math.cos(h) * 92 * side;
       if (SK.inWater(this.map, x, y)) continue;
       this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
     }

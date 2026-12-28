@@ -2,7 +2,7 @@
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildVehicle, seatRiders } from "./vehicles3d.js";
+import { buildVehicle, TOWN_SIZE, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose, seatPerson } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
@@ -10,10 +10,13 @@ import { buildStation } from "./station3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { createBirds } from "./birds3d.js";
+import { surface, skyLight } from "./surface3d.js";
+import { draw } from "./post3d.js";
+import { preloadPeople } from "./human3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
 import { buildSites, buildFortWall, buildWelcome, tickWelcome, buildGround, buildChair } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
-import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons } from "./realism3d.js";
+import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons, leafMat } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { initAccount } from "./account.js";
 import { createLobbyChar } from "./lobbychar.js";
@@ -692,6 +695,8 @@ const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#0206
 let lastSkyT = performance.now();
 // walking people and self-driving traffic (Adventure, while playing)
 let street = null, birds = null;
+function paintFrame() { if (!gfxLow) skyLight(renderer, scene, sky, performance.now()); draw(renderer, scene, camera, !isTouch && !gfxLow && inGame); }
+preloadPeople();
 const streetPeople = [];
 scene.onBeforeRender = () => {
   const now = performance.now(), dt = Math.min(0.1, (now - lastSkyT) / 1000); lastSkyT = now;
@@ -706,6 +711,7 @@ scene.onBeforeRender = () => {
   u.sunDir.value.copy(skyLook.sunDir);
   u.time.value += dt;
   tickWater(dt);
+
   watchGfx(now);
   if (!(inGame && curMode === "adventure") || muted) setRainSound(actx, 0);
   if (!street) street = createStreetLife(scene, {
@@ -878,9 +884,9 @@ let builtKey = "";
 function buildWorld(map, decoys = false) {
   builtKey = map.id + (decoys ? ":d" : "");
   if (!sharedMat.laterite) {
-    sharedMat.laterite = new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [1, 1]) });
+    sharedMat.laterite = surface(new THREE.MeshLambertMaterial(), "laterite", { size: 82, mode: "rep" });
     const pt = canvasTex(plasterCv, [1, 1]); pt.wrapT = THREE.ClampToEdgeWrapping;
-    sharedMat.plaster = new THREE.MeshLambertMaterial({ map: pt });
+    sharedMat.plaster = surface(new THREE.MeshLambertMaterial({ map: pt }), "plaster", { size: 120, k: 0.7, stain: 1 });
     sharedMat.laterite.userData.shared = sharedMat.plaster.userData.shared = true;
   }
   MAP = map; WORLD = map.world; builtMap = map.id;
@@ -949,7 +955,7 @@ function buildWorld(map, decoys = false) {
   miniCv.getContext("2d").drawImage(groundCv, 0, 0, 180, 120);
 
   // boundary wall
-  const latMat = new THREE.MeshLambertMaterial({ map: canvasTex(lateriteCv, [1, 1]) });
+  const latMat = surface(new THREE.MeshLambertMaterial(), "laterite", { size: 82, mode: "rep" });
   const edge = [[WORLD.w / 2, -10, WORLD.w + 40, 20], [WORLD.w / 2, WORLD.h + 10, WORLD.w + 40, 20], [-10, WORLD.h / 2, 20, WORLD.h], [WORLD.w + 10, WORLD.h / 2, 20, WORLD.h]];
   for (const [x, z, w, d] of edge) { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(w, 45, d), latMat))); m.position.set(x, 22, z); m.userData.big = true; solids.push(m); }
 
@@ -997,8 +1003,8 @@ function buildWorld(map, decoys = false) {
   }
   if (riceSpots.length) {
     // rice plants in patches of the map, each drawn only when you're near (the paddy floor shows from afar)
-    const riceGeo = new THREE.ConeGeometry(3.5, 20, 3); riceGeo.translate(0, 10, 0); riceGeo.userData.shared = true;
-    const riceMat = lambert("#5fae3e");
+    const riceGeo = new THREE.BufferGeometry(); { const P = [], U = [], N = [], I = []; for (let k = 0; k < 2; k++) { const a = k * 1.5, x = Math.cos(a) * 14, z = Math.sin(a) * 14, o = k * 4; P.push(-x, -1, -z, x, -1, z, x, 25, z, -x, 25, -z); U.push(0, 0.01, 1, 0.01, 1, 0.98, 0, 0.98); for (let j = 0; j < 4; j++) N.push(0, 1, 0); I.push(o, o + 1, o + 2, o, o + 2, o + 3); } riceGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); riceGeo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); riceGeo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); riceGeo.setIndex(I); riceGeo.userData.shared = true; }
+    const riceMat = leafMat("tuft", { sway: 2.2, color: "#eaffb4" });
     const SQ = 2000, buckets = new Map(), keep = isTouch ? 0.45 : 1;
     seed = 5;
     for (const sp of riceSpots) { if (srand() > keep) continue; const k = Math.floor(sp[0] / SQ) * 10000 + Math.floor(sp[1] / SQ); let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(sp); }
@@ -1013,8 +1019,8 @@ function buildWorld(map, decoys = false) {
   }
 
   // solid objects
-  const plaster = new THREE.MeshLambertMaterial({ map: canvasTex(plasterCv) });
-  const tileMat = new THREE.MeshLambertMaterial({ map: canvasTex(tileCv, [3, 2]) });
+  const plaster = surface(new THREE.MeshLambertMaterial({ map: canvasTex(plasterCv) }), "plaster", { size: 120, k: 0.7, stain: 1 });
+  const tileMat = surface(new THREE.MeshLambertMaterial({ flatShading: true }), "rooftile", { size: 96, mode: "rep", n: 1.3 });
   const wood = lambert("#6b4426");
   const H = { house: 120, laterite: 62, shop: 105, bench: 22, auto: 48, rail: 30, boat: 80, hedge: 42, crate: 40, stone: 52, rock: 90, temple: 70, lighthouse: 260, gopuram: 300 };
   for (const b of map.rects) {
@@ -1339,8 +1345,8 @@ function buildGroves(map, add) {
   const F = getFoliage();
   if (!F.groveCrown) {
     const parts = [];
-    for (let k = 0; k < 10; k++) {
-      const g = F.frond.clone(); const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, (k / 10) * Math.PI * 2 + (k % 2) * 0.2, k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25, "YXZ"));
+    for (let k = 0; k < (isTouch ? 10 : 14); k++) {
+      const g = F.frond.clone(); const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, (k / (isTouch ? 10 : 14)) * Math.PI * 2 + (k % 2) * 0.2, k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25, "YXZ"));
       g.applyMatrix4(m); parts.push(g);
     }
     F.groveCrown = mergeGeometries(parts, false); F.groveCrown.userData.shared = true;
@@ -1361,7 +1367,7 @@ function buildGroves(map, add) {
       pos.set(x, gy, z); sc.set(1, h, 1); m4.compose(pos, q, sc); trunks.setMatrixAt(i, m4);
       top.set(0, h, 0).applyQuaternion(q).add(pos);
       const s2 = 0.85 + srand() * 0.3; sc.set(s2, s2, s2); m4.compose(top, q, sc); crowns.setMatrixAt(i, m4);
-      col.setHSL(0.27 + srand() * 0.05, 0.35 + srand() * 0.25, 0.42 + srand() * 0.16); crowns.setColorAt(i, col);
+      col.setHSL(0.27 + srand() * 0.05, 0.35 + srand() * 0.25, 0.42 + srand() * 0.16); col.setHSL(0.2 + srand() * 0.08, 0.25 * srand(), 0.78 + srand() * 0.2); crowns.setColorAt(i, col);
       cx += x; cz += z;
     });
     cx /= list.length; cz /= list.length;
@@ -1459,7 +1465,7 @@ const CHUNK = 1000;
 const vcMats = new Map();
 function vcMaterial(m) {
   const k = `${m.flatShading ? 1 : 0}|${m.side}`;
-  if (!vcMats.has(k)) vcMats.set(k, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: m.flatShading, side: m.side }));
+  if (!vcMats.has(k)) vcMats.set(k, surface(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: m.flatShading, side: m.side }), "plaster", { size: 130, k: 0.6, n: 0.6, stain: 1 }));
   return vcMats.get(k);
 }
 function bakeStatic(group, size = CHUNK) {
@@ -1475,11 +1481,13 @@ function bakeStatic(group, size = CHUNK) {
     if (Array.isArray(m) || m.transparent || m.wireframe) return;
     o.getWorldPosition(pos);
     // plain coloured Lambert surfaces share one vertex-coloured material, so a chunk needs only a few draw calls
-    const plain = m.isMeshLambertMaterial && !m.map && !m.vertexColors && !m.emissiveMap && m.emissive.getHex() === 0;
+    const plain = m.isMeshLambertMaterial && !m.map && !m.userData.surf && !m.vertexColors && !m.emissiveMap && m.emissive.getHex() === 0;
     const cell = `${Math.floor(pos.x / size)},${Math.floor(pos.z / size)}`;
+    if (!plain && m.isMeshLambertMaterial && m.map && !m.alphaTest && !m.userData.surf) surface(m, "plaster", { size: 130, k: 0.45, n: 0.5, stain: 1 });
     const key = plain ? `${cell}|vc${m.flatShading ? "f" : ""}${m.side}|${o.castShadow ? 1 : 0}` : `${cell}|${m.uuid}|${o.castShadow ? 1 : 0}`;
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k) && !(k === "color" && m.vertexColors)) g.deleteAttribute(k);
+    if (m.vertexColors && !g.attributes.color) g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((g.attributes.position.count) * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     if (plain) {
@@ -1658,46 +1666,39 @@ function leafCanvas(base, dark, light, n, seedN) {
   });
 }
 let foliage = null;
+const _tmpV = new THREE.Vector3();
 function getFoliage() {
   if (foliage) return foliage;
   const mk = (cv, rep) => { const m = new THREE.MeshLambertMaterial({ map: canvasTex(cv, rep) }); m.userData.shared = true; return m; };
-  // lumpy blobs: an icosphere pushed in and out a little, smooth-shaded
+  // a clump of foliage: leafy sprays standing every way round a ball, shaded as one round mass
   const blobs = [];
   for (let v = 0; v < 4; v++) {
-    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; seed = 77 + v * 13;
-    const bump = []; for (let k = 0; k < 6; k++) bump.push([srand() * 2 - 1, srand() * 2 - 1, srand() * 2 - 1, 0.1 + srand() * 0.14]);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let f = 0.9;
-      for (const [bx, by, bz, a] of bump) f += a * Math.max(0, x * bx + y * by + z * bz);
-      p.setXYZ(i, x * f, y * f * 0.85, z * f);
+    seed = 77 + v * 13; const P = [], U = [], N = [], I = [], n = isTouch ? 15 : 26, a = new THREE.Vector3(), t = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let k = 0; k < n; k++) {
+      const y = 1 - (2 * (k + 0.5)) / n, r = Math.sqrt(1 - y * y), an = k * 2.39996 + v; a.set(Math.cos(an) * r, y, Math.sin(an) * r);
+      const nn = a.clone().add(new THREE.Vector3(srand() - 0.5, srand() - 0.2, srand() - 0.5).multiplyScalar(1.1)).normalize();
+      t.set(srand() - 0.5, srand() - 0.5, srand() - 0.5).cross(nn).normalize(); b.crossVectors(nn, t); const sz = 0.62 + srand() * 0.22, o = P.length / 3; c.copy(a).multiplyScalar(0.62); c.y *= 0.86;
+      for (const [q, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = c.clone().addScaledVector(t, q * sz).addScaledVector(b, w * sz); P.push(p.x, p.y, p.z); U.push((q + 1) / 2, (w + 1) / 2); const d = p.clone().normalize().add(new THREE.Vector3(0, 0.35, 0)).normalize(); N.push(d.x, d.y, d.z); }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
-    g.computeVertexNormals(); g.userData.shared = true; blobs.push(g);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.userData.shared = true; blobs.push(g);
   }
-  // a coconut frond: a long strip bent down along its length, with a feathered leaflet texture
-  const frond = new THREE.PlaneGeometry(130, 36, 8, 1); frond.translate(65, 0, 0); frond.rotateX(-Math.PI / 2);
-  { const p = frond.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = x / 130; p.setY(i, -t * t * 46 + Math.abs(p.getZ(i)) * 0.25); } frond.computeVertexNormals(); }
+  // a coconut frond: a long leaf arching down, its two halves folded into a shallow V
+  const frond = new THREE.PlaneGeometry(150, 47, isTouch ? 5 : 8, 2); frond.translate(75, 0, 0); frond.rotateX(-Math.PI / 2);
+  { const p = frond.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = x / 150; p.setY(i, 14 * Math.sin(t * 2.2) - t * t * 72 - Math.abs(p.getZ(i)) * (0.15 + 0.55 * t)); p.setX(i, x * (1 - 0.10 * t * t)); } frond.computeVertexNormals();
+    const n = frond.attributes.normal; for (let i = 0; i < n.count; i++) { _tmpV.set(n.getX(i), Math.abs(n.getY(i)) + 0.6, n.getZ(i)).normalize(); n.setXYZ(i, _tmpV.x, _tmpV.y, _tmpV.z); } }
   frond.userData.shared = true;
-  const frondCv = makeTex(256, 64, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = "#6d6a2a"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-    seed = 5;
-    for (let x = 6; x < w - 4; x += 4) {
-      const len = (h / 2 - 2) * Math.min(1, (w - x) / 60 + 0.25) * (0.85 + srand() * 0.15);
-      for (const sgn of [-1, 1]) {
-        g.strokeStyle = srand() < 0.5 ? "#3f8a36" : "#2f7a2c"; g.lineWidth = 2.6;
-        g.beginPath(); g.moveTo(x, h / 2); g.lineTo(x + 12, h / 2 + sgn * len); g.stroke();
-      }
-    }
-  });
-  const frondMat = new THREE.MeshLambertMaterial({ map: canvasTex(frondCv), alphaTest: 0.45, side: THREE.DoubleSide }); frondMat.userData.shared = true;
+  const frondMat = leafMat("frond", { sway: 5, tip: 1, cut: 0.3 });
+  const leaf = (n, c) => leafMat(n, { sway: 1.6, all: 1, color: c });
   const ringCv = makeTex(32, 128, (g, w, h) => { g.fillStyle = "#7d6446"; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 9) { g.fillStyle = "rgba(40,28,16,0.45)"; g.fillRect(0, y, w, 2); g.fillStyle = "rgba(255,240,210,0.12)"; g.fillRect(0, y + 3, w, 2); } });
   foliage = {
     blobs, frond, frondMat,
     ring: mk(ringCv, [2, 6]),
-    mango: [mk(leafCanvas("#2f6b2c", "#1d4a1d", "#4a8a3c", 1500, 3), [2, 2]), mk(leafCanvas("#3a7a33", "#24561f", "#5a9a46", 1500, 4), [2, 2])],
-    euca: [mk(leafCanvas("#6d9873", "#4c7555", "#93b896", 1300, 5), [2, 3]), mk(leafCanvas("#7fa985", "#5a8463", "#a3c4a5", 1300, 6), [2, 3])],
+    mango: [leaf("leafm", "#ffffff"), leaf("leafm", "#dfe8c8")],
+    euca: [leaf("leafe", "#ffffff"), leaf("leafe", "#e8f0d8")],
     bark: mk(makeTex(64, 128, (g, w, h) => { g.fillStyle = "#4e3520"; g.fillRect(0, 0, w, h); seed = 8; for (let i = 0; i < 160; i++) { g.fillStyle = srand() < 0.5 ? "rgba(0,0,0,0.25)" : "rgba(255,220,180,0.1)"; g.fillRect(srand() * w, srand() * h, 2, 6 + srand() * 14); } }), [2, 2]),
   };
+  surface(foliage.bark, "bark", { size: 70, mode: "rep" }); surface(foliage.ring, "bark", { size: 60, k: 0.7 });
   return foliage;
 }
 const eucaMat = lambert("#d8d0bf");
@@ -1762,10 +1763,10 @@ function buildCoconut(t, i, solid = true) {
   trunk.scale.set(1, h, 1);
   const crown = new THREE.Group();
   crown.position.set(TV.bend * 260, h, 0);
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < 16; k++) {
     const f = shadow(new THREE.Mesh(F.frond, F.frondMat), true, false);
     // fronds fan out all round; upper ones point up, lower ones droop
-    f.rotation.set(0, (k / 12) * Math.PI * 2 + srand() * 0.3, (k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25) + (srand() - 0.5) * 0.2, "YXZ");
+    f.rotation.set(0, (k / 16) * Math.PI * 2 * 3 + srand() * 0.3, (k % 3 === 0 ? 0.35 : k % 3 === 1 ? 0.05 : -0.25) + (srand() - 0.5) * 0.2, "YXZ");
     crown.add(f);
   }
   const nuts = 4 + Math.floor(srand() * 4);
@@ -1918,7 +1919,7 @@ class Avatar {
     this.root.add(this.body);
     this.outfit = p.o || "mundu"; this.gl = p.gl || 0; this.oc = p.oc || "";
     const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = this.oc.split(",");
-    const person = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl);
+    const person = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, { hi: p.id === myId });
     this.body.add(person);
     this.person = person;
     this.band = person.userData.band;
@@ -2006,7 +2007,7 @@ class Avatar {
       this.sitting = !!p.si;
       this.body.remove(this.person);
       const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = (this.oc || "").split(",");
-      const np = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, this.sitting ? { seat: true } : {});
+      const np = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, this.sitting ? { seat: true } : { hi: p.id === myId });
       if (this.sitting) { seatPerson(np); np.position.y = -22; }
       this.body.add(np); this.person = np;
     }
@@ -2586,8 +2587,8 @@ function renderCars(dt, myCarId) {
     let o = advCars.get(c.id);
     if (!o || o.used !== !!c.used) {
       if (o) scene.remove(o.mesh);
-      const col = c.team === "p" ? "#2a4fa8" : "#e63946";
-      o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 };
+      const col = c.team === "p" ? "#2a4fa8" : c.team || curMode === "police" ? "#e63946" : ["#a81c22", "#d9dde0", "#24486e", "#6d747a", "#e7e3da", "#1f5f56", "#8a2f1c", "#23262a"][c.id % 8];
+      o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 }; o.mesh.scale.setScalar(TOWN_SIZE[c.veh] || 1);
       scene.add(o.mesh); advCars.set(c.id, o);
     }
     if (o.n !== c.n) { o.n = c.n; seatRiders(o.mesh, c.n, c.team ? Array(7).fill(c.team === "p" ? "#2a4fa8" : "#e63946") : ["#2a9d8f", "#f4a261", "#8338ec", "#e9c46a", "#457b9d", "#ff006e", "#06d6a0"], c.veh); }
@@ -2769,7 +2770,7 @@ function driveFrame(nowP, dt, mine) {
   // chase camera
   let dy = myDrive.h - race.camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
   race.camYaw += dy * Math.min(1, dt * 4);
-  const big = myDrive.veh === "bus" ? 1.35 : myDrive.veh === "plane" ? 1.85 : myDrive.veh === "heli" ? 1.55 : myDrive.veh === "boat" ? 1.25 : 1, cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
+  const big = myDrive.veh === "bus" ? 1.75 : myDrive.veh === "plane" ? 1.85 : myDrive.veh === "heli" ? 1.55 : myDrive.veh === "boat" ? 1.25 : 1.12, cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
   const gy = SK.heightAt(MAP, myDrive.x, myDrive.y) + (myDrive.alt || 0);
   chasePos.set(myDrive.x - cx * 240 * big, gy + 115 * big, myDrive.y - cz * 240 * big);
   const camGround = SK.heightAt(MAP, chasePos.x, chasePos.z);
@@ -2780,7 +2781,7 @@ function driveFrame(nowP, dt, mine) {
   view.yaw = myDrive.h;
   placeSun(myDrive.x, myDrive.y);
   updateFx(nowP);
-  renderer.render(scene, camera);
+  paintFrame();
   drawMinimap();
 }
 
@@ -2849,7 +2850,7 @@ function raceFrame(nowP, dt) {
   } else if (performance.now() < race.goUntil) { cd.textContent = "GO!"; cd.classList.remove("hidden"); cd.classList.add("go"); cd.style.fontSize = ""; }
   else cd.classList.add("hidden");
   updateFx(nowP);
-  renderer.render(scene, camera);
+  paintFrame();
   drawMinimap();
 }
 
@@ -3040,7 +3041,7 @@ function frame(nowP) {
   if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); updateMission(nowP); }
   updateFx(nowP);
   updateCamera(dt);
-  renderer.render(scene, camera);
+  paintFrame();
   drawMinimap();
 }
 
@@ -3063,6 +3064,7 @@ function updateHud(s) {
   $("#hpTxt").textContent = curMode === "adventure" ? `⚡ ${bar}` : bar;
   const ammo = $("#ammoTxt");
   const wpn = WEAPONS[mine.w] || WEAPONS.pistol;
+  for (const q of ["#ammoTxt", "#gunName"]) $(q).style.display = curMode === "race" ? "none" : "";
   ammo.textContent = mine.w === "kai" ? "" : mine.rl ? "Reloading…" : SK.inWater(MAP, me.x, me.y) ? "Swimming" : wpn.melee ? "Close range" : `${mine.am} / ${wpn.mag}`;
   $("#gunName").textContent = `${wpn.emoji} ${wpn.name}`;
   const nextW = WEAPONS[mine.w2];
