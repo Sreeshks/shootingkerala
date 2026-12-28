@@ -44,11 +44,11 @@ function drawBubble(b, text, angry) {
 }
 
 export function createStreetLife(scene, opts) {
-  const { isTouch, getMap, groundY, sfx, getDrive, onCarHit, onCivKill, speak } = opts;
+  const { isTouch, getMap, groundY, sfx, getDrive, onCarHit, onCivKill, speak, flyAt } = opts;
   const root = new THREE.Group(); scene.add(root);
-  const NPED = isTouch ? 10 : 18, NVEH = isTouch ? 6 : 11, PED_SEE = isTouch ? 850 : 1600, CAR_SEE = isTouch ? 1700 : 3000;
+  const NPED = isTouch ? 10 : 18, NVEH = isTouch ? 8 : 16, PED_SEE = isTouch ? 850 : 1600, CAR_SEE = isTouch ? 1700 : 3000;
   let rnd = 12345; const rr = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
-  let mapId = null, nh = null, cum = null, fronts = [];
+  let roadW = 124, theMap = null, mapId = null, nh = null, cum = null, fronts = [];
   const peds = [], cars = [], bubbles = [];
   for (let i = 0; i < 4; i++) { const b = makeBubble(); bubbles.push(b); root.add(b.sp); }
   let lastLineAt = 0;
@@ -64,7 +64,7 @@ export function createStreetLife(scene, opts) {
   };
 
   function prepare(map) {
-    mapId = map.id;
+    mapId = map.id; theMap = map; roadW = map.paths && map.paths[0] ? map.paths[0].w : 124;
     for (const p of peds) root.remove(p.mesh);
     for (const c of cars) root.remove(c.mesh);
     peds.length = 0; cars.length = 0;
@@ -115,7 +115,7 @@ export function createStreetLife(scene, opts) {
     } else if (nh) {
       const { s } = project(me.x, me.y), q = at(s + (rr() < 0.5 ? -1 : 1) * (500 + rr() * 900), {});
       const side = rr() < 0.5 ? -1 : 1;
-      p.x = q.x + q.tz * side * -78; p.z = q.z + q.tx * side * 78; p.ux = q.tx; p.uz = q.tz;
+      const wk = roadW / 2 + 22; p.x = q.x + q.tz * side * -wk; p.z = q.z + q.tx * side * wk; p.ux = q.tx; p.uz = q.tz;
     } else return false;
     // spread out: not in a bunch with others already there
     if (peds.some((o) => o !== p && o.live && Math.hypot(o.x - p.x, o.z - p.z) < 170)) { p.live = false; return false; }
@@ -146,8 +146,8 @@ export function createStreetLife(scene, opts) {
       const dir = rr() < 0.5 ? -1 : 1, ahead = rr() < 0.5 ? -1 : 1;
       const s = meS + ahead * (1400 + rr() * 1300);
       if (s < 50 || s > cum[cum.length - 1] - 50) continue;
-      if (others.some((o) => o !== c && o.live && o.dir === dir && Math.abs(o.s - s) < 260)) continue;
-      c.s = s; c.dir = dir; c.v = c.max * 0.8; c.live = true; c.mesh.visible = true; c.off = 0; c.spin = 0; c.yaw = 0; c.stunned = 0;
+      if (others.some((o) => o !== c && o.live && o.dir === dir && Math.abs(o.s - s) < (roadW > 300 ? 170 : 260))) continue;
+      c.s = s; c.dir = dir; c.v = c.max * 0.8; c.live = true; c.mesh.visible = true; c.off = 0; c.spin = 0; c.yaw = 0; c.stunned = 0; c.ln = c.kind === "bus" ? 1 + Math.floor(rr() * 2) : Math.floor(rr() * 3);
       return true;
     }
     return false;
@@ -255,22 +255,23 @@ export function createStreetLife(scene, opts) {
       if (!c.live || Math.abs(c.s - meS) > 3200) { if (!placeCar(c, meS, cars)) { c.mesh.visible = false; continue; } }
       at(c.s, P);
       const hx = P.tx * c.dir, hz = P.tz * c.dir, lx = hz, lz = -hx;   // heading and its left side
-      const lane = (c.kind === "bus" ? 32 : 28) + c.off;
+      const wide = roadW > 300, lane = (wide ? 47 + 66 * c.ln : c.kind === "bus" ? 32 : 28) + c.off;
       const x = P.x + lx * lane, z = P.z + lz * lane;
       let gap = Infinity;
       for (const q of tmpBlock) {
         const dx = q.x - x, dz = q.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz);
         if (fwd > 0 && fwd < 260 && side < 40) gap = Math.min(gap, fwd - (c.kind === "bus" ? 60 : 20));
       }
-      if (drive) { const dx = drive.x - x, dz = drive.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz); if (fwd > 0 && fwd < 300 && side < 52) gap = Math.min(gap, fwd - (c.kind === "bus" ? 90 : 50)); }
-      for (const o of cars) if (o !== c && o.live && o.dir === c.dir) { const f = (o.s - c.s) * c.dir; if (f > 0 && f < 300) gap = Math.min(gap, f - (o.kind === "bus" ? 130 : 60) - (c.kind === "bus" ? 60 : 0)); }
+      const lvl = drive && Math.abs((drive.alt || 0) - (c.up || 0)) < 80;      // on the same level as my vehicle?
+      if (lvl) { const dx = drive.x - x, dz = drive.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz); if (fwd > 0 && fwd < 300 && side < 52) gap = Math.min(gap, fwd - (c.kind === "bus" ? 90 : 50)); }
+      for (const o of cars) if (o !== c && o.live && o.dir === c.dir && (!wide || o.ln === c.ln)) { const f = (o.s - c.s) * c.dir; if (f > 0 && f < 300) gap = Math.min(gap, f - (o.kind === "bus" ? 130 : 60) - (c.kind === "bus" ? 60 : 0)); }
       if (c.stunned > 0) { c.stunned -= dt; gap = 0; }
       const want = gap < 70 ? 0 : gap < 220 ? c.max * (gap - 70) / 150 : c.max;
       c.v += Math.max(-520 * dt, Math.min(260 * dt, want - c.v));
       if (gap < 160 && gap < Infinity && now > c.honkAt && Math.hypot(x - me.x, z - me.y) < 700) { c.honkAt = now + 2500 + rr() * 2000; sfx && sfx("horn", x, z); }
       c.s += c.v * dt * c.dir;
       // crashes with my vehicle: both get shoved, the other driver gets out of his mind
-      if (drive) {
+      if (lvl) {
         const dx = x - drive.x, dz = z - drive.y, d = Math.hypot(dx, dz), R = (drive.r || 40) + (c.kind === "bus" ? 80 : 44);
         if (d < R && d > 0.01) {
           const imp = Math.abs(drive.s || 0) + c.v;
@@ -284,7 +285,9 @@ export function createStreetLife(scene, opts) {
       c.off *= Math.max(0, 1 - dt * 0.6); c.spin *= Math.max(0, 1 - dt * 1.5); c.yaw += c.spin * dt * 4; c.yaw *= Math.max(0, 1 - dt * 1.2);
       c.x = x; c.z = z;
       c.mesh.visible = Math.hypot(x - me.x, z - me.y) < CAR_SEE;
-      c.mesh.position.set(x, groundY(x, z), z);
+      // the two middle lanes go up the flyover, the outer one keeps to the service road
+      const up = wide && c.ln < 2 && flyAt ? flyAt(theMap, x, z) : null; c.up = up && up.h > 12 ? up.h : 0; const pit = up ? (up.s < up.f.ramp ? 1 : up.s > up.f.L - up.f.ramp ? -1 : 0) * 0.24 * Math.min(1, 4 * (up.h / up.f.H) * (1 - up.h / up.f.H)) * c.dir : 0;
+      c.mesh.position.set(x, groundY(x, z) + (up ? up.h : 0), z); c.mesh.rotation.order = "YZX"; c.mesh.rotation.z = pit;
       c.mesh.rotation.y = -Math.atan2(hz, hx) + c.yaw;
       for (const w of c.mesh.userData.wheels || []) w.rotation.z -= c.v * dt / 10;
     }

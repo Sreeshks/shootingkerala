@@ -276,8 +276,21 @@ export function createGrass(scene, isTouch) {
 // Each highway/road path becomes a ribbon of real road (lane lines, worn edges) lying on the
 // ground, cut into pieces ~1500 units long so far pieces can be culled.
 const roadMats = {};
+// a wide highway: lanes each way with dashed lines, solid edges, and a planted median between kerbs
+function wideRoad(kind, renderer) {
+  const W = 1024, H = 512, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), n = kind === "six" ? 3 : 2, un = kind === "six" ? 440 : kind === "four" ? 290 : 268, k = W / un, med = kind === "deck" ? 0 : kind === "six" ? 28 : 24, sh = 8, lane = (un / 2 - med / 2 - sh) / n; seed = 47;
+  g.fillStyle = "#4a4b4e"; g.fillRect(0, 0, W, H); for (let i = 0; i < 9000; i++) { const v = rnd(); g.fillStyle = v < 0.5 ? `rgba(0,0,0,${0.12 * rnd()})` : `rgba(255,255,255,${0.08 * rnd()})`; g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 2); }
+  // tyre-darkened wheel tracks
+  for (const s of [-1, 1]) for (let q = 0; q < n; q++) for (const w of [-0.24, 0.24]) { const x = W / 2 + s * (med / 2 + lane * (q + 0.5 + w)) * k; const gr = g.createLinearGradient(x - 26, 0, x + 26, 0); gr.addColorStop(0, "rgba(20,20,22,0)"); gr.addColorStop(0.5, "rgba(20,20,22,0.28)"); gr.addColorStop(1, "rgba(20,20,22,0)"); g.fillStyle = gr; g.fillRect(x - 26, 0, 52, H); }
+  g.fillStyle = "rgba(245,245,240,0.88)"; for (const s of [-1, 1]) { g.fillRect(W / 2 + s * (un / 2 - sh) * k - 5, 0, 10, H); for (let q = 1; q < n; q++) g.fillRect(W / 2 + s * (med / 2 + lane * q) * k - 5, 0, 10, H * 0.42); }
+  if (med) { g.fillStyle = "#6d7a45"; g.fillRect(W / 2 - med / 2 * k, 0, med * k, H); for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < 0.5 ? "rgba(40,70,25,0.45)" : "rgba(150,120,70,0.4)"; g.fillRect(W / 2 + (rnd() - 0.5) * med * k, rnd() * H, 3, 3); } for (const s of [-1, 1]) for (let q = 0; q < 8; q++) { g.fillStyle = q % 2 ? "#1d1d1f" : "#e9b51e"; g.fillRect(W / 2 + s * med / 2 * k - 6, q * H / 8, 12, H / 8); } }
+  else { g.fillStyle = "rgba(250,210,60,0.95)"; g.fillRect(W / 2 - 13, 0, 8, H); g.fillRect(W / 2 + 5, 0, 8, H); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const m = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); m.userData.shared = true; surface(m, "asphalt", { size: 105, k: 0.85, n: 0.7 }); return (roadMats[kind] = m);
+}
 function roadMat(kind, renderer) {
   if (roadMats[kind]) return roadMats[kind];
+  if (kind === "six" || kind === "four" || kind === "deck") return wideRoad(kind, renderer);
   const c = document.createElement("canvas"); c.width = 128; c.height = 256;
   const g = c.getContext("2d");
   g.fillStyle = kind === "hw" ? "#4b4c4f" : "#56575a"; g.fillRect(0, 0, 128, 256);
@@ -311,7 +324,7 @@ export function buildRoadRibbons(paths, groundY, renderer) {
       for (let k = 0; k < n; k++) P.push([x1 + (x2 - x1) * (k / n), y1 + (y2 - y1) * (k / n)]);
     }
     P.push(pth.pts[pth.pts.length - 1]);
-    const hw = pth.w / 2, mat = roadMat(pi === 0 || pth.w >= 70 ? "hw" : "lane", renderer);
+    const hw = pth.w / 2, mat = roadMat(pth.kind || (pth.w >= 400 ? "six" : pth.w >= 250 ? "four" : pi === 0 || pth.w >= 130 ? "hw" : "lane"), renderer);
     let dist = 0;
     const PIECE = 16;
     for (let s0 = 0; s0 < P.length - 1; s0 += PIECE) {

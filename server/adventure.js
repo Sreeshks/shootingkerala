@@ -86,7 +86,7 @@ class AdventureRoom extends Room {
     for (let i = 4; i < pts.length - 2; i += Math.max(1, Math.floor(pts.length / 100))) {
       const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
       const h = Math.atan2(y1 - y0, x1 - x0), side = i % 2 ? 1 : -1;
-      const x = x0 - Math.sin(h) * 92 * side, y = y0 + Math.cos(h) * 92 * side;
+      const off = this.map.paths ? this.map.paths[0].w / 2 + 34 : 92, x = x0 - Math.sin(h) * off * side, y = y0 + Math.cos(h) * off * side;
       if (SK.inWater(this.map, x, y)) continue;
       this.cars.push({ id: this.nextId++, veh: kinds[this.cars.length % kinds.length], x, y, h, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
     }
@@ -132,19 +132,20 @@ class AdventureRoom extends Room {
       p.car = null;
       if (c) {
         let seat = 0;
-        if (c.driver === p.id) { c.driver = c.pax.length ? c.pax.shift() : null; c.csAt = 0; c.rs = (c.rs || 0) + 1; if (!c.driver) { c.s = c.vx = c.vy = 0; c.alt = 0; } }
+        if (c.driver === p.id) { c.driver = c.pax.length ? c.pax.shift() : null; c.csAt = 0; c.rs = (c.rs || 0) + 1; if (!c.driver) { c.s = c.vx = c.vy = 0; if ((SK.VEHICLES[c.veh] || {}).air) c.alt = 0; } }
         else { seat = c.pax.indexOf(p.id) + 1; c.pax = c.pax.filter((x) => x !== p.id); }
         const side = seat % 2 ? 1 : -1, back = -seat * 12;
         const pos = SK.resolveCircle(this.map, c.x + Math.cos(c.h) * back - Math.sin(c.h) * 55 * side, c.y + Math.sin(c.h) * back + Math.cos(c.h) * 55 * side, C.PLAYER_R);
         p.x = pos.x; p.y = pos.y;
+        const fq = c.alt > 12 && SK.flyAt(this.map, c.x, c.y); if (fq) { const w = Math.max(-fq.f.hw + 24, Math.min(fq.f.hw - 24, fq.v + 46)); p.x = c.x - fq.ty * (w - fq.v); p.y = c.y + fq.tx * (w - fq.v); p.lv = 300 + fq.f.id; }
       }
       this.emit({ type: "car_out", id: p.id });
       return;
     }
     let best = null, bd = 90;
-    for (const c of this.cars) { if ((c.driver ? 1 : 0) + c.pax.length >= this.seatsOf(c)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
+    for (const c of this.cars) { if ((c.driver ? 1 : 0) + c.pax.length >= this.seatsOf(c) || (p.lv >= 300) !== (c.alt > 12 && !(SK.VEHICLES[c.veh] || {}).air)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
     if (!best) return;
-    p.car = best.id;
+    p.car = best.id; p.lv = 0;
     if (!best.driver) { best.driver = p.id; best.csAt = 0; } else best.pax.push(p.id);
     this.emit({ type: "car_in", id: p.id, veh: best.veh, driver: best.driver === p.id ? 1 : 0 });
   }
@@ -156,15 +157,16 @@ class AdventureRoom extends Room {
     const from = c.csAt ? [c.ax, c.ay] : [c.x, c.y];
     const room = v.max * 1.5 * Math.max(since, 0.08) + 180;
     const inside = x > 0 && y > 0 && x < this.map.world.w && y < this.map.world.h;
+    const fly = !v.air && !v.water && alt > 0 ? SK.flyAt(this.map, x, y) : null, up = fly && Math.abs(fly.v) < fly.f.hw && Math.abs(fly.h - alt) < 40;
     const airborne = v.air && alt > 80;
-    const pos = inside && (airborne ? { x: SK.clamp(x, v.r, this.map.world.w - v.r), y: SK.clamp(y, v.r, this.map.world.h - v.r) } : SK.resolveCircle(this.map, x, y, v.r));
+    const pos = inside && (up ? { x, y } : airborne ? { x: SK.clamp(x, v.r, this.map.world.w - v.r), y: SK.clamp(y, v.r, this.map.world.h - v.r) } : SK.resolveCircle(this.map, x, y, v.r));
     const ok = inside && Math.hypot(x - from[0], y - from[1]) <= room && Math.abs(s) <= v.max * 1.1 && Math.hypot(pos.x - x, pos.y - y) < v.r * 0.6;
     if (!ok) {
       // impossible jump: keep the server's car and tell the driver to resync
       c.rs = (c.rs || 0) + 1; c.csAt = now; c.ax = c.x; c.ay = c.y;
       return;
     }
-    c.x = pos.x; c.y = pos.y; c.h = h; c.s = s; c.alt = v.air ? Math.max(0, Math.min(1000, Number(alt) || 0)) : 0;
+    c.x = pos.x; c.y = pos.y; c.h = h; c.s = s; c.alt = v.air ? Math.max(0, Math.min(1000, Number(alt) || 0)) : up ? Number(alt) || 0 : 0; c.alt0 = c.alt; if (!up) c.fl = 0;
     c.vx = Math.cos(h) * s; c.vy = Math.sin(h) * s;
     c.csAt = now; c.ax = c.x; c.ay = c.y;
   }
@@ -176,7 +178,7 @@ class AdventureRoom extends Room {
     if (p.jailUntil > Date.now()) { this.jailAction(p.id, "work"); return; }
     if (p.fly) return;
     if (p.car) return this.toggleCar(p);
-    if (p.lv) return;
+    if (p.lv && p.lv < 300) return;
     if (this.portalAt(p)) return; // handled by portal_join on client
     const st = this.stationNear(p);
     if (st) return this.takeJob(p, st);
@@ -468,7 +470,8 @@ class AdventureRoom extends Room {
   // ---- walking with tickets: station gates, foot bridges and metro platforms (shared/map.js stepLv) ----
   stepFor(p, dt, mul) {
     // moved away in one jump (respawn, jail, landing): back to the ground
-    if (p.lv) { const S = p.lv > 100 ? this.map.stations[p.lv - 101] : this.map.metro.stations[(p.lv - 1) >> 1]; if (!S || Math.hypot(S.x - p.x, S.y - p.y) > 760) p.lv = 0; }
+    if (p.lv >= 300) { if (!SK.flyAt(this.map, p.x, p.y)) p.lv = 0; }
+    else if (p.lv) { const S = p.lv > 100 ? this.map.stations[p.lv - 101] : this.map.metro.stations[(p.lv - 1) >> 1]; if (!S || Math.hypot(S.x - p.x, S.y - p.y) > 760) p.lv = 0; }
     const q = SK.stepLv(this.map, p, p.input.mx, p.input.my, dt, mul, { m: !!p.mt || p.bot, r: !!p.tk || p.bot, o: p.ro != null || p.bot, f: !!p.fk || p.bot });
     if (q.out) { p.ro = null; }
     if (q.left && p.mt && p.mt.rode) p.mt = null;             // the token drops into the exit gate

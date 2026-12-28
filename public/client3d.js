@@ -11,7 +11,7 @@ import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
 import { createTrains } from "./rail3d.js";
 import { createTerrain, landTint } from "./terrain3d.js";
-import { buildRivers, tickRivers, forest } from "./river3d.js";
+import { buildRivers, tickRivers, forest, buildFlyovers, medians } from "./river3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { createBirds } from "./birds3d.js";
@@ -730,8 +730,9 @@ scene.onBeforeRender = () => {
   watchGfx(now);
   if (!(inGame && curMode === "adventure") || muted) setRainSound(actx, 0);
   if (!street) street = createStreetLife(scene, {
+    flyAt: SK.flyAt,
     isTouch, getMap: () => MAP, groundY: (x, z) => (world.groundY ? world.groundY(x, z) : 0), sfx: (k, x, y) => sfx(k, x, y),
-    getDrive: () => { const mn = inGame && curMode === "adventure" && latest && latest.players.find((p) => p.id === myId); return mn && mn.cr && myDrive.ready ? { x: myDrive.x, y: myDrive.y, h: myDrive.h, s: myDrive.s, r: (VEHICLES[myDrive.veh] || {}).r || 40 } : null; },
+    getDrive: () => { const mn = inGame && curMode === "adventure" && latest && latest.players.find((p) => p.id === myId); return mn && mn.cr && myDrive.ready ? { x: myDrive.x, y: myDrive.y, h: myDrive.h, s: myDrive.s, alt: myDrive.alt || 0, r: (VEHICLES[myDrive.veh] || {}).r || 40 } : null; },
     onCarHit: (f) => { if (myDrive.ready) { myDrive.s *= 1 - f * 0.8; if (myDrive.vx != null) { myDrive.vx *= 1 - f * 0.8; myDrive.vy *= 1 - f * 0.8; } if (performance.now() - (onCarHitAt || 0) > 600) { onCarHitAt = performance.now(); sfx("hit"); shake = Math.max(shake, 6); } } },
     onCivKill: (x, y) => socket.emit("civkill", Math.round(x), Math.round(y)),
     speak: speakMl,
@@ -879,7 +880,7 @@ function buildGrassHash(map) {
   for (const G of map.grounds || []) rect({ x: G.x - G.w / 2, y: G.y - G.h / 2, w: G.w, h: G.h }, 0);
   if (map.railway) line(map.railway, 110);
   for (const r of map.rivers || []) line(r.P.map((p) => [p.x, p.y]), Math.max(...r.P.map((p) => p.hw)) * 0.8 + 50);
-  if (map.metro) for (const S of map.metro.stations) for (const e of [-1, 1]) for (const v of [-1, 1]) { const w = SK.mWld(S, e * 610, v * 214); rect({ x: w.x - 90, y: w.y - 90, w: 180, h: 180 }, 0); }
+  if (map.metro) for (const S of map.metro.stations) for (const e of [-1, 1]) for (const v of [-1, 1]) { const w = SK.mWld(S, e * 610, v * 298); rect({ x: w.x - 90, y: w.y - 90, w: 180, h: 180 }, 0); }
   for (const st of map.stations || []) rect({ x: st.x - (st.big ? 520 : 290), y: st.y - 770, w: st.big ? 1330 : 1100, h: 1540 }, 0);
   return h;
 }
@@ -1240,6 +1241,7 @@ function buildWorld(map, decoys = false) {
     world.metro = map.metro ? buildMetro(map, { add, dyn, SK }) : null;
     world.rail = createTrains(map, SK, worldGroup);
     world.rivers = map.rivers ? buildRivers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, dyn: (m) => { m.userData.fixY = true; return dyn(m); }, SK }) : null; world.woods = new Map();
+    if (map.flyovers) buildFlyovers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, SK, ribbons: (p, g) => buildRoadRibbons(p, g, renderer) });
   }
   world.welcome = null;
   if (map.welcome) { const wb = buildWelcome(map.welcome, { laterite: sharedMat.laterite, tileMat, gy: SK.heightAt(map, map.welcome.x, map.welcome.y) }); wb.group.traverse((o) => { o.userData.keep = true; }); add(wb.group); world.welcome = wb; }
@@ -1308,6 +1310,7 @@ function buildWorld(map, decoys = false) {
   bakeStatic(worldGroup, map.adventure ? 1800 : CHUNK);
   world.chunks.push(...lateChunks);
   if (map.groves && map.groves.length) buildGroves(map, add);
+  if (map.flyovers) medians(map, SK, getFoliage(), add, world.chunks);
   if (map.adventure && map.paths && map.paths[0]) buildPoles(map.paths[0], add);
   // big map on a phone: render at native-ish resolution to keep the frame rate up
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? (map.adventure ? 1 : 1.25) : map.adventure ? 1.5 : 2));
@@ -2318,6 +2321,7 @@ function ticketPrompt(m, k) {
     const e = metro ? SK.metroEta(MAP.metro, here, dir, sec) : SK.railEta(MAP, here, dir, sec);
     return e <= 0 ? tip(`${metro ? "🚇 The metro" : "🚆 The Kerala Express"} is here! ${k("E")} to get in · to ${nm(S[t[1]])}`, "🚪 Get in", "board") : tip(`⏳ ${metro ? "Metro" : "Kerala Express"} to ${nm(S[t[1]])} in <b>${mmss(e)}</b>. Wait on the platform`, "", "none"); };
   if (me.lv > 0 && me.lv < 100) { const h = (me.lv - 1) >> 1, dir = (me.lv - 1) & 1 ? -1 : 1, S = MAP.metro.stations[h], [u, v] = SK.mLoc(S, me.x, me.y); if (Math.abs(v) > 165) return tip(`Ⓜ️ ${nm(S)} · ${u > 0 ? "escalator" : "stairs"} ${dir > 0 ? "to platform 1" : "to platform 2"}`, "", "none"); return side(MAP.metro.stations, dir, h, m.mt, true); }
+  if (me.lv >= 300) return false;
   if (me.lv > 100) return tip("🌉 Foot bridge", "", "none");
   const s = SK.yardAt(MAP, me.x, me.y);
   if (s >= 0) { const S = MAP.stations[s], u = me.x - S.x, v = me.y - S.y; if (SK.inYard(S, u, v)) {
@@ -2622,7 +2626,7 @@ function renderCars(dt, myCarId) {
     const bob = c.veh === "boat" ? Math.sin(nowP / 280 + c.id) * 2.2 : 0;
     o.mesh.position.set(x, SK.heightAt(MAP, x, y) + alt + bob, y);
     o.mesh.visible = Math.hypot(x - me.x, y - me.y) < (c.veh === "plane" || c.veh === "heli" ? 3600 : 1700);
-    o.mesh.rotation.y = -h;
+    o.mesh.rotation.order = "YZX"; o.mesh.rotation.y = -h; { const f = alt > 1 && MAP.flyovers && !(VEHICLES[c.veh] || {}).air ? SK.flyAt(MAP, x, y) : null, r = f ? 4 * (f.h / f.f.H) * (1 - f.h / f.f.H) : 0; o.mesh.rotation.z = f ? (f.s < f.f.ramp ? 1 : f.s > f.f.L - f.f.ramp ? -1 : 0) * 0.24 * Math.min(1, r) * (Math.cos(h) * f.tx + Math.sin(h) * f.ty) : 0; }
     for (const w of o.mesh.userData.wheels) w.rotation.z -= (sp || 0) * dt / 10;
     const rSpeed = c.used ? (c.veh === "heli" ? 18 : 6 + Math.abs(sp || 0) * 0.025) * dt : 0;
     for (const r of o.mesh.userData.rotors || []) {
@@ -3495,7 +3499,7 @@ function updateWeatherFx(dt) {
     const day = Math.min(1, Math.max(0, (tod - 0.12) / 0.7)), ang = isNight ? Math.PI * 0.62 : 0.18 + day * (Math.PI - 0.36);
     skyLook.sunDir.set(Math.cos(ang) * 0.85, Math.max(0.28, Math.sin(ang)), 0.38).normalize();
   }
-  const airBoost = (myDrive.alt || 0) > 80 ? 2500 : 0;
+  const airBoost = (myDrive.alt || 0) > 80 && (VEHICLES[myDrive.veh] || {}).air ? 2500 : 0;
   const baseSky = isNight ? "#0d1a33" : isSunset ? "#efb07a" : "#cfe9f3";
   const cfg = {
     clear: { sky: baseSky, near: (isNight ? 2400 : 3500) + airBoost, far: (isNight ? 5800 : 7500) + airBoost },
