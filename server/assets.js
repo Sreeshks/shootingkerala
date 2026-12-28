@@ -16,7 +16,7 @@ function build() {
     for (const m of src.matchAll(/(?:^|[;\n}])\s*(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?["']([^"']+)["']/g)) see(m[1], false);
     for (const m of src.matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) see(m[1], true);
   };
-  for (const u of ["/style.css", "/mapdraw.js", "/maps-ui.js", "/shared/map.js", "/shared/story.js", "/icon.svg"]) add(u);
+  for (const u of ["/style.css", "/mapdraw.js", "/maps-ui.js", "/shared/map.js", "/shared/story.js", "/shared/home.js", "/icon.svg"]) add(u);
   crawl("/client3d.js");
   // pictures, models and sounds: phones take the small ones, computers the big ones
   for (const dir of ["tex", "people", "animals", "audio"]) {

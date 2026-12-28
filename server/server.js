@@ -58,15 +58,16 @@ function cleanName(raw) {
 
 io.on("connection", (socket) => {
   let room = null; const phone = require("./phone.js").attach(socket, io, () => room);
+  require("./home.js").attach(socket, io, () => room);
   let acct = null;            // logged-in account token
   let tries = 0, triesAt = 0;
   const slow = () => { const now = Date.now(); if (now - triesAt > 60000) { tries = 0; triesAt = now; } return ++tries > 8; };
   // accounts: sign up, log in, come back with a saved token, keep coins and owned things
-  socket.on("acct_register", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.register(m.name, m.pass); if (r.ok) acct = r.token; cb(r); });
-  socket.on("acct_login", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.login(m.name, m.pass); if (r.ok) acct = r.token; cb(r); });
-  socket.on("acct_resume", (t, cb) => { if (typeof cb !== "function") return; const r = Store.resume(t); if (r.ok) acct = r.token; cb(r); });
+  socket.on("acct_register", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.register(m.name, m.pass); if (r.ok) acct = socket.data.acct = r.token; cb(r); });
+  socket.on("acct_login", (m, cb) => { if (typeof cb !== "function" || !m) return; if (slow()) return cb({ ok: false, why: "Too many tries. Wait a minute." }); const r = Store.login(m.name, m.pass); if (r.ok) acct = socket.data.acct = r.token; cb(r); });
+  socket.on("acct_resume", (t, cb) => { if (typeof cb !== "function") return; const r = Store.resume(t); if (r.ok) acct = socket.data.acct = r.token; cb(r); });
   socket.on("acct_save", (prof, cb) => { const r = acct ? Store.saveProfile(acct, prof) : { ok: false }; if (typeof cb === "function") cb(r); });
-  socket.on("acct_logout", (cb) => { if (acct) Store.logout(acct); acct = null; if (typeof cb === "function") cb({ ok: true }); });
+  socket.on("acct_logout", (cb) => { if (acct) Store.logout(acct); acct = socket.data.acct = null; if (typeof cb === "function") cb({ ok: true }); });
   socket.on("plots", (cb) => { if (typeof cb === "function") cb(Store.plots()); });
   socket.on("home_garage", (id, veh, cb) => {
     if (typeof cb !== "function") return;

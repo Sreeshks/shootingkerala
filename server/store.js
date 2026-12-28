@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const SK = require("../shared/map.js"); require("../shared/home.js");
 
 const DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
 const FILE = path.join(DIR, "kalimuttam.json");
@@ -91,6 +92,10 @@ function sellPlot(token, plot) {
   save();
   return { ok: true, wallet: u.profile.wallet };
 }
+// what is inside a sold house: { items, wall, floor, open }
+function home(plotId) { const p = db.plots[plotId]; if (!p) return null; if (!p.in) p.in = { items: SK.HOME.START.map((q) => [...q]), wall: 0, floor: 0, open: 0 }; else if (!p.in.ok) p.in.items = (p.in.items || []).filter((q) => Array.isArray(q) && SK.HOME.ITEMS[q[0]]); if (!p.in.ok) Object.defineProperty(p.in, "ok", { value: 1, enumerable: false }); return p.in; }
+// take coins from an account (or give, below zero): what is left, or null if there is not enough
+function pay(token, n) { const u = byToken(token); if (!u) return null; const w = (u.profile && u.profile.wallet) || 0; if (w < n) return null; u.profile = { ...(u.profile || {}), wallet: w - n }; save(); return w - n; }
 function ownerOf(plotId) { const p = db.plots[plotId]; return p ? p.name : null; }
 
-module.exports = { register, login, resume, saveProfile, logout, plots, buyPlot, sellPlot, ownerOf, byToken, DIR };
+module.exports = { register, login, resume, saveProfile, logout, plots, buyPlot, sellPlot, ownerOf, byToken, home, pay, keep: save, DIR };

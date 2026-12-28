@@ -11,6 +11,7 @@ import { VOICES } from "./voicelines.js";
 import { pooramGame } from "./pooram.js";
 import { storyMode } from "./story.js";
 import { phoneApp } from "./phone.js";
+import { homeApp } from "./home.js";
 import { buildPoliceStation } from "./police3d.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
@@ -351,7 +352,7 @@ function bankCoins() {
 }
 
 function exitGame() {
-  bankCoins(); if (story) story.clear(); if (phone) phone.clear();
+  bankCoins(); if (story) story.clear(); if (phone) phone.clear(); if (house) leaveHouse(true);
   inGame = false;
   socket.emit("leave");
   if (document.pointerLockElement) document.exitPointerLock();
@@ -2024,7 +2025,7 @@ class Avatar {
     this.root.visible = !!p.al && p.tn == null;
     if (this.bubble) this.bubble.visible = performance.now() < this.bubbleUntil;
     if (!p.al) return;
-    const swim = SK.inWater(MAP, p.x, p.y);
+    const swim = !(p.lv >= 1000) && SK.inWater(MAP, p.x, p.y), hs = p.hs && house ? house.seat(p) : null;
     const ps = PS(); if (this.ps !== ps) { this.ps = ps; this.root.scale.setScalar(ps); this.label.scale.set(105 / Math.sqrt(ps), 46 / Math.sqrt(ps), 1); }
     this.root.position.set(p.x, swim ? SK.heightAt(MAP, p.x, p.y) - 46 * ps : (MAP.floorAt ? MAP.floorAt(p) : SK.heightAt(MAP, p.x, p.y)) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
     const dxm = p.x - this.lastX, dym = p.y - this.lastY, moved = Math.hypot(dxm, dym);
@@ -2046,15 +2047,17 @@ class Avatar {
     if (p.pr) prayPose(this.person);
     if (poo && !!p.ml !== !!this.drumOn && this.person.userData.human) { this.drumOn = !!p.ml; poo.drummer(this.person.userData.human, this.drumOn); }
     if (p.el != null && MAP.thrissur) { const e = MAP.thrissur.elephants[p.el]; this.root.position.set(e.x - Math.cos(e.a) * 3, SK.heightAt(MAP, e.x, e.y) + 83, e.y - Math.sin(e.a) * 3); this.root.rotation.y = -e.a; }
-    const sit = !!p.si || p.el != null; if (sit !== !!this.sitting) {
+    const sit = !!p.si || p.el != null || !!(hs && !hs.lie); if (sit !== !!this.sitting) {
       // swap to a seated body (legs bent at the knee) or back to the standing one
       this.sitting = sit;
       this.body.remove(this.person);
       const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = (this.oc || "").split(",");
       const np = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, this.sitting ? { seat: true } : { hi: p.id === myId });
-      if (this.sitting) { seatPerson(np, p.el != null ? { up: true, wheel: null } : {}); np.position.y = -22; }
+      if (this.sitting) { seatPerson(np, p.el != null ? { up: true, wheel: null } : hs && !hs.hands ? { wheel: null } : {}); np.position.y = -22; }
       this.body.add(np); this.person = np;
     }
+    if (hs) { this.root.rotation.y = -hs.a; this.face = this.body3 = this.want = hs.a; if (hs.lie) { this.root.position.set(hs.x + Math.cos(hs.a) * 26, hs.h + 5, hs.y + Math.sin(hs.a) * 26); this.body.position.y = 0; this.body.rotation.z = Math.PI / 2; } else { this.root.position.set(hs.x, hs.up || 0, hs.y); this.body.position.y = 0; this.person.position.y = (hs.h + 3.5) / ps - 40; } this.lay = hs.lie; }
+    else if (this.lay) { this.lay = 0; this.body.rotation.z = 0; }
     this.shield.visible = !!p.sh;
     if (p.sh) this.shield.material.opacity = 0.12 + Math.sin(nowP / 90) * 0.08;
     const seekerView = curMode === "hide" && myRole === "s" && p.r === "h";
@@ -2077,7 +2080,7 @@ class Avatar {
       else { this.sack = new THREE.Mesh(new THREE.SphereGeometry(13, 10, 8), lambert("#8a6a3a")); this.sack.scale.set(0.8, 1.1, 1); this.sack.position.set(-16, 62, 0); this.body.add(this.sack); }
     }
   }
-  dispose() { scene.remove(this.root); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
+  dispose() { this.root.removeFromParent(); this.labelTex.dispose(); this.label.material.dispose(); this.shield.material.dispose(); }
 }
 
 // ---------------- race cars ----------------
@@ -2282,6 +2285,7 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 addEventListener("keydown", (e) => {
   if (!inGame) return;
   if (chatOpen) return;
+  if (curMode === "adventure" && !hud.open && house && !e.repeat && !(phone && phone.open) && $("#storeUi").classList.contains("hidden") && house.key(e.code)) { e.preventDefault(); return; }
   if (curMode === "adventure" && !hud.open && phone && !e.repeat && !(story && story.talking) && phone.key(e.code)) { e.preventDefault(); return; }
   if (curMode === "adventure" && !hud.open && story && !(e.repeat) && story.key(e.code)) { e.preventDefault(); audioInit(); return; }
   if (story && story.talking) { e.preventDefault(); return; }
@@ -2367,7 +2371,7 @@ addEventListener("touchstart", (e) => {
   if (!inGame || hud.open || phone && phone.cam) return;
   audioInit();
   for (const t of e.changedTouches) {
-    if (t.target.closest && t.target.closest("button, #phone, .ph-come, #phRing")) continue;
+    if (t.target.closest && t.target.closest("button, #phone, .ph-come, #phRing, #hmDeco, #hmList")) continue;
     const on = onStick(t);
     if (on && stickId == null) { stickId = t.identifier; stickVec(t); }
     else if (!on && touchIn.lookId == null) { touchIn.lookId = t.identifier; touchIn.lx = t.clientX; touchIn.ly = t.clientY; }
@@ -2447,7 +2451,7 @@ function ticketPrompt(m, k) {
   return false;
 }
 function pressE() {
-  if (curMode === "adventure" && (actKind === "pooram" || actKind === "story") && actStore) { audioInit(); actStore(); return; }
+  if (curMode === "adventure" && (actKind === "pooram" || actKind === "story" || actKind === "house-in") && actStore) { audioInit(); actStore(); return; }
   if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
   if (curMode === "adventure" && actKind === "garage" && actStore) {
     socket.emit("garage", vehicle || "jeep", (r) => { if (r && r.ok) pushFeed(`🚙 Spawned ${r.veh} at your home!`, "me"); });
@@ -2465,7 +2469,7 @@ function pressE() {
     if (!account.get()) { pushFeed("👤 Log in (on the home screen) to buy a house. It stays in your name.", "info"); return; }
     const plot = actStore; account.push(true);
     setTimeout(() => socket.emit("plot_buy", plot.id, (r) => {
-      if (r && r.ok) { store.set("wallet", r.wallet); wallet = r.wallet; sfx("coin"); queueAnnounce(`🏡 ${plot.name} is yours!`, "Your name is on the gate now. Come back any time."); }
+      if (r && r.ok) { store.set("wallet", r.wallet); wallet = r.wallet; sfx("coin"); queueAnnounce(`🏡 ${plot.name} is yours!`, "Your name is on the gate. Walk to the front door to go inside 🚪"); }
       else pushFeed(r && r.why === "money" ? `Need ${plot.price} 🪙 (you have ${store.get("wallet", 0)})` : r && r.why === "sold" ? "Someone just bought it" : r && r.why === "max" ? "You can own up to 3 houses" : r && r.why === "far" ? "Stand at the gate" : "Can't buy that now", "info");
     }), 300);
     return;
@@ -2784,6 +2788,7 @@ function nearest(list, r, pos) { let best = null, bd = r; for (const o of list |
 function carPrompt() {
   { const q = curMode === "adventure" && story && story.prompt(k); if (q) { actKind = q[2] ? "story" : null; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
   { const q = curMode === "adventure" && poo && poo.prompt(k); if (q) { actKind = "pooram"; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
+  { if (curMode === "adventure" && !house) makeHouse(); const q = curMode === "adventure" && house.prompt(k); if (q) { actKind = "house-in"; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
   $("#carTip").classList.remove("travel");
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
@@ -2826,7 +2831,7 @@ function carPrompt() {
         $("#carBtn").textContent = `🏡 Buy ${plot.price}🪙`;
       } else if (mine2) {
         actKind = "plotgarage"; actStore = plot; $("#carBtn").classList.remove("hidden");
-        $("#carTip").innerHTML = `🏡 Your home, <b>${esc(plot.name)}</b> · ${k("E")} to take a 🚙 jeep from your garage and rest (+⚡)`;
+        $("#carTip").innerHTML = `🏡 Your home, <b>${esc(plot.name)}</b> · ${k("E")} to take a 🚙 jeep from your garage · 🚪 go in by the front door`;
         $("#carBtn").textContent = "🚙 Garage";
       } else {
         $("#carBtn").classList.add("hidden");
@@ -3097,6 +3102,7 @@ function frame(nowP) {
   if (BOARD[curMode]) { BOARD[curMode].frame(dt); return; }
   if (curMode === "race") { raceFrame(nowP, dt); return; }
   const mine = latest.players.find((p) => p.id === myId);
+  if (curMode === "adventure" && mine && mine.lv >= 1000) { houseFrame(nowP, dt, mine); return; } if (inHouse) leaveHouse();
   const driving = !!(mine && mine.cr);
   document.body.classList.toggle("driving", driving);
   document.body.classList.toggle("riding", driving && mine.cd === 0);
@@ -3149,7 +3155,7 @@ function frame(nowP) {
     const p = p0.id === myId ? { ...p0, x: me.x + visOff.x, y: me.y + visOff.y, a: inp.a, lv: me.lv } : p0;
     seen.add(p.id);
     let av = avatars.get(p.id);
-    if (p.cr || p.tn != null || p.fl) p.al = 0; // inside a vehicle, a train or a plane
+    if (p.cr || p.tn != null || p.fl || p.lv >= 1000) p.al = 0; // inside a vehicle, a train or a plane
     if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0) || av.oc !== (p.oc || ""))) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
@@ -3622,7 +3628,35 @@ function jetSound(v) {
   if (!jet) { if (v < 0.02 || !actx) return; const n = actx.sampleRate * 3, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 5 * Math.min(1, i / 4000, (n - i) / 4000) + Math.sin(i * 0.19) * 0.02; } const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; const f = actx.createBiquadFilter(); f.type = "lowpass"; const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start(); jet = { f, g }; }
   const t = actx.currentTime; jet.g.gain.setTargetAtTime(Math.min(0.5, v * 0.55), t, 0.25); jet.f.frequency.setTargetAtTime(300 + v * 2600, t, 0.3);
 }
-let story = null, phone = null, fadeT = 0;
+let story = null, phone = null, house = null, fadeT = 0;
+function makeHouse() {
+  house = homeApp({ socket, isTouch, esc, sfx, $, view, renderer, camera, store, myId: () => myId, inGame: () => inGame && curMode === "adventure", now: () => Date.now() + (clockOffset || 0), map: () => MAP, me: () => me, wallet: () => store.get("wallet", 0), setWallet: (n) => { wallet = n; store.set("wallet", n); }, push: () => { bankCoins(); account.push(true); }, feed: (h) => pushFeed(h, "me"), announce: queueAnnounce, fade, code: () => roomCode, roomName: () => "കളിമുറ്റം",
+    owner: (id) => plotOwners.get(id), isMe: (n) => { const a = account.get(); return !!a && a.name.toLowerCase() === n.toLowerCase(); }, radio: () => { audioInit(); toggleRadio(); }, dress: () => { if (document.pointerLockElement) document.exitPointerLock(); keys.clear(); openShop(); } });
+}
+// inside a house: its own small world, so the street outside costs nothing
+let inHouse = false;
+function leaveHouse(gone) { if (!inHouse && !gone) return; inHouse = false; document.body.classList.remove("in-home"); if (gone) house.clear(); else house.out(); for (const av of avatars.values()) scene.add(av.root); inputHist = []; visOff.x = visOff.y = 0; actKind = null; actStore = null; $("#carTip").classList.add("hidden"); $("#carBtn").classList.add("hidden"); }
+function houseFrame(nowP, dt, mine) {
+  if (!house) makeHouse(); if (!inHouse) { inHouse = true; document.body.classList.add("in-home"); if (sbOpen) openSb(false); if (gait.lock) stopStick(); me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; engineStop(); for (const o of advCars.values()) scene.remove(o.mesh); advCars.clear(); setRainSound(null, 0); jetSound(0); trainSound("hum", 0); }
+  const inp = readInput(); inp.fire = false; if (house.decorating) { inp.mx = inp.my = 0; }
+  if (me.lv !== mine.lv || Math.abs(me.x - mine.x) > 500 || Math.abs(me.y - mine.y) > 400) { me.x = mine.x; me.y = mine.y; me.lv = mine.lv; inputHist = []; visOff.x = visOff.y = 0; }
+  if (mine.hs) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
+  else { reconcile(mine); const q = SK.stepLv(MAP, me, inp.mx, inp.my, dt, SK.tiredSpeed(mine.en) * (chatOpen ? 0 : 1), {}); me.x = q.x; me.y = q.y; }
+  easeVis(dt);
+  if (nowP - lastSend > 33) { const q = ++inputSeq; socket.emit("input", { q, mx: +inp.mx.toFixed(3), my: +inp.my.toFixed(3), a: +inp.a.toFixed(3), fire: false, reload: false, sw: false, jump: wantJump, e: false }); wantJump = wantE = wantReload = wantSwap = false; recordInput(q); lastSend = nowP; }
+  const at = { x: me.x + visOff.x, y: me.y + visOff.y }, tip = house.frame(dt, me, mine, latest, k);
+  actKind = tip && tip[2] ? "house-in" : null; actStore = tip && tip[2]; $("#carTip").classList.toggle("hidden", !tip); $("#carBtn").classList.toggle("hidden", !actKind); if (tip) { $("#carTip").classList.add("travel"); if ($("#carTip").dataset.h !== tip[0]) { $("#carTip").dataset.h = tip[0]; } if ($("#carTip").innerHTML !== tip[0]) $("#carTip").innerHTML = tip[0]; if ($("#carBtn").textContent !== tip[1]) $("#carBtn").textContent = tip[1]; }
+  if (phone) phone.frame(me, mine, latest, nowP);
+  if (!house.inside) return;                     // the rooms are still on their way: the screen is dark
+  const seen = new Set();
+  for (const p0 of interpPlayers()) {
+    if (p0.lv !== mine.lv) continue; const mineP = p0.id === myId, p = mineP ? { ...p0, x: at.x, y: at.y, a: inp.a, lv: me.lv } : p0; seen.add(p.id); let av = avatars.get(p.id);
+    if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0) || av.oc !== (p.oc || ""))) { av.dispose(); av = null; } if (!av) { av = new Avatar(p); avatars.set(p.id, av); } if (av.root.parent !== house.scene) house.scene.add(av.root); p.w = "kai"; av.update(p, dt, mineP, latest.leaderId === p.id, nowP);
+  }
+  for (const [id, av] of avatars) if (!seen.has(id)) { av.dispose(); avatars.delete(id); }
+  handButtons(mine); if (!(phone && phone.cam && phone.camera(camera))) house.camera(camera, dt, at.x, at.y);
+  house.scene.environment = scene.environment; house.scene.environmentIntensity = 0.35; renderer.render(house.scene, camera);
+}
 // a black screen with the place's name while the auto drives
 function fade(big, small) { let f = $("#fade"); if (!f) { f = document.createElement("div"); f.id = "fade"; document.body.appendChild(f); } clearTimeout(fadeT); if (big == null) { f.classList.remove("on"); return; } f.innerHTML = `<b>${esc(big)}</b><span>${esc(small || "")}</span>`; f.classList.add("on"); fadeT = setTimeout(() => f.classList.remove("on"), 6000); }
 function makePhone() {

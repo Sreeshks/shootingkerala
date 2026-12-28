@@ -179,7 +179,7 @@ class AdventureRoom extends Room {
     if (p.jailUntil > Date.now()) { this.jailAction(p.id, "work"); return; }
     if (p.fly) return;
     if (p.car) return this.toggleCar(p);
-    if (p.lv && p.lv < 300) return;
+    if (p.lv && p.lv < 300 || p.lv >= 1000) return;
     if (this.portalAt(p)) return; // handled by portal_join on client
     const st = this.stationNear(p);
     if (st) return this.takeJob(p, st);
@@ -362,6 +362,7 @@ class AdventureRoom extends Room {
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (p.fly) { p.input.fire = false; this.flyTick(p, now); continue; }
       if (p.story && p.story.said) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; }
+      if (this.homeTick(p, dt, now)) continue;
       if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
       if (p.el != null) { const e = this.map.thrissur.elephants[p.el]; p.x = e.x; p.y = e.y; p.lv = 0; p.a = p.input.a; p.input.fire = false; continue; }
       if (p.sitChair != null) { if (p.input.mx || p.input.my) p.sitChair = null; else { const ch = this.map.chairs[p.sitChair]; p.x = ch.x; p.y = ch.y; p.a = ch.a; p.input.fire = false; continue; } }
@@ -442,6 +443,7 @@ class AdventureRoom extends Room {
   stepFor(p, dt, mul) {
     if (p.downUntil > Date.now()) return { x: p.x, y: p.y };
     // moved away in one jump (respawn, jail, landing): back to the ground
+    if (p.lv >= 1000) { if (p.hs) return { x: p.x, y: p.y }; const q = SK.stepLv(this.map, p, p.input.mx, p.input.my, dt, mul, {}); return q; }
     if (p.lv >= 300) { if (!SK.flyAt(this.map, p.x, p.y)) p.lv = 0; }
     else if (p.lv) { const S = p.lv > 100 ? this.map.stations[p.lv - 101] : this.map.metro.stations[(p.lv - 1) >> 1]; if (!S || Math.hypot(S.x - p.x, S.y - p.y) > 760) p.lv = 0; }
     const q = SK.stepLv(this.map, p, p.input.mx, p.input.my, dt, mul, { m: !!p.mt || p.bot, r: !!p.tk || p.bot, o: p.ro != null || p.bot, f: !!p.fk || p.bot });
@@ -510,7 +512,7 @@ class AdventureRoom extends Room {
   // ---- fighting with free hands: punch, slap, kick, a chappal in the hand, or thrown ----
   strike(id, k, a) {
     const p = this.players.get(id), S = SK.STRIKES[k], now = Date.now(); a = Number(a) || 0;
-    if (!p || !S || !p.alive || p.weapon !== "kai" || p.car || p.el != null || p.ml || p.onTrain != null || p.fly || p.arrested || p.jailUntil > now || now < (p.strikeAt || 0) - 60 || SK.inWater(this.map, p.x, p.y)) return;
+    if (!p || !S || !p.alive || p.lv >= 1000 || p.weapon !== "kai" || p.car || p.el != null || p.ml || p.onTrain != null || p.fly || p.arrested || p.jailUntil > now || now < (p.strikeAt || 0) - 60 || SK.inWater(this.map, p.x, p.y)) return;
     if ((k === "chap" || k === "throw") !== !!p.ch) return;
     p.strikeAt = now + S.cd; p.a = a; p.shieldUntil = Math.min(p.shieldUntil, now); this.emit({ type: "strike", id: p.id, k, a: +a.toFixed(2) });
     this.blows = this.blows || []; this.blows.push({ p, k, S, a, t: now + S.at });
@@ -1041,7 +1043,7 @@ class AdventureRoom extends Room {
     snap.places = this.map.landmarks.length;
     snap.w = this.weather; { const pm = this.pooramSnap(now); if (pm) snap.pm = pm; }
     snap.tod = +this.tod.toFixed(3);
-    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.ch) p.ch = 1; if (q.el != null) p.el = q.el; if (q.ml) p.ml = 1; if (q.pmBack) p.pb = 1; if (q.phn) p.ph = 1; if (q.bust > 0.05) p.bu = +(q.bust / 2.1).toFixed(2); if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.ch) p.ch = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
+    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.lv >= 1000) { p.sh = 0; if (q.hs) p.hs = q.hs; } if (q.ch) p.ch = 1; if (q.el != null) p.el = q.el; if (q.ml) p.ml = 1; if (q.pmBack) p.pb = 1; if (q.phn) p.ph = 1; if (q.bust > 0.05) p.bu = +(q.bust / 2.1).toFixed(2); if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.ch) p.ch = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;
@@ -1061,7 +1063,7 @@ class AdventureRoom extends Room {
     const now = Date.now();
     return this.storySnap({
       ...snap,
-      portal,
+      portal, hi: this.homeSnap(v),
       tx: v.taxi ? [Math.round(v.taxi.destX), Math.round(v.taxi.destY), v.taxi.name, v.taxi.pay] : null,
       cars: snap.cars.filter((c) => c[0] === v.car || c[6] || (Math.abs(c[2] - v.x) < 4200 && Math.abs(c[3] - v.y) < 4200)),
       critters: this.critters.filter((c) => Math.abs(c.x - v.x) < ADV.VIEW && Math.abs(c.y - v.y) < ADV.VIEW).map((c) => [c.id, c.kind, Math.round(c.x), Math.round(c.y), +c.a.toFixed(2), c.scaredUntil > now ? 1 : 0]),
@@ -1074,6 +1076,7 @@ class AdventureRoom extends Room {
 
 require("./pooram.js")(AdventureRoom);
 require("./story.js")(AdventureRoom);
+require("./home.js").mixin(AdventureRoom);
 require("./cops.js")(AdventureRoom);
 require("./phone.js").mixin(AdventureRoom);
 module.exports = { AdventureRoom, ADV };

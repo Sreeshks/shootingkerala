@@ -1711,7 +1711,8 @@
             let tn = null, td = Infinity; for (const t of map.towns) { const d = Math.hypot(t.x - cx, t.y - cy); if (d < td) { td = d; tn = t; } }
             const price = Math.round((td < 6000 ? 3000 : td < 15000 ? 1800 : 900) * (0.85 + pr() * 0.3) / 50) * 50;
             const nm = NAMES[map.plots.length % NAMES.length];
-            map.plots.push({ id: "plot" + map.plots.length, name: nm[0], ml: nm[1], x: Math.round(cx), y: Math.round(cy), w: PW, h: PH, gate: gate.map(Math.round), gs, price, near: tn ? tn.name : "" });
+            const dr = gs === "N" ? [cx, home.y] : gs === "S" ? [cx, home.y + home.h] : gs === "W" ? [home.x, cy] : [home.x + home.w, cy];
+            map.plots.push({ id: "plot" + map.plots.length, name: nm[0], ml: nm[1], x: Math.round(cx), y: Math.round(cy), w: PW, h: PH, gate: gate.map(Math.round), gs, door: dr.map(Math.round), price, near: tn ? tn.name : "" });
           }
         }
         map.forSale = [];
@@ -2642,6 +2643,7 @@
   // like step(), but knows the upper levels and the gates. o: { x, y, lv }; pass: { m: metro token, r: rail ticket, o: may leave the station }
   // lv 0 ground, 1.. metro platforms (1 + station * 2 + right-hand side), 101.. the foot bridge of a railway station
   function stepLv(map, o, mx, my, dt, mul, pass) {
+    if (o.lv >= 1000 && SK.HOME) return SK.HOME.step(map, o, mx, my, dt, mul);      // inside a house (home.js)
     if (!map.metro) return Object.assign(step(map, o.x, o.y, mx, my, dt, mul), { lv: 0 });
     const len = Math.hypot(mx, my), sp = C.SPEED * 0.86 * (mul || 1) * dt; let ux = mx, uy = my; if (len > 1) { ux /= len; uy /= len; }
     if (!o.lv) {
@@ -2679,6 +2681,7 @@
   const fare = (kind, a, b) => (kind === "metro" ? 5 + 2 * Math.ceil(Math.abs(a - b) / 2) : 10 + 5 * Math.abs(a - b));
   const ramp = (t) => Math.max(0, Math.min(1, t));
   function floorAt(map, p) {
+    if (p.lv >= 1000) return 0;
     const g = heightAt(map, p.x, p.y); if (!map.metro) return g;
     if (!p.lv) {
       const k = yardAt(map, p.x, p.y); if (k < 0) return g; const S = map.stations[k], u = p.x - S.x, v = Math.abs(p.y - S.y), au = Math.abs(u);
