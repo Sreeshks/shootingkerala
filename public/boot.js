@@ -33,12 +33,13 @@
     var sw = keep ? worker() : Promise.resolve(false);
     if (keep) (await keep.keys()).forEach(function (r) { var u = new URL(r.url); have.add(u.pathname + u.search); });
     list.forEach(function (f) { want[f[0]] = f[1]; if (!have.has(f[0] + "?v=" + f[1])) { todo.push(f); total += f[2]; } });
+    // (without https there is no box of our own: then the plain address is fetched and the browser keeps it)
     if (todo.length) {
       var t0 = 0, show = function (now) { if (now - t0 < 60 && got < total) return; t0 = now; set(0.95 * Math.min(1, got / total), "ഡൗൺലോഡ് ചെയ്യുന്നു…", MB(got) + " / " + MB(total) + " MB"); }; show(1e9); t0 = 0;
       todo.sort(function (a, b) { return b[2] - a[2]; }); var i = 0;
       var one = async function () { while (i < todo.length) { var f = todo[i++], key = f[0] + "?v=" + f[1], n = 0;
         for (var go = 0; go < 3; go++) { try {
-          var r = await fetch(keep ? key : f[0]);      // without https there is no box of our own: the browser keeps them if (!r.ok) throw new Error(r.status); var parts = [];
+          var r = await fetch(keep ? key : f[0]); if (!r.ok) throw new Error(r.status); var parts = [];
           if (r.body && r.body.getReader) { var rd = r.body.getReader(); for (;;) { var q = await rd.read(); if (q.done) break; parts.push(q.value); n += q.value.length; got += q.value.length; show(performance.now()); } } else { parts.push(await r.arrayBuffer()); got += f[2]; n = f[2]; show(performance.now()); }
           if (keep) await keep.put(key, new Response(new Blob(parts), { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } })); break;
         } catch (e) { got -= n; n = 0; if (go === 2) { failed++; got += f[2]; } else await new Promise(function (w) { setTimeout(w, 700 * (go + 1)); }); } } } };
