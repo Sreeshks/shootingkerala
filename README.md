@@ -198,7 +198,7 @@ Made with ❤️ in Kerala.
 
 - **Real Kerala:** the map follows Kerala's real coastline and border with Karnataka and Tamil Nadu. Towns, forts, temples and airports sit at their real latitude and longitude. The real highways run with their bends and ghat curves: NH 66, NH 544, MC Road, NH 966, NH 766, NH 85, NH 183, NH 744 and more. The railway runs Manjeshwar to Parassala, with big stations at Kasaragod, Kannur, Kozhikode, Shoranur, Thrissur, Ernakulam, Kottayam, Kollam and Thiruvananthapuram.
 - **Start:** everyone enters at the *Welcome to Kerala* gate at Walayar. The gates swing open, and cars, bikes, scooties, autos and jeeps are parked there to pick from.
-- **Trains:** wait on a platform, board the Kerala Express when it stops, and ride it. Get off at any station.
+- **Trains:** buy a ticket in the booking hall, go in through the gate, wait on the right platform, board the Kerala Express, get off at your station and show the ticket to the TTE at the exit.
 - **Free hands:** you walk with empty hands. Press Q or 1–9 for a gun. Town gun shops have a shopkeeper who fetches what you buy and lays it on the counter for you to pick up.
 - **Street life with bodies:** people and players don't pass through each other. Bump someone and they stagger and shout in Malayalam (spoken aloud where the device has a Malayalam voice). Hit them with a car and they fly and get up angry. Crash into traffic and the driver yells.
 - **Police:** shooting people gives wanted stars (shown at the top right). Police jeeps, then a helicopter, come after you. They speed up gently. Lie low and the stars fade.
@@ -226,3 +226,12 @@ Credits: people, animals and their movement from Microsoft Rocketbox (MIT, see `
 - **Animals** sculpted for the game: tusker in Pooram dress, tiger, lion, peacock, crow, egret; the rest from Microsoft Rocketbox.
 - **Plane, helicopter, boats, houseboat, trains** rebuilt with curved bodies; coaches bend with the track.
 - **Places** (`public/places3d.js`): Athirappilly cliff, tea rows, hedges, flower beds, fountains, church fronts, mosques, beach umbrellas.
+
+## Stations, metro, rivers and mountains (28 December, third round)
+
+- **Real sizes:** the open world is 32 units to a metre. People, vehicles, temples, churches, forts and towns are built to it.
+- **Railway** (`public/station3d.js`, `public/train3d.js`, `public/rail3d.js`): nine stations with a booking hall, ticket gate, TTE, foot bridge and boards. Eight trains run to a fixed timetable on a double line. Seats and passengers are inside. V, or the View button, switches between inside and outside.
+- **Kochi Metro** (`public/metro3d.js`): Aluva to Thrippunithura on a viaduct, ten stations with stairs and escalators.
+- **Airports:** ticket, security, gate, boarding, then the flight.
+- **Rivers and the Western Ghats** (`public/river3d.js`, `public/terrain3d.js`): eleven rivers with bridges for every road and railway line, Athirappilly on the Chalakudy river, forested mountains in the east. Their places are worked out by `node tools/rivers.cjs`; run it again after moving roads, stations, forts or plots.
+- **Download screen** (`public/boot.js`, `public/sw.js`, `server/assets.js`): the first visit downloads everything (about 7 MB on a phone, 17 MB on a computer) and keeps it on the device. Later visits only fetch what changed. Keeping files needs `https`; on plain `http` the browser's own cache is used.

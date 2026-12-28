@@ -292,7 +292,13 @@ setInterval(() => { if (!inGame) return; const t0 = performance.now(); socket.em
 const race = { goUntil: 0, lastPhase: null, camYaw: 0 };
 const meCar = { x: 0, y: 0, h: 0, vx: 0, vy: 0, s: 0, veh: "auto", ready: false };
 
+// building a whole world takes a moment: say so, let the screen show it, then build
 function startGame(res) {
+  const heavy = !BOARD[res.mode || "shoot"] && (res.map + (res.mode === "hide" ? ":d" : "") !== builtKey || night), B = window.KaliBoot; if (!heavy || !B) return startGameNow(res);
+  B.busy(res.map === "keralam" ? "കേരളം ഒരുക്കുന്നു…" : "മുറ്റം ഒരുക്കുന്നു…");
+  setTimeout(() => { startGameNow(res); let n = 0; const w = () => (++n < 4 ? requestAnimationFrame(w) : B.done()); requestAnimationFrame(w); setTimeout(() => B.done(), 12000); }, 60);
+}
+function startGameNow(res) {
   myId = res.id; roomCode = res.code; inGame = true; firstSnap = true;
   curMode = res.mode || "shoot";
   teamMode = !!res.teams; myTeam = res.team || null;
@@ -3931,6 +3937,8 @@ function boot() {
   MapUI.renderCards();
   MapUI.onSelect(() => { if (gameMode === "shoot" || gameMode === "hide" || gameMode === "zombie") lobbyWorld(); });
   requestAnimationFrame(frame);
+  // the download screen goes away once the courtyard has really been drawn
+  let n = 0; const w = () => (++n < 5 ? requestAnimationFrame(w) : dispatchEvent(new Event("kali-ready"))); requestAnimationFrame(w);
 }
 let booted = false;
 const bootOnce = () => { if (!booted) { booted = true; boot(); } };

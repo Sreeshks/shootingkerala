@@ -18,6 +18,31 @@
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/", "three/examples/jsm/": "/vendor/three-addons/", "n8ao": "/vendor/n8ao/N8AO.js", "postprocessing": "/vendor/postprocessing/index.js" } }</script>
 </head>
 <body class="three-d">
+  <!-- first of all: the download screen (boot.js) -->
+  <div id="boot" role="status" aria-live="polite">
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; justify-content: flex-end; padding: max(24px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); color: #fdf6e3; font-family: "Baloo Chettan 2", "Noto Sans Malayalam", system-ui, sans-serif; background: linear-gradient(180deg, #f0a860 0%, #d9743f 34%, #5b3a3a 58%, #14322c 59%, #0c211d 100%); overflow: hidden; transition: opacity 0.45s, visibility 0.45s; }
+      #boot.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+      #boot svg { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 100%; }
+      #boot > div { position: relative; }
+      #boot .nm { margin: 0 0 auto; font-weight: 800; font-size: clamp(2rem, 9vmin, 4rem); line-height: 1.05; text-shadow: 0 2px 18px rgba(60, 20, 0, 0.35); }
+      #boot .rw { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-weight: 700; font-size: clamp(1rem, 4.4vmin, 1.35rem); }
+      #bootPc { font-variant-numeric: tabular-nums; }
+      #boot .tr { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); overflow: hidden; margin: 8px 0 8px; }
+      #bootBar { height: 100%; background: #f2c230; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.2s linear; }
+      #boot.wait .tr { visibility: hidden; }
+      #boot .ft { display: flex; justify-content: space-between; gap: 18px; font-size: clamp(0.78rem, 3.2vmin, 0.95rem); color: rgba(253, 246, 227, 0.82); }
+      #bootAgain { display: none; margin-top: 12px; font: inherit; font-weight: 700; padding: 8px 20px; border: 0; border-radius: 10px; background: #f2c230; color: #2b1c05; }
+      @media (prefers-reduced-motion: reduce) { #boot, #bootBar { transition: none; } }
+    </style>
+    <!-- sunset over the backwaters: palms, a country boat and its reflection -->
+    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="1010" cy="455" r="92" fill="#ffe2a0"/><path d="M0 531V470q160-40 330-18t360 12 420-30 490 34v63z" fill="#3c2c2f"/><g fill="none" stroke="#1c1a1b" stroke-linecap="round"><g stroke-width="13"><path d="M238 531q-14-150 42-268M352 531q26-120 2-206M1330 531q24-140-28-246"/></g><g stroke-width="9"><path d="M280 263q-60-44-120 6m120-6q-34-66-104-54m104 54q14-72 82-74m-82 74q62-40 116 8m-116-8q50 4 72 60m-72-60q-52 6-70 66M354 325q-46-36-92 4m92-4q-22-50-78-44m78 44q14-54 64-54m-64 54q48-28 88 8m-88-8q38 6 52 48M1302 285q-56-42-112 6m112-6q-30-62-96-52m96 52q14-68 78-70m-78 70q58-38 110 8m-110-8q48 4 68 56"/></g></g><rect y="531" width="1600" height="369" fill="#12302a"/><g fill="#f3b765" opacity=".5"><rect x="926" y="546" width="168" height="5" rx="2.5"/><rect x="946" y="566" width="126" height="5" rx="2.5"/><rect x="936" y="590" width="150" height="5" rx="2.5"/><rect x="972" y="616" width="78" height="5" rx="2.5"/></g><path d="M560 560q130 44 330 0 40-10 64-34-18 66-80 74H610q-66-6-92-62 14 14 42 22z" fill="#0d0f10"/><path d="M640 566q4-62 90-64t104 60z" fill="#4b3322"/><path d="M596 566l-6-70M590 496l-34 130" stroke="#0d0f10" stroke-width="6" stroke-linecap="round"/><circle cx="596" cy="484" r="11" fill="#0d0f10"/></svg>
+    <div class="nm">കളിമുറ്റം</div>
+    <div class="rw"><span id="bootSay">ഡൗൺലോഡ് ചെയ്യുന്നു…</span><span id="bootPc">0%</span></div>
+    <div class="tr"><div id="bootBar"></div></div>
+    <div class="ft"><span id="bootTip"></span><span id="bootSub"></span></div>
+    <div><button id="bootAgain" type="button">വീണ്ടും ശ്രമിക്കുക</button></div>
+  </div>
   <canvas id="game"></canvas>
 
   <!-- ============ HOME ============ -->
@@ -468,10 +493,6 @@
   <div id="rotate" class="hidden">Turn your phone sideways for a better view ↻</div>
   <div id="loading" class="loading hidden">Loading the village…</div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/shared/map.js"></script>
-  <script src="mapdraw.js"></script>
-  <script src="maps-ui.js"></script>
-  <script type="module" src="client3d.js"></script>
+  <script src="/boot.js"></script>
 </body>
 </html>
