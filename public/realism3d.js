@@ -133,27 +133,31 @@ export function waterMaterial(color, opts = {}) {
   waterMats.add(m);
   return m;
 }
-const swayT = { value: 0 };
+const swayT = { value: 0 }, swayK = { value: 0.6 };
+// the breeze: how fast leaves move and how far. Changes slowly with the weather, with soft gusts
+const WIND = { clear: [0.42, 0.6], mist: [0.28, 0.35], rain: [0.8, 1.05] }, wind = { v: 0.42, k: 0.6, t: 0, to: WIND.clear };
+export const setWind = (w) => { wind.to = WIND[w] || WIND.clear; };
 // cut-out leaves: soft light on both sides, and a breeze
 export function leafMat(name, o = {}) {
   const t = new THREE.TextureLoader().load(`/tex/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.MeshLambertMaterial({ map: t, color: o.color || "#ffffff", alphaTest: o.cut || 0.35, side: THREE.DoubleSide, emissive: new THREE.Color("#ffffff"), emissiveMap: t, emissiveIntensity: 0.05 });
   m.userData.shared = true; const amp = { value: o.sway ?? 1.5 }, tip = o.tip ? "smoothstep(0.1, 1.0, uv.x)" : o.all ? "1.0" : "uv.y";
   m.onBeforeCompile = (s) => {
-    s.uniforms.swT = swayT; s.uniforms.swA = amp;
-    s.vertexShader = "uniform float swT, swA;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+    s.uniforms.swT = swayT; s.uniforms.swA = amp; s.uniforms.swK = swayK;
+    s.vertexShader = "uniform float swT, swA, swK;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
   { vec3 w0 = (modelMatrix * vec4(position, 1.0)).xyz;
     #ifdef USE_INSTANCING
     w0 += instanceMatrix[3].xyz;
     #endif
-    float s0 = sin(swT * 1.7 + w0.x * 0.013 + w0.z * 0.017) + 0.5 * sin(swT * 4.1 + w0.x * 0.05 + w0.y * 0.04); transformed.xz += s0 * swA * ${tip} * vec2(1.0, 0.6); }`);
+    float s0 = sin(swT * 1.7 + w0.x * 0.013 + w0.z * 0.017) + 0.3 * sin(swT * 4.1 + w0.x * 0.05 + w0.y * 0.04); transformed.xz += s0 * swA * swK * ${tip} * vec2(1.0, 0.6); }`);
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = dot(vNormal, vNormal) > 1e-8 ? normalize(vNormal) : vec3(0.0, 0.0, 1.0);");
   };
   m.customProgramCacheKey = () => "leaf" + tip;
   return m;
 }
 export function tickWater(dt) {
-  swayT.value += dt;
+  const e = Math.min(1, dt * 0.3); wind.v += (wind.to[0] - wind.v) * e; wind.k += (wind.to[1] - wind.k) * e; wind.t += dt;
+  swayT.value += dt * wind.v; swayK.value = wind.k * (1 + 0.25 * Math.sin(wind.t * 0.23) * Math.sin(wind.t * 0.11 + 1));
   for (const m of waterMats) {
     if (!m.normalMap) { waterMats.delete(m); continue; }
     m.normalMap.offset.x += m.userData.flow[0] * dt;

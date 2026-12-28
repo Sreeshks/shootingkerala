@@ -25,7 +25,7 @@ import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
 import { buildAirport, tickAirports } from "./airport3d.js";
 import { hedge, cliff, stream, mist } from "./places3d.js";
 import { bird as birdModel } from "./birds3d.js";
-import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons, leafMat } from "./realism3d.js";
+import { setupRenderer, addGroundDetail, waterMaterial, tickWater, setWind, forgetWater, createSky, createGrass, buildRoadRibbons, leafMat } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { initAccount } from "./account.js";
 import { createLobbyChar } from "./lobbychar.js";
@@ -736,7 +736,7 @@ scene.onBeforeRender = () => {
   u.sunVis.value += (skyLook.sunVis - u.sunVis.value) * Math.min(1, dt * 0.5);
   u.sunDir.value.copy(skyLook.sunDir);
   u.time.value += dt;
-  tickWater(dt);
+  setWind(inGame && curMode === "adventure" && latest ? latest.w : "clear"); tickWater(dt);
 
   watchGfx(now);
   if (!(inGame && curMode === "adventure") || muted) setRainSound(actx, 0);
