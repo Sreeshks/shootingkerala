@@ -315,7 +315,7 @@ function startGameNow(res) {
   $("#copyBtn").textContent = teamMode ? "Copy team link" : "Copy";
   document.body.classList.remove("mode-shoot", "mode-race", "mode-hide", "mode-adventure", "mode-snakes", "mode-ludo", "mode-zombie", "mode-onam", "mode-carrom", "mode-mono", "mode-gotti", "mode-vallam", "mode-kutti", "mode-police", "driving", "riding", "board-game", "hider", "seeker");
   document.body.classList.add("mode-" + curMode);
-  $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE";
+  $("#fireBtn").textContent = curMode === "hide" ? "CATCH" : "FIRE"; handKey = ""; $("#fireBtn").classList.remove("hand"); $("#reloadBtn").classList.remove("hidden"); document.body.classList.remove("free-hands", "pooram-near", "pooram-play", "st-on", "st-cine");
   myDg = null; if (curMode === "hide") renderDgBar();
   race.goUntil = 0; race.lastPhase = null;
   if (BOARD[curMode]) { BOARD[curMode].start(res); document.body.classList.add("board-game"); }
@@ -790,18 +790,21 @@ function setGfx(v, auto) {
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (b) setGfx(b.dataset.gfx); });
 applyGfx();
-// on "auto", watch the first seconds in a big world and switch to Lite if frames are slow
-const gfxWatch = { t0: 0, n: 0, sum: 0, last: 0 };
+// on "auto", keep an eye on the frame time all the while and give up one thing at a time when it is slow:
+// first grass and clouds, then sharpness, then how far you see. When it runs well for long, take a step back.
+const LEVELS = [{ res: 1, see: 1 }, { res: 1, see: 1, low: 1 }, { res: 0.82, see: 0.88, low: 1 }, { res: 0.7, see: 0.74, low: 1 }, { res: 0.58, see: 0.62, low: 1 }];
+const perf = { level: 0, see: 1, t0: 0, n: 0, sum: 0, last: 0, good: 0, up: 0, told: false, res: 1 };
+const baseRatio = () => Math.min(window.devicePixelRatio || 1, isTouch ? (MAP.adventure ? 1.15 : 1.25) : MAP.adventure ? 1.5 : 2);
+function setLevel(l) { perf.level = l; const L = LEVELS[l]; perf.see = L.see; if (perf.res !== L.res) { perf.res = L.res; renderer.setPixelRatio(baseRatio() * L.res); } if (gfx === "auto" && !!L.low !== gfxLow) setGfx(L.low ? "low" : "high", true); }
 function watchGfx(now) {
-  if (gfx !== "auto" || gfxLow || !MAP.adventure || !inGame) { gfxWatch.t0 = 0; return; }
-  if (!gfxWatch.t0) { gfxWatch.t0 = now + 4000; gfxWatch.n = 0; gfxWatch.sum = 0; gfxWatch.last = now; return; }
-  const dtm = now - gfxWatch.last; gfxWatch.last = now;
-  if (now < gfxWatch.t0) return;
-  gfxWatch.n++; gfxWatch.sum += Math.min(200, dtm);
-  if (gfxWatch.n >= 150) {
-    if (gfxWatch.sum / gfxWatch.n > 38) { setGfx("low", true); pushFeed("⚙️ Graphics switched to Lite for smoother play · change it in Controls"); }
-    gfxWatch.n = 0; gfxWatch.sum = 0; gfxWatch.t0 = now + 1e9;
-  }
+  if (gfx === "high" || !MAP.adventure || !inGame || document.hidden) { perf.t0 = 0; if (perf.level && gfx === "high") setLevel(0); return; }
+  if (!perf.t0) { perf.t0 = now + 5000; perf.n = perf.sum = perf.good = 0; perf.last = now; return; }
+  const d = now - perf.last; perf.last = now; if (now < perf.t0 || d > 400) return; perf.n++; perf.sum += d; if (perf.n < 100) return;
+  const avg = perf.sum / perf.n; perf.n = perf.sum = 0; perf.avg = avg;
+  // a phone that saves battery draws 30 pictures a second whatever we do: then giving things up is no use
+  if (perf.was) { const w = perf.was; perf.was = 0; if (avg > w * 0.94 && avg > 31.5 && avg < 35.5) { perf.lock = 1; setLevel(Math.max(0, perf.level - 1)); return; } } if (perf.lock && avg < 37) return; perf.lock = 0;
+  if (avg > (isTouch ? 30 : 34) && perf.level < LEVELS.length - 1) { perf.was = avg; setLevel(Math.max(gfxLow && !perf.level ? 2 : 0, perf.level + 1)); perf.good = 0; perf.t0 = now + 2500; perf.up++; if (!perf.told && perf.level >= 1) { perf.told = true; pushFeed("⚙️ ഗ്രാഫിക്സ് ഫോണിനനുസരിച്ച് ക്രമീകരിച്ചു · Controls-ൽ മാറ്റാം"); } }
+  else if (avg < 19 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * perf.up) { setLevel(perf.level - 1); perf.good = 0; perf.t0 = now + 2500; }
 }
 // sun direction from the time of day (morning in the east, evening in the west), kept high enough for sane shadows
 function placeSun(x, z) {
@@ -937,7 +940,7 @@ function buildWorld(map, decoys = false) {
   updateWeatherFx.snap = true;
   const gm = (m) => { m.userData.lite = gfxLow; groundMats.add(m); return m; };
   grassHash = map.adventure ? buildGrassHash(map) : null;
-  if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
+  if (worldGroup) { unsettleWorld(); scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
   solids.length = 0;
@@ -1333,11 +1336,11 @@ function buildWorld(map, decoys = false) {
   if (map.flyovers) medians(map, SK, getFoliage(), add, world.chunks);
   if (map.adventure && map.paths && map.paths[0]) buildPoles(map.paths[0], add);
   // big map on a phone: render at native-ish resolution to keep the frame rate up
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? (map.adventure ? 1 : 1.25) : map.adventure ? 1.5 : 2));
+  perf.level = 0; perf.see = perf.res = 1; perf.t0 = perf.was = perf.lock = 0; renderer.setPixelRatio(baseRatio());
   renderer.shadowMap.enabled = !isTouch;
   // nothing beyond the fog needs drawing (adventure draws further for the LED boards; far chunks are hidden by distance)
   camera.far = map.adventure ? 16000 : map.theme.fog[1] + 300; camera.updateProjectionMatrix();
-  world.cullAt = 0;
+  world.cullAt = 0; world.cells = null; world.loose = []; if (map.adventure) settleWorld();
 }
 
 // Thousands of extra coconut palms, drawn as instanced meshes in 3000-unit squares
@@ -1898,11 +1901,32 @@ const jobBeam = new THREE.Group();
   jobBeam.visible = false; scene.add(jobBeam);
 }
 // hide scenery chunks beyond the fog (the adventure camera reaches far for the LED boards)
+// The big world is thousands of merged pieces. Only those near the camera hang in the scene; the rest
+// are taken out of it, because three.js walks through every object it holds on every frame.
+const CELL = 3600;
+function settleWorld() {
+  const chunk = new Set(world.chunks.map((c) => c.mesh));
+  // groups that were emptied by the baking
+  const prune = (o) => { for (let i = o.children.length - 1; i >= 0; i--) { const c = o.children[i]; if (c.isMesh || c.isSprite || c.isPoints || c.isLine || c.isLight) continue; prune(c); if (!c.children.length && !c.userData.keep) o.remove(c); } }; prune(worldGroup);
+  worldGroup.updateMatrixWorld(true); worldGroup.matrixAutoUpdate = false;
+  // living things and other loose groups: taken out when far, wherever they are at the moment
+  world.loose = []; const box = new THREE.Box3(), c0 = new THREE.Vector3();
+  for (const o of worldGroup.children) { if (chunk.has(o) || o.userData.big || o.isLight || o.isInstancedMesh) continue; box.setFromObject(o); if (box.isEmpty()) continue; box.getCenter(c0); const r = Math.max(150, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2); if (r > 2600) continue; world.loose.push({ o, dx: c0.x - o.position.x, dz: c0.z - o.position.z, r, on: true }); }
+  const cells = new Map(); for (const c of world.chunks) { c.on = c.mesh.parent === worldGroup; if (c.mesh.matrixAutoUpdate) { c.mesh.updateMatrix(); c.mesh.matrixAutoUpdate = false; } const k = Math.floor(c.x / CELL) + "," + Math.floor(c.z / CELL); let q = cells.get(k); if (!q) cells.set(k, (q = { x: (Math.floor(c.x / CELL) + 0.5) * CELL, z: (Math.floor(c.z / CELL) + 0.5) * CELL, r: 0, live: true, L: [] })); q.r = Math.max(q.r, c.r); q.L.push(c); }
+  world.cells = [...cells.values()]; world.cullFrom = null;
+}
+function unsettleWorld() { for (const c of world.chunks || []) if (!c.mesh.parent) worldGroup.add(c.mesh); for (const c of world.loose || []) if (!c.on) worldGroup.add(c.o); world.loose = []; world.cells = null; }
 function cullChunks() {
-  if (!MAP.adventure || !world.chunks || performance.now() - world.cullAt < 200) return;
-  world.cullAt = performance.now();
-  const lim = scene.fog.far - 300, cx = camera.position.x, cz = camera.position.z;
-  for (const c of world.chunks) c.mesh.visible = Math.hypot(c.x - cx, c.z - cz) - c.r < Math.min(lim, c.lim || lim);
+  const now = performance.now(); if (!MAP.adventure || !world.cells || now - world.cullAt < (isTouch ? 260 : 200)) return; world.cullAt = now;
+  const lim = Math.min(scene.fog.far, camera.far) - 300, cx = camera.position.x, cz = camera.position.z, jump = !world.cullFrom || Math.hypot(cx - world.cullFrom[0], cz - world.cullFrom[1]) > 900; world.cullFrom = [cx, cz];
+  let room = jump ? 1e9 : isTouch ? 14 : 60; const want = [];
+  const off = (c, d) => { c.on = false; worldGroup.remove(c.mesh); if (isTouch && !c.mesh.isInstancedMesh && d > lim) c.mesh.geometry.dispose(); };
+  for (const q of world.cells) {
+    const dq = Math.hypot(q.x - cx, q.z - cz) - q.r - CELL * 0.72; if (dq > lim + 500) { if (q.live) { q.live = false; for (const c of q.L) if (c.on) off(c, 1e9); } continue; } q.live = true;
+    for (const c of q.L) { const d = Math.hypot(c.x - cx, c.z - cz) - c.r, L = Math.min(lim, c.lim || lim); if (c.on) { if (d > L + 260) off(c, d); } else if (d < L) want.push([d, c]); }
+  }
+  if (want.length > room) want.sort((a, b) => a[0] - b[0]); for (const [, c] of want) { if (room-- <= 0) break; c.on = true; c.mesh.visible = true; worldGroup.add(c.mesh); }
+  for (const c of world.loose) { const d = Math.hypot(c.o.position.x + c.dx - cx, c.o.position.z + c.dz - cz) - c.r, on = d < (c.r < 300 ? Math.min(lim, isTouch ? 2600 : 4600) : lim) + (c.on ? 300 : 0); if (on !== c.on) { c.on = on; if (on) worldGroup.add(c.o); else worldGroup.remove(c.o); } }
 }
 
 const SKIN = "#8d5a3b";
@@ -3697,8 +3721,9 @@ function updateWeatherFx(dt) {
   (updateWeatherFx.skyC ||= new THREE.Color()).set(cfg.sky);
   scene.background.lerp(updateWeatherFx.skyC, ease);
   scene.fog.color.copy(scene.background);
-  scene.fog.near += (cfg.near - scene.fog.near) * ease;
-  scene.fog.far += (cfg.far - scene.fog.far) * ease;
+  const vw = perf.see * (isTouch ? 0.74 : 1);       // how far this device can afford to see
+  scene.fog.near += (cfg.near * vw - scene.fog.near) * ease;
+  scene.fog.far += (cfg.far * vw - scene.fog.far) * ease;
   if (!rainPts) {
     const N = 700, pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 1200; pos[i * 3 + 1] = Math.random() * 500; pos[i * 3 + 2] = (Math.random() - 0.5) * 1200; }
@@ -3731,7 +3756,7 @@ let lowGfx = false, radioTimer = 0;
 function toggleLowGfx() {
   lowGfx = !lowGfx;
   renderer.shadowMap.enabled = !lowGfx && !isTouch;
-  renderer.setPixelRatio(lowGfx ? 1 : Math.min(window.devicePixelRatio || 1, isTouch ? 1 : 1.5));
+  renderer.setPixelRatio(lowGfx ? Math.min(1, baseRatio()) : baseRatio() * perf.res);
   for (const b of world.birds || []) b.mesh.visible = !lowGfx;
   pushFeed(lowGfx ? "⚡ Low Graphics Mode ON (Max FPS)" : "✨ High Graphics Mode ON", "info");
 }

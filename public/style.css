@@ -1460,3 +1460,5 @@ body.ph-shoot #hud > *, body.ph-shoot #touch { visibility: hidden !important; } 
 
 /* the police are about to catch you */
 #bustBar { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); z-index: 12; padding: 6px 16px 9px; border-radius: 10px; background: rgba(120, 12, 18, 0.88); color: #fff; font-weight: 800; text-align: center; white-space: nowrap; } #bustBar i { display: block; height: 9px; margin-top: 4px; border-radius: 5px; background: rgba(255, 255, 255, 0.25); overflow: hidden; } #bustBar u { display: block; height: 100%; background: #fff; transition: width 0.12s linear; }
+
+body:not(.mode-adventure) :is(#storyHud, #pooramHud, #phone, #phRing, #bustBar) { display: none !important; }
