@@ -10,6 +10,8 @@ import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
 import { createTrains } from "./rail3d.js";
+import { createTerrain, landTint } from "./terrain3d.js";
+import { buildRivers, tickRivers, forest } from "./river3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { createBirds } from "./birds3d.js";
@@ -870,6 +872,7 @@ function buildGrassHash(map) {
   for (const p of map.paths || []) line(p.pts, p.w / 2 + 10);
   for (const G of map.grounds || []) rect({ x: G.x - G.w / 2, y: G.y - G.h / 2, w: G.w, h: G.h }, 0);
   if (map.railway) line(map.railway, 110);
+  for (const r of map.rivers || []) line(r.P.map((p) => [p.x, p.y]), Math.max(...r.P.map((p) => p.hw)) * 0.8 + 50);
   if (map.metro) for (const S of map.metro.stations) for (const e of [-1, 1]) for (const v of [-1, 1]) { const w = SK.mWld(S, e * 610, v * 214); rect({ x: w.x - 90, y: w.y - 90, w: 180, h: 180 }, 0); }
   for (const st of map.stations || []) rect({ x: st.x - (st.big ? 520 : 290), y: st.y - 770, w: st.big ? 1330 : 1100, h: 1540 }, 0);
   return h;
@@ -930,7 +933,9 @@ function buildWorld(map, decoys = false) {
     geo.rotateX(-Math.PI / 2); geo.translate(WORLD.w / 2, 0, WORLD.h / 2);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
-      const h = SK.heightAt(map, pos.getX(i), pos.getZ(i));
+      const X = pos.getX(i), Z = pos.getZ(i); let h = SK.heightAt(map, X, Z);
+      // from afar the coarse sheet stays under the true ground, so roads and rivers aren't buried
+      if (map.rivers) { h = SK.heightAt(map, X, Z, true); const top = h, c2 = cell * 0.4; for (const [a, b] of [[c2, 0], [-c2, 0], [0, c2], [0, -c2]]) h = Math.min(h, SK.heightAt(map, X + a, Z + b, true)); h = h > 600 ? h * 0.35 + top * 0.65 : h; pos.setY(i, h - 2.5); landTint(h, 0.4, 999, col, i * 3); continue; }
       pos.setY(i, h);
       const t = Math.min(1, h / 420);
       const rock = Math.max(0, (h - 300) / 160);
@@ -949,17 +954,20 @@ function buildWorld(map, decoys = false) {
         return fx + fz <= 1 ? ha + (hd - ha) * fx + (hb - ha) * fz : hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fz);
       };
     }
-    ground = shadow(new THREE.Mesh(geo, gm(addGroundDetail(new THREE.MeshLambertMaterial({ map: canvasTex(groundCv), vertexColors: true }), renderer, isTouch))), false, true);
+    const gmat = gm(addGroundDetail(new THREE.MeshLambertMaterial({ map: canvasTex(groundCv), vertexColors: true }), renderer, isTouch));
+    world.land = null;
+    if (map.rivers) { world.land = createTerrain(map, SK, worldGroup, gmat, WORLD.w, WORLD.h); groundMats.add(world.land.mat); world.groundY = (x, z) => SK.heightAt(map, x, z); }
+    ground = shadow(new THREE.Mesh(geo, gmat), false, true);
     ground.userData.noRay = true;
   } else {
     ground = shadow(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w, WORLD.h), gm(addGroundDetail(new THREE.MeshLambertMaterial({ map: canvasTex(groundCv) }), renderer, isTouch))), false, true);
     ground.rotation.x = -Math.PI / 2; ground.position.set(WORLD.w / 2, 0, WORLD.h / 2);
   }
-  if (!map.hills) world.groundY = () => 0;
+  if (!map.hills) { world.groundY = () => 0; world.land = null; }
   add(ground); solids.push(ground);
   // real asphalt on the highway and roads (adventure; small maps keep their painted paths)
   if (map.adventure && map.paths) for (const r of buildRoadRibbons(map.paths, world.groundY, renderer)) add(r);
-  const outer = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.w + 9000, WORLD.h + 9000), gm(addGroundDetail(new THREE.MeshLambertMaterial({ color: map.coastX ? "#4f8a3f" : map.theme.outer }), renderer, isTouch))));
+  const outer = add(new THREE.Mesh(map.rivers ? (() => { const a = WORLD.w / 2, b = WORLD.h / 2, s = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector2(x * (a + 9000), y * (b + 9000)))); s.holes.push(new THREE.Path([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, y]) => new THREE.Vector2(x * a, y * b)))); return new THREE.ShapeGeometry(s); })() : new THREE.PlaneGeometry(WORLD.w + 9000, WORLD.h + 9000), gm(addGroundDetail(new THREE.MeshLambertMaterial({ color: map.coastX ? "#4f8a3f" : map.theme.outer }), renderer, isTouch))));
   outer.rotation.x = -Math.PI / 2; outer.position.set(WORLD.w / 2, -1, WORLD.h / 2);
   miniCv.getContext("2d").drawImage(groundCv, 0, 0, 180, 120);
 
@@ -973,7 +981,7 @@ function buildWorld(map, decoys = false) {
   world.waters = [];
   seed = 21;
   for (const z of map.zones) {
-    if (z.type === "water") {
+    if (z.type === "water" && z.shape !== "river") {
       let w;
       if (z.shape === "poly") {
         const sh = new THREE.Shape(z.pts.map(([x, y]) => new THREE.Vector2(x, -y)));
@@ -1132,9 +1140,9 @@ function buildWorld(map, decoys = false) {
     }
     if (p.kind === "falls") {
       // Athirappilly: a wide, dark rock face with several white streams pouring into a pool, mist and forest on top
-      const W = Math.max(p.w || 200, 260) * 2.1, HH = 640;       // twenty metres and more of water
-      { const c = add(cliff(W, HH)); c.position.set(p.x, 0, p.y); c.userData.keep = true; }
-      for (let k = 0; k < 9; k++) { const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH - 4; t.position.z = p.y - 130 - (k % 3) * 40; }
+      const W = 760, HH = 640, FY0 = map.falls ? -70 : 0;       // twenty metres and more of water
+      { const c = add(cliff(W, HH)); c.position.set(p.x, FY0, p.y); c.userData.keep = c.userData.fixY = true; }
+      for (let k = 0; k < 9; k++) { if (map.falls) break; const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH - 4; t.position.z = p.y - 130 - (k % 3) * 40; }
       if (!world.fallTex) {
         const c = makeTex(256, 512, (g, w, h) => {
           // long soft threads of water, thicker in the middle, wrapping top to bottom
@@ -1147,13 +1155,13 @@ function buildWorld(map, decoys = false) {
         const geo = stream(ox, sw, W, HH);
         const mtl = new THREE.MeshBasicMaterial({ map: world.fallTex.clone(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
         mtl.map.needsUpdate = true; mtl.map.repeat.set(1, 2.2);
-        const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x, 0, p.y); st.userData.keep = true; streams.push(st);
+        const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x, FY0, p.y); st.userData.keep = st.userData.fixY = true; streams.push(st);
       }
       {
         const pool = add(new THREE.Mesh(new THREE.CircleGeometry(W * 0.55, 32), waterMaterial("#2b7a8c", { opacity: 0.9, rx: 6, ry: 6, flow: [0.05, 0.03] })));
-        pool.rotation.x = -Math.PI / 2; pool.scale.set(1, 0.45, 1); pool.position.set(p.x, 3, p.y + 70);
+        pool.rotation.x = -Math.PI / 2; pool.scale.set(1, 0.45, 1); pool.position.set(p.x, 3, p.y + 70); pool.visible = !map.falls;
       }
-      const foam = add(mist(W)); foam.position.set(p.x, 6, p.y + 14); foam.traverse((o) => { o.userData.keep = true; }); foam.userData.keep = true;
+      const foam = add(mist(W)); foam.position.set(p.x, FY0 + 6, p.y + 14); foam.traverse((o) => { o.userData.keep = true; }); foam.userData.keep = foam.userData.fixY = true;
       world.fallsFx.push({ stream: streams[0], streams, foam, x: p.x, y: p.y });
     }
     if (p.kind === "cheenavala") add(buildNet(p));
@@ -1195,7 +1203,7 @@ function buildWorld(map, decoys = false) {
     for (const [ox, oz] of [[-42, -30], [42, -30], [-42, 30], [42, 30]]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 72, 8), lambert("#eee"))); p.position.set(pm.x + ox, 36, pm.y + oz); }
     for (const ox of [-20, 20]) { const d = add(new THREE.Mesh(new THREE.BoxGeometry(14, 34, 14), lambert("#2a4fa8"))); d.position.set(pm.x + ox, 17, pm.y); }
   }
-  world.rail = null; world.stations = world.metro = null; map.floorAt = map.adventure ? (p) => SK.floorAt(map, p) : null;
+  world.rail = null; world.rivers = null; world.landed = false; world.stations = world.metro = null; map.floorAt = map.adventure ? (p) => SK.floorAt(map, p) : null;
   if (map.railway && map.railway.length > 1) {
     // the track: gravel bed, two steel rails and sleepers. Built straight into a few merged meshes
     // (one per ~20 segments) so the 600-odd segments cost a handful of draw calls and stay cullable.
@@ -1225,6 +1233,7 @@ function buildWorld(map, decoys = false) {
     world.stations = (map.stations || []).map((st, k) => buildStation(st, k, { add, dyn, SK, tileMat, gy: SK.heightAt(map, st.x, st.y), rake: (q) => buildRailTrain(q, true), vehicle: (v, q) => buildVehicle(v, ["#e8c21c", "#1f7a45", "#e8c21c", "#e8c21c", "#d9dde0"][q % 5], true) }));
     world.metro = map.metro ? buildMetro(map, { add, dyn, SK }) : null;
     world.rail = createTrains(map, SK, worldGroup);
+    world.rivers = map.rivers ? buildRivers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, dyn: (m) => { m.userData.fixY = true; return dyn(m); }, SK }) : null; world.woods = new Map();
   }
   world.welcome = null;
   if (map.welcome) { const wb = buildWelcome(map.welcome, { laterite: sharedMat.laterite, tileMat, gy: SK.heightAt(map, map.welcome.x, map.welcome.y) }); wb.group.traverse((o) => { o.userData.keep = true; }); add(wb.group); world.welcome = wb; }
@@ -1287,7 +1296,7 @@ function buildWorld(map, decoys = false) {
   ground.userData.keep = true; outer.userData.keep = true; ground.userData.big = true;
   // sit everything on the hills
   if (map.hills) for (const c of worldGroup.children) {
-    if (c === ground || c === outer || c.isInstancedMesh || world.waters.includes(c) || c.userData.road) continue;
+    if (c === ground || c === outer || c.isInstancedMesh || world.waters.includes(c) || c.userData.road || c.userData.fixY) continue;
     c.position.y += SK.heightAt(map, c.position.x, c.position.z);
   }
   bakeStatic(worldGroup, map.adventure ? 1800 : CHUNK);
@@ -1953,7 +1962,7 @@ class Avatar {
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
     const ps = PS(); if (this.ps !== ps) { this.ps = ps; this.root.scale.setScalar(ps); this.label.scale.set(105 / Math.sqrt(ps), 46 / Math.sqrt(ps), 1); }
-    this.root.position.set(p.x, swim ? -46 * ps : (MAP.floorAt ? MAP.floorAt(p) : SK.heightAt(MAP, p.x, p.y)) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
+    this.root.position.set(p.x, swim ? SK.heightAt(MAP, p.x, p.y) - 46 * ps : (MAP.floorAt ? MAP.floorAt(p) : SK.heightAt(MAP, p.x, p.y)) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
     this.root.rotation.y = -p.a;
     const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
     this.lastX = p.x; this.lastY = p.y;
@@ -3451,6 +3460,11 @@ function updateWeatherFx(dt) {
   // small detailed things are only drawn when you're close enough to see them
   for (const gs of world.gunshops || []) { const near = Math.hypot(gs.x - me.x, gs.y - me.y) < (isTouch ? 900 : 1500); gs.st.g.visible = near; if (near) tickGunShop(gs.st, dt); }
   if (world.plotBoards) for (const b of world.plotBoards.values()) b.g.visible = Math.hypot(b.g.position.x - me.x, b.g.position.z - me.y) < 1600;
+  if (world.land) {
+    const L = world.land; L.tick(me.x, me.y, !world.landed); world.landed = true; tickRivers(world.rivers, me);
+    // forest follows the finely cut land, one square at a time
+    if (world.woods) { for (const [k, c] of L.chunks) if (!world.woods.has(k)) { const m = forest(MAP, SK, c.x, c.z, 1600, (x, z) => !grassAllowed(x, z), getFoliage()); world.woods.set(k, m); if (m) worldGroup.add(m); break; } for (const [k, m] of world.woods) if (!L.chunks.has(k)) { if (m) { worldGroup.remove(m); m.children.forEach((q) => q.dispose()); } world.woods.delete(k); } }
+  }
   if (world.rail) {
     const sec = world.rail.clock(Date.now() + (clockOffset || 0)), mn = latest && latest.players.find((p) => p.id === myId), ride = mn && mn.tn != null ? { kind: mn.mtr ? "metro" : "rail", i: mn.tn } : null;
     world.rail.tick(sec, me, ride, trainSound); tickStations(world.stations, MAP, SK, sec, me, dt); tickMetro(world.metro, MAP, SK, sec, me);

@@ -67,7 +67,7 @@ export function createBirds(scene, opts) {
     // ducks: find water near you now and then
     if (!pondsAt || Math.hypot(pondsAt.x - me.x, pondsAt.y - me.y) > 1500) {
       pondsAt = { x: me.x, y: me.y };
-      ponds = (map.zones || []).filter((z) => z.type === "water" && z.shape !== "poly").map((z) => z.shape === "ellipse" ? { x: z.cx, y: z.cy, r: Math.min(z.rx, z.ry) * 0.6 } : { x: z.x + z.w / 2, y: z.y + z.h / 2, r: Math.min(z.w, z.h) * 0.35 })
+      ponds = (map.zones || []).filter((z) => z.type === "water" && z.shape !== "poly" && z.shape !== "river").map((z) => z.shape === "ellipse" ? { x: z.cx, y: z.cy, r: Math.min(z.rx, z.ry) * 0.6 } : { x: z.x + z.w / 2, y: z.y + z.h / 2, r: Math.min(z.w, z.h) * 0.35 })
         .concat((map.zones || []).filter((z) => z.type === "paddy").map((z) => ({ x: z.x + z.w / 2, y: z.y + z.h / 2, r: Math.min(z.w, z.h) * 0.3 })))
         .map((p) => { if (p.r > 900) { const a = Math.atan2(me.y - p.y, me.x - p.x), d = Math.min(Math.hypot(me.x - p.x, me.y - p.y), p.r * 1.4); return { x: p.x + Math.cos(a) * Math.max(0, d - 300), y: p.y + Math.sin(a) * Math.max(0, d - 300), r: 220 }; } return p; })
         .filter((p) => Math.hypot(p.x - me.x, p.y - me.y) < 2600);

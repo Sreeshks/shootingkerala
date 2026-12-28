@@ -97,8 +97,10 @@ class AdventureRoom extends Room {
         this.cars.push({ id: this.nextId++, veh: "boat", x, y, h: Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
       }
     }
+    // country boats waiting on the rivers, a little below the road bridges
+    for (const r of this.map.rivers || []) if (!r.up) for (const u of [0.5, 0.72, 0.92]) { const p = r.P[Math.floor(r.P.length * u)]; if (p) this.cars.push({ id: this.nextId++, veh: u > 0.9 ? "houseboat" : "boat", x: p.x, y: p.y, h: Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] }); }
     for (const z of this.map.zones || []) {
-      if (z.type !== "water" || z.shape === "poly" || Math.min(z.w || z.rx * 2, z.h || z.ry * 2) < 700) continue;      // no boats in temple tanks and moats
+      if (z.type !== "water" || z.shape === "poly" || z.shape === "river" || Math.min(z.w || z.rx * 2, z.h || z.ry * 2) < 700) continue;      // no boats in temple tanks and moats
       const bx = z.shape === "ellipse" ? z.cx : z.x + z.w / 2;
       const by = z.shape === "ellipse" ? z.cy : z.y + z.h / 2;
       this.cars.push({ id: this.nextId++, veh: by > this.map.world.h * 0.55 ? "houseboat" : "boat", x: bx, y: by, h: 0, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });

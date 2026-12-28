@@ -32,7 +32,10 @@
       else { g.fillRect(r.x + r.w * 0.25, r.y, 5, r.h); g.fillRect(r.x + r.w * 0.7, r.y, 5, r.h); }
       for (let i = 0; i < (r.w * r.h) / 900; i++) { g.fillStyle = "rgba(255,230,190,0.16)"; g.fillRect(r.x + srand() * r.w, r.y + srand() * r.h, 3, 3); }
     }
+    // rivers: sand on both banks, then the water
+    const flow = (add, col, px) => { g.strokeStyle = col; g.lineCap = "round"; g.lineJoin = "round"; for (const r of map.rivers || []) for (let i = 0; i < r.P.length - 1; i++) { const a = r.P[i], b = r.P[i + 1]; g.lineWidth = Math.max((a.hw + b.hw) + add, 4 * px); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); } };
     for (const z of map.zones) {
+      if (z.shape === "river" || z.shape === "deck") continue;
       if (z.type === "paddy") {
         g.fillStyle = "#6f9c5a"; zonePath(g, z); g.fill();
         g.fillStyle = "rgba(90,140,170,0.35)"; zonePath(g, z); g.fill();
@@ -68,7 +71,7 @@
     }
     // Kerala's own outline: the land past the eastern border is another state, drawn pale
     const px = 1 / Math.max(0.0001, Math.abs(g.getTransform().a));      // one screen pixel in world units
-    if (map.eastX) {
+    if (map.eastX && !opts.treeShadows) {
       const H = map.world.h, W = map.world.w + 4000;
       g.fillStyle = "#cfc7ae"; g.beginPath(); g.moveTo(W, -400);
       for (let y = -400; y <= H + 400; y += 400) g.lineTo(map.eastX(y), y);
@@ -78,6 +81,7 @@
     }
     const trace = (d) => { g.beginPath(); d.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
     g.lineJoin = "round"; g.lineCap = "round";
+    if (map.rivers) { if (opts.treeShadows) { flow(120, "#c7ab7c", 0); flow(-10, "#4e7f80", 0); } else { flow(50, "#c7ab7c", px); flow(0, "#3d8fb5", px); } }
     if (map.railway && map.railway.length > 1) {
       trace(map.railway); g.strokeStyle = "#5c4a38"; g.lineWidth = Math.max(22, 2.6 * px); g.stroke();
       g.setLineDash([Math.max(12, 4 * px), Math.max(16, 5 * px)]); g.strokeStyle = "#f0f0ea"; g.lineWidth = Math.max(10, 1.2 * px); g.stroke(); g.setLineDash([]);
@@ -88,7 +92,8 @@
     for (const pth of [...(map.paths || [])].reverse()) {
       const hw = map.highways && map.paths.indexOf(pth) < map.highways;
       trace(pth.pts);
-      if (far) {
+      if (far && opts.treeShadows) { g.strokeStyle = "#85765a"; g.lineWidth = pth.w + 44; g.stroke(); }      // under the 3D road: only its dusty shoulders
+      else if (far) {
         g.strokeStyle = hw ? "#8a5a12" : "#6f6f68"; g.lineWidth = Math.max(pth.w, (hw ? 5.4 : 3) * px); g.stroke();
         g.strokeStyle = hw ? "#ffd257" : "#ffffff"; g.lineWidth = Math.max(pth.w * 0.7, (hw ? 3.6 : 1.8) * px); g.stroke();
       } else {
