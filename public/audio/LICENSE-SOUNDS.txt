@@ -120,3 +120,6 @@ express Statement of Purpose.
     party to this document and has no duty or obligation with respect to
     this CC0 or use of the Work.
 
+
+voices.mp3: Malayalam lines generated with ElevenLabs (elevenlabs.io), free plan, voices Anoop, Devadath, Akshat and Lekha.
+On the free plan ElevenLabs asks for attribution and does not allow commercial use; check their terms before earning money from the game.

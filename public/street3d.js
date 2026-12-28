@@ -19,6 +19,9 @@ export const LINES = {
   hit: ["എടാ! വണ്ടി ഓടിക്കാൻ പഠിച്ചിട്ട് വാ!", "ലൈസൻസ് എവിടുന്ന് കിട്ടി?!", "അയ്യോ എന്റെ കാല്!", "പോലീസിനെ വിളിക്കും ഞാൻ!", "നിർത്തെടാ വണ്ടി!", "നിന്റെ വീട്ടിൽ ആരുമില്ലേ ചോദിക്കാൻ?"],
   car: ["കണ്ണ് പൊട്ടിയോ?!", "വണ്ടിക്ക് ഇൻഷുറൻസ് ഉണ്ടോടാ?", "ഇറങ്ങി വാടാ ഇങ്ങോട്ട്!", "ഹോൺ കേട്ടില്ലേ?!", "എന്റെ പുതിയ വണ്ടി!", "ഇവനൊക്കെ ആരാ ലൈസൻസ് കൊടുത്തേ?"],
   panic: ["അയ്യോ! വെടി!", "ഓടിക്കോ!", "രക്ഷിക്കണേ!", "പോലീസിനെ വിളിക്ക്!", "അമ്മേ!"],
+  punch: ["എന്നെ തല്ലുന്നോടാ?", "നിന്നെ ഞാൻ കാണിച്ചു തരാം!", "ധൈര്യമുണ്ടെങ്കിൽ ഒന്നുകൂടി അടിക്ക്!"],
+  chap: ["ചെരുപ്പ് കൊണ്ടോ?!"],
+  beg: ["അയ്യോ, തല്ലല്ലേ!"],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -60,7 +63,7 @@ export function createStreetLife(scene, opts) {
     const text = pick(LINES[kind]);
     drawBubble(b, text, kind !== "panic");
     b.until = now + 2600; b.follow = obj; b.dy = dy; b.sp.visible = true;
-    if (now - lastLineAt > 1200 && speak) { lastLineAt = now; speak(text); }
+    if (now - lastLineAt > 1200 && speak) { lastLineAt = now; speak(text, { x: obj.x, y: obj.z, female: !!obj.female }); }
   };
 
   function prepare(map) {
@@ -104,7 +107,7 @@ export function createStreetLife(scene, opts) {
     const mesh = buildPerson(look, TOWEL[Math.floor(rr() * TOWEL.length)], "");
     mesh.scale.setScalar((0.94 + rr() * 0.1) * PSZ);
     root.add(mesh);
-    return { mesh, phase: rr() * 6, x: 0, z: 0, ux: 0, uz: 1, lx: 0, lz: 0, speed: 42 + rr() * 22, idle: 0, live: false, state: "walk", t: 0, vx: 0, vz: 0, angryAt: null };
+    return { mesh, female: !!look.female, phase: rr() * 6, x: 0, z: 0, ux: 0, uz: 1, lx: 0, lz: 0, speed: 42 + rr() * 22, idle: 0, live: false, state: "walk", t: 0, vx: 0, vz: 0, angryAt: null };
   }
   function placePed(p, me) {
     const near = fronts.filter((f) => { const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2; const d = Math.hypot(cx - me.x, cz - me.y); return d < 1500 && d > 350; });
@@ -169,9 +172,9 @@ export function createStreetLife(scene, opts) {
 
   // a blow from my hand, foot or chappal: the nearest person in front takes it
   function aim(x, z, a, reach) { let b = null, bd = reach; for (const p of peds) { if (!p.live || p.state === "dead" || p.state === "down") continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < bd && (dx * Math.cos(a) + dz * Math.sin(a)) > d * 0.35) { bd = d; b = p; } } return b; }
-  function strike(x, z, a, reach, power) {
+  function strike(x, z, a, reach, power, chap) {
     const p = aim(x, z, a, reach); if (!p) return null; p.hits = (p.hits || 0) + power; p.mesh.userData.strike = "ouch"; const down = p.hits >= 3.2;
-    if (p.brave === undefined) p.brave = rr() < 0.55; knock(p, Math.cos(a), Math.sin(a), down ? 240 : power > 1.4 ? 150 : 95, "hit"); if (down) { p.hits = 0; p.brave = false; } p.cross = down ? "run" : p.brave ? "fight" : "run"; if (!down && rr() < 0.5) say(p, "hit");
+    if (p.brave === undefined) p.brave = rr() < 0.55; knock(p, Math.cos(a), Math.sin(a), down ? 240 : power > 1.4 ? 150 : 95, down ? "beg" : chap && rr() < 0.7 ? "chap" : "punch"); if (down) { p.hits = 0; p.brave = false; } p.cross = down ? "run" : p.brave ? "fight" : "run"; if (!down && rr() < 0.6) say(p, p.angryAt);
     for (const o of peds) if (o !== p && o.live && o.state === "walk" && Math.hypot(o.x - p.x, o.z - p.z) < 420) { o.state = "flee"; o.t = 3 + rr() * 2; o.fx = o.x - x; o.fz = o.z - z; if (rr() < 0.3) say(o, "panic", 110); }
     return { x: p.x, z: p.z, down };
   }

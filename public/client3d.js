@@ -7,6 +7,7 @@ import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compac
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
 import { createHud } from "./hudedit.js";
+import { VOICES } from "./voicelines.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
@@ -2203,7 +2204,7 @@ function strikeNow(k) {
   for (const q of latest.players) { if (q.id === myId || !q.al || q.cr || q.tn != null) continue; const dx = q.x - me.x, dy = q.y - me.y, d = Math.hypot(dx, dy); if (d < bd && dx * Math.cos(a) + dy * Math.sin(a) > d * 0.35) { bd = d; tx = q.x; ty = q.y; ped = null; } }
   if (tx != null) a = Math.atan2(ty - me.y, tx - me.x); socket.emit("strike", k, +a.toFixed(3)); const av = avatars.get(myId); if (av) av.strike(k, a); sfx("swish");
   setTimeout(() => {
-    if (!inGame || !street) return; const land = () => { const h = !ped ? null : T ? ped.live && street.strike(ped.x - Math.cos(a) * 30, ped.z - Math.sin(a) * 30, a, 60, 1.5) : street.strike(me.x, me.y, a, R, S.dmg / 9); if (!h) return; sfx(k === "slap" || k === "chap" || T ? "slap" : "punch", h.x, h.z); comic(h.x, h.z, HITS[Math.floor(Math.random() * HITS.length)]); shake = Math.max(shake, h.down ? 6 : 3); hitMarker(); if (navigator.vibrate && isTouch) navigator.vibrate(h.down ? 45 : 18); if (h.down) socket.emit("civ_down"); };
+    if (!inGame || !street) return; const land = () => { const h = !ped ? null : T ? ped.live && street.strike(ped.x - Math.cos(a) * 30, ped.z - Math.sin(a) * 30, a, 60, 1.5, true) : street.strike(me.x, me.y, a, R, S.dmg / 9, k === "chap"); if (!h) return; sfx(k === "slap" || k === "chap" || T ? "slap" : "punch", h.x, h.z); comic(h.x, h.z, HITS[Math.floor(Math.random() * HITS.length)]); shake = Math.max(shake, h.down ? 6 : 3); hitMarker(); if (navigator.vibrate && isTouch) navigator.vibrate(h.down ? 45 : 18); if (h.down) socket.emit("civ_down"); };
     if (T && ped) setTimeout(land, Math.hypot(ped.x - me.x, ped.z - me.y) / 650 * 1000); else land();
   }, S.at);
 }
@@ -3220,9 +3221,22 @@ let lastRegion = "";
 let onCarHitAt = 0;
 const streetVel = { x: null, y: null, vx: 0, vy: 0 };
 // people's lines spoken aloud in Malayalam when the device has a Malayalam voice
-let mlVoice;
-function speakMl(text) {
+let mlVoice, voiceBuf = null, voiceSrc = null;
+// recorded lines first: nearer is louder, and it comes from the side the person stands on
+function recorded(text, at) {
+  const v = VOICES[text]; if (!v || !actx) return false;
+  if (!voiceBuf) { voiceBuf = fetch("/audio/voices.mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => actx.decodeAudioData(b)).then((b) => (voiceBuf = b)).catch(() => (voiceBuf = false)); }
+  if (voiceBuf instanceof Promise) { const t = performance.now(); voiceBuf.then((b) => { if (b && performance.now() - t < 700) recorded(text, at); }); return true; }
+  const dx = at ? at.x - me.x : 0, dy = at ? at.y - me.y : 0, d = Math.hypot(dx, dy), vol = Math.max(0, 1 - d / 1100); if (vol < 0.03) return true;
+  if (voiceSrc) try { voiceSrc.stop(); } catch { /* already over */ }
+  const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = voiceBuf; const her = SCREAMS.has(text), rate = (at && at.female && !her ? 1.2 : at && !at.female && her ? 0.84 : 1) * (0.97 + Math.random() * 0.06); s.playbackRate.value = rate; g.gain.value = 0.9 * vol * vol; s.connect(g);
+  if (actx.createStereoPanner) { const p = actx.createStereoPanner(); p.pan.value = d > 20 ? Math.max(-0.8, Math.min(0.8, (-dx * Math.sin(view.yaw) + dy * Math.cos(view.yaw)) / d)) : 0; g.connect(p).connect(actx.destination); } else g.connect(actx.destination);
+  s.start(0, v[0], v[1]); voiceSrc = s; return true;
+}
+const SCREAMS = new Set(["അയ്യോ! വെടി!", "ഓടിക്കോ!", "രക്ഷിക്കണേ!", "പോലീസിനെ വിളിക്ക്!", "അമ്മേ!"]);      // spoken by a woman
+function speakMl(text, at) {
   try {
+    if (!muted && recorded(text, at) && voiceBuf !== false) return;
     if (muted || !window.speechSynthesis) return;
     if (mlVoice === undefined || !mlVoice) mlVoice = speechSynthesis.getVoices().find((v) => /^ml/i.test(v.lang)) || null;
     if (!mlVoice) return;
