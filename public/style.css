@@ -1372,3 +1372,31 @@ body:not(.mode-adventure) :is(#chapBtn, #throwBtn), body.driving :is(#chapBtn, #
 .he-top { cursor: move; touch-action: none; }
 .he-grip { font-style: normal; font-size: 1.3rem; color: var(--ink-2); }
 body.free-hands.mode-adventure .crosshair { opacity: 0.25; }
+
+/* ---------- Thrissur Pooram ---------- */
+#pooramHud { position: absolute; inset: 0; pointer-events: none; z-index: 12; color: #fff; }
+#pooramHud button { pointer-events: auto; touch-action: none; }
+.pm-call { position: absolute; left: 12px; top: 116px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 12px; background: #7a1016; border: 2px solid var(--gold-lt); font-size: 0.9rem; }
+.pm-go { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 8px; background: var(--gold-lt); color: #3a0a0a; font-weight: 800; }
+.pm-x { min-width: 40px; min-height: 40px; border: 0; background: none; color: #fff; }
+.pm-score { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 3px 14px; border-radius: 10px; background: rgba(60, 8, 12, 0.82); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pm-score.vs b { font-size: 1.15rem; min-width: 64px; } .pm-score.vs .pm-a { text-align: right; }
+.pm-seq { position: absolute; left: 50%; top: 122px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 14px 12px; border-radius: 12px; background: rgba(20, 12, 8, 0.72); overflow: hidden; }
+.pm-seq svg { width: 58px; height: 54px; display: block; } .pm-seq .now { animation: pm-bob 0.5s infinite alternate ease-in-out; } .pm-seq .done { opacity: 0.35; } .pm-seq b { font-size: 1.8rem; color: #8dff9a; }
+.pm-seq > i { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--gold-lt); transform-origin: left; animation: pm-run linear forwards; }
+@keyframes pm-run { to { transform: scaleX(0); } } @keyframes pm-bob { to { transform: translateY(-5px) scale(1.06); } }
+.pm-kudas { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; gap: 10px; }
+.pm-kudas button { position: relative; width: 76px; height: 72px; padding: 6px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.45); background: rgba(20, 12, 8, 0.72); } .pm-kudas svg { width: 100%; height: 100%; } .pm-kudas kbd { position: absolute; right: 4px; bottom: 2px; font-size: 0.75rem; }
+.pm-kudas .yes { animation: pm-yes 0.35s; } .pm-kudas .no { animation: pm-no 0.35s; } @keyframes pm-yes { 40% { transform: scale(1.16); border-color: #8dff9a; } } @keyframes pm-no { 25%, 75% { transform: translateX(-6px); border-color: #ff5a4a; } 50% { transform: translateX(6px); } }
+.pm-drum { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); width: min(520px, 60vw); display: flex; align-items: center; gap: 12px; }
+.pm-lane { position: relative; flex: 1; height: 46px; border-radius: 23px; background: rgba(20, 12, 8, 0.72); overflow: hidden; } .pm-line { position: absolute; left: 34px; top: 4px; bottom: 4px; width: 26px; border-radius: 13px; border: 3px solid var(--gold-lt); }
+.pm-dot { position: absolute; left: 0; top: 14px; width: 18px; height: 18px; border-radius: 50%; background: #ff5a3c; border: 2px solid #ffe08a; }
+.pm-hit { width: 92px; height: 92px; border-radius: 50%; border: 3px solid var(--gold-lt); background: #7a1016; font-size: 2.4rem; order: 2; } .pm-hit.hit { animation: pm-hit 0.16s; } @keyframes pm-hit { 40% { transform: scale(0.88); background: #c21f1a; } }
+.pm-rate { position: absolute; left: 60px; top: -14px; font-size: 1.25rem; font-weight: 800; text-shadow: 0 2px 4px #000; opacity: 0; } .pm-rate.pop { animation: pm-pop 0.7s; } .pm-rate.top { color: #ffe04a; } .pm-rate.ok { color: #9dffa8; } .pm-rate.bad { color: #ff9a8a; } @keyframes pm-pop { 0% { opacity: 1; transform: translateY(8px); } 30% { transform: none; opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+body.pooram-play :is(#stickL, #fireBtn, #jumpBtn, #chapBtn, #throwBtn, #swapBtn, #reloadBtn, .crosshair, #gtaGuns) { display: none !important; }
+@media (max-width: 1000px), (max-height: 560px) {
+  .pm-call { left: calc(8px + var(--sl)); top: 56px; font-size: 0.8rem; padding: 3px 3px 3px 10px; } .pm-score { top: 52px; font-size: 0.85rem; } body.pooram-near #compass, body.touch.pooram-play #carTip { display: none !important; } .pm-seq { top: 128px; } body.pooram-play .pm-seq { top: 82px; } .pm-seq { padding: 4px 10px 9px; } .pm-seq svg { width: 46px; height: 42px; }
+  .pm-kudas { bottom: 34px; gap: 8px; } .pm-kudas button { width: 70px; height: 64px; } .pm-drum { bottom: 34px; width: 62vw; left: 46%; }
+  body.touch.pooram-play #carBtn { bottom: 40px; } body.pooram-play .bottom-left { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pm-seq .now { animation: none; } }

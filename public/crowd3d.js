@@ -16,13 +16,15 @@ function pixels(m) {
   if (im && im.width) { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, 256, 256); try { r = g.getImageData(0, 0, 256, 256).data; } catch { r = null; } }
   px.set(m.name, r); return r;
 }
+// one body is worked out at a time, with a breath in between, so a big crowd never freezes the game
+let line = Promise.resolve(); const turn = () => (line = line.then(() => new Promise((r) => setTimeout(r, 12))));
 const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
 const shade = (v) => 0.45 + 0.55 * Math.min(1.45, v), baked = new Map();
 // one frozen person: { pos, nor, col, idx } in world units, feet at 0 (sitting: the seat at 0), facing +x
-async function bake(seed, pose, cell) {
-  const key = seed + pose + cell; if (baked.has(key)) return baked.get(key);
+async function bake(seed, pose, cell, own) {
+  const key = seed + pose + cell + (own ? own.k : ""); if (baked.has(key)) return baked.get(key);
   const pr = (async () => {
-    const look = lookOf(seed), m = await loadModel(look.model, false), H = new Human(m, look); H.t = (seed * 0.73) % 6; H.w = { [pose]: 1 };
+    const look = own ? { ...own, seed } : lookOf(seed), m = await loadModel(look.model, false); await turn(); const H = new Human(m, look); H.t = (seed * 0.73) % 6; H.w = { [pose]: 1 };
     H.update(0, 0, { act: pose === "idle" ? undefined : pose }); H.root.scale.setScalar(1); H.root.updateMatrixWorld(true); H.mesh.skeleton.update();
     const g = m.g, n = g.attributes.position.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), v = new THREE.Vector3(), o = new THREE.Vector3(), uv = g.attributes.uv, ap = g.attributes.aPart, no = g.attributes.normal, u = H.mesh.material.userData.u, pic = pixels(m), C = new Float32Array(n * 3), by = g.attributes.position;
     const hip = pose === "sit" ? H.bones[0].position.y - 0.11 : 0;
@@ -45,7 +47,7 @@ async function bake(seed, pose, cell) {
 export function crowd(list, o = {}) {
   const g = new THREE.BufferGeometry(), mesh = new THREE.Mesh(g, crowdMat); mesh.userData.keep = true; mesh.visible = false; mesh.castShadow = !isTouch && !!o.shadow;
   const cell = o.cell || (isTouch ? 1.7 : 0.9);
-  mesh.userData.ready = Promise.all(list.map((q) => bake(q.seed % (isTouch ? 9 : 21), q.pose || "idle", cell))).then((B) => {
+  mesh.userData.ready = Promise.all(list.map((q) => bake(q.seed % (isTouch ? 9 : 21), q.pose || "idle", cell, q.look))).then((B) => {
     let nv = 0, ni = 0; for (const b of B) { nv += b.pos.length / 3; ni += b.idx.length; }
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v0 = 0, i0 = 0;
     B.forEach((b, k) => { const q = list[k], c = Math.cos(q.a || 0), s = Math.sin(q.a || 0), sc = q.s || 1, n = b.pos.length / 3;

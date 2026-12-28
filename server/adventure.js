@@ -331,7 +331,7 @@ class AdventureRoom extends Room {
   tick(dt) {
     const now = Date.now();
     if (now - (this.gatesAt || 0) > 400) { this.gatesAt = now; SK.gatesTick(this.map, now / 1000); }
-    if (this.phase === "playing") { this.landBlows(now); if (now - (this.trainHitAt || 0) > 90) { this.trainHitAt = now; this.trainHits(now); }
+    if (this.phase === "playing") { this.pooramTick(now); this.landBlows(now); if (now - (this.trainHitAt || 0) > 90) { this.trainHitAt = now; this.trainHits(now); }
       for (const p of this.players.values()) { if (p.ch && (p.weapon !== "kai" || p.car || !p.alive)) p.ch = 0; if (p.lastHp > p.hp) p.hurtAt = now; if (p.alive && p.hp < C.MAX_HP && now - (p.hurtAt || 0) > 8000) { p.heal = (p.heal || 0) + dt * 6; if (p.heal >= 1) { p.heal -= 1; p.hp = Math.min(C.MAX_HP, p.hp + 1); } } p.lastHp = p.hp; } }
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
     if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
@@ -345,7 +345,7 @@ class AdventureRoom extends Room {
       if (this.planDay !== this.dayCount) {
         this.planDay = this.dayCount; void day;
         const wet = Math.random() < 0.5, start = rand(0.5, 0.66);
-        this.dayPlan = { rain: wet ? [start, start + rand(0.07, 0.16)] : null, mist: Math.random() < 0.45 ? [0.14, rand(0.22, 0.3)] : null };
+        this.dayPlan = { rain: wet && ((this.dayCount || 0) % 2 || start > 0.96 || start < 0.4) ? [start, start + rand(0.07, 0.16)] : null, mist: Math.random() < 0.45 ? [0.14, rand(0.22, 0.3)] : null };
       }
       const P = this.dayPlan, t = this.tod;
       const want = process.env.ADV_WEATHER ? process.env.ADV_WEATHER : P && P.rain && t >= P.rain[0] && t < P.rain[1] ? "rain" : P && P.mist && t >= P.mist[0] && t < P.mist[1] ? "mist" : "clear";
@@ -361,6 +361,7 @@ class AdventureRoom extends Room {
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (p.fly) { p.input.fire = false; this.flyTick(p, now); continue; }
       if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
+      if (p.el != null) { const e = this.map.thrissur.elephants[p.el]; p.x = e.x; p.y = e.y; p.lv = 0; p.a = p.input.a; p.input.fire = false; continue; }
       if (p.sitChair != null) { if (p.input.mx || p.input.my) p.sitChair = null; else { const ch = this.map.chairs[p.sitChair]; p.x = ch.x; p.y = ch.y; p.a = ch.a; p.input.fire = false; continue; } }
       if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
       if (c) {
@@ -542,7 +543,7 @@ class AdventureRoom extends Room {
   // ---- fighting with free hands: punch, slap, kick, a chappal in the hand, or thrown ----
   strike(id, k, a) {
     const p = this.players.get(id), S = SK.STRIKES[k], now = Date.now(); a = Number(a) || 0;
-    if (!p || !S || !p.alive || p.weapon !== "kai" || p.car || p.onTrain != null || p.fly || p.arrested || p.jailUntil > now || now < (p.strikeAt || 0) - 60 || SK.inWater(this.map, p.x, p.y)) return;
+    if (!p || !S || !p.alive || p.weapon !== "kai" || p.car || p.el != null || p.ml || p.onTrain != null || p.fly || p.arrested || p.jailUntil > now || now < (p.strikeAt || 0) - 60 || SK.inWater(this.map, p.x, p.y)) return;
     if ((k === "chap" || k === "throw") !== !!p.ch) return;
     p.strikeAt = now + S.cd; p.a = a; p.shieldUntil = Math.min(p.shieldUntil, now); this.emit({ type: "strike", id: p.id, k, a: +a.toFixed(2) });
     this.blows = this.blows || []; this.blows.push({ p, k, S, a, t: now + S.at });
@@ -1092,9 +1093,9 @@ class AdventureRoom extends Room {
     const now = Date.now();
     for (const p of snap.players) { const q = byId.get(p.id); if (q) { p.dc = q.found.size; p.it = [q.items.coin, q.items.manga, q.items.chakka, q.items.thenga]; p.en = Math.round(q.en); p.jd = q.jobsDone || 0; if (q.job) p.jk = q.job.kind; if (q.jailUntil > now) p.jl = Math.ceil((q.jailUntil - now) / 1000); if (q.wanted) p.wn = q.wanted === true ? 1 : q.wanted; if (q.arrested) p.ar = 1; if (q.home) p.hm = q.home.id; if (q.prUntil > now) p.pr = 1; if (q.onTrain != null) p.tn = q.onTrain; if (q.sitChair != null) p.si = 1; } }
     snap.places = this.map.landmarks.length;
-    snap.w = this.weather;
+    snap.w = this.weather; { const pm = this.pooramSnap(now); if (pm) snap.pm = pm; }
     snap.tod = +this.tod.toFixed(3);
-    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.ch) p.ch = 1; if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.ch) p.ch = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
+    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.ch) p.ch = 1; if (q.el != null) p.el = q.el; if (q.ml) p.ml = 1; if (q.pmBack) p.pb = 1; if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.ch) p.ch = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;
@@ -1125,4 +1126,5 @@ class AdventureRoom extends Room {
   }
 }
 
+require("./pooram.js")(AdventureRoom);
 module.exports = { AdventureRoom, ADV };

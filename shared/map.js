@@ -2255,6 +2255,16 @@
   // tired players walk slower
   // bare hands and chappal: damage, reach, time between blows (ms), when the blow lands, how far it pushes
   const STRIKES = { punchR: { dmg: 9, r: 66, cd: 360, at: 150, knock: 8 }, punchL: { dmg: 9, r: 66, cd: 360, at: 150, knock: 8 }, slap: { dmg: 7, r: 62, cd: 480, at: 210, knock: 6 }, kick: { dmg: 15, r: 74, cd: 700, at: 260, knock: 38 }, chap: { dmg: 16, r: 74, cd: 520, at: 220, knock: 14 }, throw: { dmg: 0, r: 460, cd: 900, at: 260, knock: 0 } };
+  // Thrissur Pooram: parts of the day (a game day is 12 minutes), umbrella colours, length of a kudamattam round
+  const POORAM = { PHASES: [{ id: "gather", a: 0.5, b: 0.6 }, { id: "melam", a: 0.6, b: 0.7 }, { id: "kuda", a: 0.7, b: 0.835 }, { id: "dusk", a: 0.835, b: 0.855 }, { id: "vedi", a: 0.855, b: 0.955 }], KUDA_COLS: ["#e0182a", "#12a150", "#ffb400", "#1f6fff", "#b023c9"], ROUND: 6000, WINDOW: 4800 };
+  // the beats of the melam in ms from its start: slow at first, faster and faster (patikalam to the fast finish)
+  function melamBeats(ms) { const B = []; let t = 2500; while (t < ms - 1200) { B.push(Math.round(t)); const u = t / ms; t += 820 - 390 * Math.min(1, u * 1.08); } return B; }
+  // the fireworks: the same show for everyone, from one number. t ms, x/z from the middle, h height, c colour, k kind
+  function vediShow(seed, ms) {
+    let s = seed % 2147483646 + 1; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647), L = []; let t = 1200;
+    while (t < ms - 1500) { const u = t / ms, fin = u > 0.8, n = fin ? 2 + Math.floor(r() * 2) : r() < 0.25 ? 3 : 1; for (let i = 0; i < n; i++) L.push({ t: Math.round(t + i * 130), x: (r() - 0.5) * 1100, z: (r() - 0.5) * 420, h: 620 + r() * 620, c: Math.floor(r() * 7), k: Math.floor(r() * 4), s: Math.floor(r() * 1e6) }); t += fin ? 420 + r() * 260 : 900 + r() * 1100; }
+    return L;
+  }
   const WALK = 0.4;      // how much of running speed a walk is
   const tiredSpeed = (en) => (en == null ? 1 : en <= 0 ? 0.5 : en < 20 ? 0.72 : 1);
 
@@ -2690,7 +2700,7 @@
     MONO,
     CARROM,
     LUDO,
-    JOBS, FOODS, tiredSpeed, STRIKES, WALK, SNL,
+    JOBS, FOODS, tiredSpeed, STRIKES, WALK, POORAM, melamBeats, vediShow, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, cleanExtras, parseExtras, botExtras, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };

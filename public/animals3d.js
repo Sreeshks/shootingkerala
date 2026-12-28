@@ -126,14 +126,14 @@ export function buildElephant(opts = {}) {
     for (let k = -2; k <= 2; k++) { const bell = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), goldM); bell.position.set(56, H - 72 + Math.abs(k) * 6, k * 9); D.add(bell); }
     // riders: the one in front holds the muthukuda, the two behind wave aalavattam and venchamaram
     const umb = opts.umbrella || "#e0182a";
-    const riders = [[30, "kuda"], [0, "aalavattam"], [-30, "venchamaram"]].slice(0, opts.riders || 3);
+    const riders = [[30, "kuda"], [0, "aalavattam"], [-30, "venchamaram"]].filter(([, w], i) => (opts.free ? w === "kuda" || w === "venchamaram" && opts.riders > 1 : i < (opts.riders || 3)));
     for (const [x, what] of riders) {
       const r = buildPerson("mundu", "#f2c12e", "", { seat: true });
       r.scale.setScalar(0.92); r.position.set(x - 2, H + 20 - 40, 0); r.rotation.y = 0;
 seatPerson(r, { up: true, wheel: null });
       D.add(r);
       const top = new THREE.Group(); top.position.set(x + 2, H + 20 + 72, 0); D.add(top);
-      if (what === "kuda") {
+      if (what === "kuda" && opts.free) { /* its umbrella is drawn with all the others in pooram3d.js */ } else if (what === "kuda") {
         // muthukuda: a layered, sequinned umbrella with hanging tassels
         top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 6), goldM), 0, -20, 0));
         const c1 = new THREE.Mesh(new THREE.ConeGeometry(34, 16, 24, 1, true), mat(umb, { side: THREE.DoubleSide })); c1.position.y = 18; top.add(c1);

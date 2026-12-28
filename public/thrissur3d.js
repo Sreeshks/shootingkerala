@@ -180,8 +180,8 @@ export function buildThrissur(T, add, ctx) {
   // kudamattam elephants
   // phones get a shorter line-up with one rider each (the kuda holder), to stay smooth
   for (const e of T.elephants) {
-    if (ctx.lite && Math.abs((e.x - T.cx) / 96) > 1.6) continue;
-    const el = buildElephant({ dressed: true, umbrella: e.umb, riders: ctx.lite ? 1 : 3 });
+    if (ctx.lite && Math.abs((e.x - T.cx) / 84) > 2.1) continue;
+    const el = buildElephant({ dressed: true, umbrella: e.umb, free: true, riders: ctx.lite ? 1 : 2 });
     compactModel(el); el.scale.setScalar(window.SK.PEOPLE);
     el.rotation.y = -e.a;
     el.position.set(e.x, 0, e.y); el.userData.keep = true; el.traverse((o) => { o.userData.keep = true; });

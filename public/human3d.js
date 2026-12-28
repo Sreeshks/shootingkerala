@@ -2,6 +2,7 @@
    Blender, moved by motion capture. Each is one skinned mesh with 22 bones and one texture.
    Shirt, mundu and skin colours are changed in the shader, so a few bodies make a whole crowd.
    The rest of the game keeps using buildPerson/animatePerson; person3d.js hands over to this. */
+import { wear } from "./costume3d.js";
 import * as THREE from "three";
 
 export const M = 51.5;                 // game units in a metre
@@ -58,18 +59,18 @@ export function loadModel(name, hi) {
 export const ready = (name, hi) => { const e = cache.get(name + (hi ? ".hi" : ".lo")); return !!(e && e.m && anims); };
 
 // one shader for everybody; colours are per person
-const HEAD = "\nuniform vec3 uSkin, uTop, uBot, uAmt; uniform float uHem;\nvarying vec3 vPart; varying float vBy;\nfloat shade(float v) { return 0.45 + 0.55 * min(1.45, v); }\n";
+const HEAD = "\nuniform vec3 uSkin, uTop, uBot, uAmt; uniform float uHem; uniform vec4 uFace;\nvarying vec3 vPart; varying float vBy;\nfloat tiger(float y, float k, float q) { float w = k > 1.5 ? sin(q * 90.0) * 0.16 + sin(q * 37.0) * 0.12 : 0.0; return smoothstep(k > 1.5 ? 0.52 : 0.42, k > 1.5 ? 0.62 : 0.5, abs(fract(y * (k > 1.5 ? 13.0 : 12.0) + w) - 0.5) * 2.0); }\nfloat shade(float v) { return 0.45 + 0.55 * min(1.45, v); }\n";
 const PAINT = `#include <map_fragment>
   { float l = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); vec3 pt = vPart; if (uHem > 0.0) { float s = pt.y + pt.z, f = smoothstep(uHem - 0.004, uHem + 0.004, vBy); pt.y = s * f; pt.z = s * (1.0 - f); }
     vec3 c = diffuseColor.rgb;
-    c = mix(c, c * uSkin, pt.x);
-    c = mix(c, mix(uTop, vec3(0.012), uAmt.z * smoothstep(0.42, 0.5, abs(fract(vBy * 12.0) - 0.5) * 2.0)) * shade(l * uAmt.x), pt.y * step(0.001, uAmt.x));
-    c = mix(c, uBot * shade(l * uAmt.y), pt.z * step(0.001, uAmt.y));
+    c = mix(c, c * mix(uSkin, uFace.rgb, uFace.a * step(1.5, vBy)), pt.x);
+    c = mix(c, mix(uTop, vec3(0.012), min(1.0, uAmt.z) * tiger(vBy, uAmt.z, vMapUv.x)) * shade(l * uAmt.x), pt.y * step(0.001, uAmt.x));
+    c = mix(c, mix(uBot, vec3(0.012), step(1.5, uAmt.z) * tiger(vBy, uAmt.z, vMapUv.x)) * shade(l * uAmt.y), pt.z * step(0.001, uAmt.y));
     diffuseColor.rgb = c; }`;
 function makeMat(m, look) {
   const P = { map: m.map, side: THREE.DoubleSide, alphaTest: 0.45 };
   const mt = isTouch ? new THREE.MeshLambertMaterial(P) : new THREE.MeshStandardMaterial({ ...P, normalMap: m.nmap, roughness: 0.78, metalness: 0, envMapIntensity: 0.8 });
-  const u = { uSkin: { value: new THREE.Color(1, 1, 1) }, uTop: { value: new THREE.Color(1, 1, 1) }, uBot: { value: new THREE.Color(1, 1, 1) }, uAmt: { value: new V3() }, uHem: { value: m.hem || 0 } };
+  const u = { uSkin: { value: new THREE.Color(1, 1, 1) }, uTop: { value: new THREE.Color(1, 1, 1) }, uBot: { value: new THREE.Color(1, 1, 1) }, uAmt: { value: new V3() }, uHem: { value: m.hem || 0 }, uFace: { value: new THREE.Vector4(0, 0, 0, 0) } };
   mt.userData.u = u; mt.userData.human = true;
   mt.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -87,7 +88,8 @@ function paint(mt, m, look) {
   const want = lin(look.skin || SKINS[(look.seed || 0) % SKINS.length]);
   u.uSkin.value.setRGB(Math.min(1.5, want.r / av.r), Math.min(1.5, want.g / av.g), Math.min(1.5, want.b / av.b));
   const amt = (l) => 0.92 / Math.max(0.02, Math.pow(l, 2.2));
-  u.uAmt.value.set(look.top ? amt(m.h.lum[0]) : 0, look.bottom ? amt(m.h.lum[1]) : 0, look.stripes ? 1 : 0);
+  u.uAmt.value.set(look.top ? amt(m.h.lum[0]) : 0, look.bottom ? amt(m.h.lum[1]) : 0, look.stripes || 0);
+  if (look.face) { const f = lin(look.face); u.uFace.value.set(Math.min(1.8, f.r / av.r), Math.min(1.8, f.g / av.g), Math.min(1.8, f.b / av.b), 1); }
   if (look.top) u.uTop.value.copy(lin(look.top));
   if (look.bottom) u.uBot.value.copy(lin(look.bottom));
 }
@@ -167,6 +169,9 @@ export class Human {
   bend(b, ang) { const p = this.m.h.par[b]; Q1.setFromAxisAngle(AX, ang); Q2.multiplyQuaternions(Q1, this.gq[b]); this.gq[b].copy(Q2); this.bones[b].quaternion.multiplyQuaternions(Q1.copy(this.gq[p]).invert(), Q2); }
   // turn a bone about an axis of the body (after fk); children follow
   rot(b, ax, ang) { const p = this.m.h.par[b]; Q1.setFromAxisAngle(ax, ang); Q2.multiplyQuaternions(Q1, this.gq[b]); this.gq[b].copy(Q2); this.bones[b].quaternion.multiplyQuaternions(Q1.copy(this.gq[p]).invert(), Q2); }
+  // thigh forward, knee back, for dancing
+  leg(side, th, kn) { const a = side === "L" ? 10 : 18; this.fk(21); this.rot(a, AX, th); this.fk(21); this.rot(a + 1, AX, -kn); this.fk(21); this.rot(a + 2, AX, kn - th); this.fk(21); }
+  twist(a, b) { this.fk(21); if (a) { this.rot(1, AY, a); this.fk(21); } if (b) { this.rot(1, AX, b); this.fk(21); } }
   // fighting: S = { k, t } seconds since the blow began. Arms are placed by reach(), body and legs by turning bones
   fight(dt) {
     const S = this.hitS, D = S ? FIGHT[S.k] : null; let u = 2; if (S && D) { S.t += dt; u = S.t / D.d; if (u >= 1) { if (S.k !== "off" && S.k !== "ouch") this.guard = 2.2; this.hitS = null; } } this.guard = Math.max(0, (this.guard || 0) - dt);
@@ -190,7 +195,7 @@ export class Human {
     for (const n in tgt) if (!(n in F)) F[n] = 0;
     for (const n in F) { F[n] += ((tgt[n] || 0) - F[n]) * k; if (F[n] < 0.003 && !tgt[n]) delete F[n]; }
     this.sample();
-    if (this.hitS || this.guard > 0) this.fight(dt);
+    if (this.hitS || this.guard > 0) this.fight(dt); if (this.extra) this.extra(this, dt);
     if (o.armed || o.pray || o.wheel || o.up) {
       this.fk(17);
       if (o.pray) { this.reach("L", 0.23, 1.17, -0.05, [0.35, 1, 0.12]); this.reach("R", 0.23, 1.17, 0.05, [0.35, 1, -0.12]); this.bend(5, -0.3); }
@@ -221,6 +226,7 @@ const MAN = { mundu: ["m_mundu", 1], lungi: ["m_mundu2", 1], kasavu: ["m_mundu",
 export function lookFor(o, seed) {
   if (!o) return null;
   if (o.model) return { model: o.model, top: o.top, bottom: o.bottom, skin: o.skin, seed };
+  const F = { pulikali: { model: "m_shirt", top: "#f0a020", bottom: "#f0a020", stripes: 2, skin: "#e8981c", dress: "pulikali" }, theyyam: { model: "m_mundu2", top: "#b3261a", bottom: "#b81d17", skin: "#c2502c", face: "#e0401c", dress: "theyyam" }, kathakali: { model: "m_kurta", top: "#a8201a", bottom: "#f3ead6", face: "#2a9a48", dress: "kathakali" }, yakshi: { model: "f_saree", top: "#ffffff", bottom: "#ffffff", skin: "#c9a58c" } }[o.id]; if (F) return { ...F, seed };
   const e = MAN[o.id]; if (!e) return null;
   if (o.id === "kallan") return { model: e[0], top: "#f1efe9", bottom: "#191a1d", stripes: 1, seed };
   return { model: e[0], top: o.top, bottom: o.bottom, seed };
@@ -231,6 +237,7 @@ export function attachHuman(g, look, opts = {}) {
     if (g.userData.gone) return;
     const H = new Human(m, look), keepKids = g.userData.humanKeep || [];
     for (const c of [...g.children]) if (!keepKids.includes(c)) g.remove(c);
+    if (look.dress) wear(H, look.dress);
     g.add(H.root); g.userData.human = H; g.userData.rig = null; H.state = g.userData.pose || {};
     if (g.userData.extras) {        // hats, glasses, garlands: made in the old head space, now follow the real head
       const e = g.userData.extras, hd = H.bones[5], w = new THREE.Group();

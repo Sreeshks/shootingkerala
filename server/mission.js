@@ -48,7 +48,7 @@ class MissionRoom extends AdventureRoom {
   constructor(code, opts = {}) {
     super(code, opts);
     this.qkey = "mission";   // its own quick-play queue, never mixed with Adventure rooms
-    this.cap = 8;
+    this.cap = 8; this.noPooram = true;
     this.botTarget = 4;
     this.mStart = Math.max(0, Math.min(4, (opts.chapter | 0) - 1)) * 4;
     // testing aid: MISSION_START=n opens rooms at mission n (0-19)

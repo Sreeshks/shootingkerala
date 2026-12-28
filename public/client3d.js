@@ -8,6 +8,7 @@ import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
 import { createHud } from "./hudedit.js";
 import { VOICES } from "./voicelines.js";
+import { pooramGame } from "./pooram.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
@@ -576,6 +577,7 @@ function handleEvents(s) {
       case "discover":
         if (e.id === myId) { queueAnnounce(`📍 ${esc(e.name)} discovered!`, `${esc(e.ml)} · +20 coins · ${e.count}/${e.total} places`); sfx("kill"); pushFeed(`📍 You discovered <b>${esc(e.name)}</b>`, "me"); }
         break;
+      case "pooram": case "pooram_win": case "pooram_pay": case "vedi": if (poo) poo.event(e); break;
       case "weather": {
         const wm = { clear: ["☀️ Clear Sky", "Sunny Kerala weather"], rain: ["🌧️ Mazha (Rain)", "Monsoon rain has started!"], mist: ["🌫️ Thanupp (Cool Mist)", "Cool misty breeze across Kerala"] }[e.w];
         if (wm) queueAnnounce(wm[0], wm[1]);
@@ -2013,13 +2015,15 @@ class Avatar {
     this.body.rotation.x = 0;
     animatePerson(this.person, this.walk, walking && !p.pr, this.gun.visible && !p.pr, dt);
     if (p.pr) prayPose(this.person);
-    if (!!p.si !== !!this.sitting) {
+    if (poo && !!p.ml !== !!this.drumOn && this.person.userData.human) { this.drumOn = !!p.ml; poo.drummer(this.person.userData.human, this.drumOn); }
+    if (p.el != null && MAP.thrissur) { const e = MAP.thrissur.elephants[p.el]; this.root.position.set(e.x - Math.cos(e.a) * 3, SK.heightAt(MAP, e.x, e.y) + 83, e.y - Math.sin(e.a) * 3); this.root.rotation.y = -e.a; }
+    const sit = !!p.si || p.el != null; if (sit !== !!this.sitting) {
       // swap to a seated body (legs bent at the knee) or back to the standing one
-      this.sitting = !!p.si;
+      this.sitting = sit;
       this.body.remove(this.person);
       const O = SK.OUTFITS[this.outfit] || SK.OUTFITS.mundu, [ct, cb] = (this.oc || "").split(",");
       const np = buildPerson(this.oc ? { ...O, top: ct || O.top, bottom: cb || O.bottom } : this.outfit, p.c, p.gl, this.sitting ? { seat: true } : { hi: p.id === myId });
-      if (this.sitting) { seatPerson(np); np.position.y = -22; }
+      if (this.sitting) { seatPerson(np, p.el != null ? { up: true, wheel: null } : {}); np.position.y = -22; }
       this.body.add(np); this.person = np;
     }
     this.shield.visible = !!p.sh;
@@ -2037,7 +2041,7 @@ class Avatar {
       this.body.visible = !dg;
     }
     if ((p.w || "pistol") !== this.gunId) { this.body.remove(this.gun); this.gunId = p.w || "pistol"; this.gun = buildGun(this.gunId, GUN_Y); this.body.add(this.gun); }
-    this.gun.visible = curMode !== "hide" && curMode !== "police" && !p.pr && p.w !== "kai";
+    this.gun.visible = curMode !== "hide" && curMode !== "police" && !p.pr && p.w !== "kai" && p.el == null && !p.ml;
     // a loot sack on a thief's back
     if (curMode === "police" && !!p.bg !== !!this.sack) {
       if (this.sack) { this.body.remove(this.sack); this.sack = null; }
@@ -2196,7 +2200,7 @@ function comic(x, y, txt) {
 const gait = { run: 0, lock: false, step: 0, on: false }, fist = { at: 0, n: 0, last: 0, press: false, chapAt: 0, slap: false };
 function footstep(moved, dt, swim) { gait.step += moved; const v = moved / Math.max(dt, 0.001), L = v > 120 ? 34 : 23; if (gait.step > L) { gait.step = 0; if (!swim && v > 25 && performance.now() - myJumpAt > 600) sfx("step", null, null, v > 120 ? 1 : 0.45); } }
 const chapOn = () => { const m = latest && latest.players.find((p) => p.id === myId); return !!(m && m.ch); };
-const freeHands = () => { const m = latest && inGame && curMode === "adventure" && latest.phase === "playing" && latest.players.find((p) => p.id === myId); return m && m.al && !m.cr && m.tn == null && !m.fl && m.w === "kai" && !m.pr ? m : null; };
+const freeHands = () => { const m = latest && inGame && curMode === "adventure" && latest.phase === "playing" && latest.players.find((p) => p.id === myId); return m && m.al && !m.cr && m.tn == null && !m.fl && m.w === "kai" && !m.pr && m.el == null && !m.ml ? m : null; };
 function strikeNow(k) {
   const m = freeHands(), now = performance.now(), S = SK.STRIKES[k]; if (!m || now < fist.at || now < (me.downTill || 0) || SK.inWater(MAP, me.x, me.y)) return; fist.at = now + S.cd; const T = k === "throw", R = T ? S.r : S.r + 26;
   // aim help: the nearest person in front of the camera takes the blow
@@ -2248,6 +2252,7 @@ const SENS = 0.0024, TOUCH_SENS = 0.0065;
 addEventListener("keydown", (e) => {
   if (!inGame) return;
   if (chatOpen) return;
+  if (curMode === "adventure" && !hud.open && $("#storeUi").classList.contains("hidden") && !e.repeat && poo && poo.key(e.code)) { e.preventDefault(); audioInit(); return; }
   if (curMode === "adventure" && (e.code === "Enter" || e.code === "KeyT") && $("#storeUi").classList.contains("hidden")) { e.preventDefault(); openChat(); return; }
   if (BOARD[curMode]) {
     if (e.repeat) return; // holding a key down doesn't count as many taps
@@ -2294,7 +2299,7 @@ cv.addEventListener("mousedown", (e) => {
   audioInit();
   if (curMode === "race" || BOARD[curMode]) return;
   if (document.pointerLockElement !== cv) { cv.requestPointerLock?.(); return; }
-  if (e.button === 0) mouseDown = true;
+  if (e.button === 0) { mouseDown = true; if (poo) poo.tap(); }
   if (e.button === 2 && curMode === "adventure") second();
 });
 addEventListener("mouseup", () => (mouseDown = false));
@@ -2408,6 +2413,7 @@ function ticketPrompt(m, k) {
   return false;
 }
 function pressE() {
+  if (curMode === "adventure" && actKind === "pooram" && actStore) { audioInit(); actStore(); return; }
   if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
   if (curMode === "adventure" && actKind === "garage" && actStore) {
     socket.emit("garage", vehicle || "jeep", (r) => { if (r && r.ok) pushFeed(`🚙 Spawned ${r.veh} at your home!`, "me"); });
@@ -2540,14 +2546,17 @@ function updateCamera(dt) {
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   lookDir.set(cyw * cp, -sp, syw * cp);
   const vx = me.x + visOff.x, vy = me.y + visOff.y;
-  const ps = PS(), base = MAP.floorAt && meFloor() != null ? meFloor() : SK.heightAt(MAP, vx, vy);
+  const mnE = curMode === "adventure" && poo && poo.playing && latest ? latest.players.find((p) => p.id === myId) : null, onE = !!(mnE && mnE.el != null);
+  const ps = PS(), base = (MAP.floorAt && meFloor() != null ? meFloor() : SK.heightAt(MAP, vx, vy)) + (onE ? 96 : 0);
   camTarget.set(vx, (swim ? 44 : 90) * ps + base + jumpY(performance.now() - myJumpAt) * 0.5 + (gait.run > 0.05 ? Math.sin(performance.now() / 88) * 1.1 * ps * gait.run : 0), vy).addScaledVector(right, 34 * ps);
-  let dist = 205 * ps;
+  let dist = (onE ? (mnE.el < 7 ? 105 : 170) : 205) * ps;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
   const hit = camRay.intersectObjects(solidsNear(me.x, me.y), false)[0];
-  if (hit) dist = Math.max(30 * ps, hit.distance - 10 * ps);
+  if (hit && !onE) dist = Math.max(30 * ps, hit.distance - 10 * ps);
   camPos.copy(camTarget).addScaledVector(lookDir, -dist);
+  // not inside an elephant
+  if (MAP.thrissur && !onE && Math.hypot(vx - MAP.thrissur.cx, vy - MAP.thrissur.cy - 930) < 700) for (let n = 0; n < 7 && MAP.thrissur.elephants.some((e) => Math.abs(camPos.x - e.x) < 34 && Math.abs(camPos.z - e.y) < 82); n++) { dist *= 0.76; camPos.copy(camTarget).addScaledVector(lookDir, -dist); }
   const groundY = SK.heightAt(MAP, camPos.x, camPos.z);
   if (camPos.y < groundY + 14 * ps) camPos.y = groundY + 14 * ps;
   camera.position.lerp(camPos, Math.min(1, dt * 18));
@@ -2575,6 +2584,19 @@ function sfx(kind, x, y, arg) {
   }
   if (x != null) { const d = Math.hypot(x - me.x, y - me.y); vol = 0.22 * Math.max(0, 1 - d / (kind === "whistle" ? 2600 : 1300)); if (vol < 0.01) return; }
   const t = actx.currentTime;
+  if (kind === "melam") {
+    // chenda: a hard bright crack with a short low body; elathalam cymbals on every second beat
+    const [v, i] = arg, n = Math.floor(actx.sampleRate * 0.09), b = actx.createBuffer(1, n, actx.sampleRate), d = b.getChannelData(0); for (let q = 0; q < n; q++) d[q] = (Math.random() * 2 - 1) * Math.pow(1 - q / n, 4);
+    for (const [at2, lv] of [[0, 1], [0.018, 0.5]]) { const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(); s.buffer = b; f.type = "bandpass"; f.frequency.value = 1250 + (i % 4 ? 250 : 0); f.Q.value = 1.3; g.gain.value = 0.9 * v * lv; s.connect(f).connect(g).connect(actx.destination); s.start(t + at2); }
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(i % 4 ? 210 : 130, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.12); g.gain.setValueAtTime(0.45 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.17);
+    if (i % 2 === 0 && v > 0.1) for (const fq of [3100, 4720, 6230]) { const c = actx.createOscillator(), h = actx.createGain(); c.type = "square"; c.frequency.value = fq; h.gain.setValueAtTime(0.018 * v, t); h.gain.exponentialRampToValueAtTime(0.0004, t + 0.32); c.connect(h).connect(actx.destination); c.start(t); c.stop(t + 0.34); }
+    return;
+  }
+  if (kind === "vedi") {
+    // a shell in the sky: a deep thump, then crackle
+    const n = Math.floor(actx.sampleRate * 1.1), b = actx.createBuffer(1, n, actx.sampleRate), d = b.getChannelData(0); let q = 0; for (let i = 0; i < n; i++) { const u = i / n; q = q * 0.93 + (Math.random() * 2 - 1) * 0.07; d[i] = q * 9 * Math.pow(1 - u, 5) + (u > 0.18 && Math.random() < 0.004 ? (Math.random() * 2 - 1) * 0.5 * (1 - u) : 0); }
+    const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = b; g.gain.value = 0.75 * arg * arg; s.connect(g).connect(actx.destination); s.start(t); return;
+  }
   if (kind === "slap" || kind === "punch" || kind === "swish" || kind === "step") {
     // a slap is a sharp crack, a punch a dull thud, a swish just air, a step a soft pat
     const [len, type, fq, q, g0, pw] = { slap: [0.11, "bandpass", 1500, 0.8, 3.2, 5], punch: [0.13, "lowpass", 420, 0.7, 4, 3], swish: [0.16, "bandpass", 900, 1.4, 0.35, 1], step: [0.06, "lowpass", 480 + Math.random() * 160, 0.7, 0.42 * (arg || 1), 3] }[kind], n = Math.floor(actx.sampleRate * len), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
@@ -2723,6 +2745,7 @@ function renderCars(dt, myCarId) {
 let actKind = null, actStore = null;
 function nearest(list, r, pos) { let best = null, bd = r; for (const o of list || []) { const q = pos ? pos(o) : o, d = Math.hypot(q.x - me.x, q.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
 function carPrompt() {
+  { const q = curMode === "adventure" && poo && poo.prompt(k); if (q) { actKind = "pooram"; actStore = q[2]; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = q[0]; $("#carBtn").classList.remove("hidden"); $("#carBtn").textContent = q[1]; return; } }
   $("#carTip").classList.remove("travel");
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
@@ -3045,8 +3068,9 @@ function frame(nowP) {
   if (mine) {
     const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s") || mine.stn);
     const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
-    const riding = curMode === "adventure" && world.rail && ((mine.tn != null && world.rail.ride && world.rail.pose) || mine.fl);
-    if (riding) { if (mine.fl) { const q = flyNow(mine); me.x = q.x; me.y = q.y; } else { world.rail.centre(camTarget); me.x = camTarget.x; me.y = camTarget.z; } me.lv = 0; inputHist = []; visOff.x = visOff.y = 0; }
+    const onEl = curMode === "adventure" && mine.el != null && MAP.thrissur ? MAP.thrissur.elephants[mine.el] : null;
+    const riding = onEl || curMode === "adventure" && world.rail && ((mine.tn != null && world.rail.ride && world.rail.pose) || mine.fl);
+    if (riding) { if (onEl) { me.x = onEl.x; me.y = onEl.y; } else if (mine.fl) { const q = flyNow(mine); me.x = q.x; me.y = q.y; } else { world.rail.centre(camTarget); me.x = camTarget.x; me.y = camTarget.z; } me.lv = 0; inputHist = []; visOff.x = visOff.y = 0; }
     else if (!live) { me.x = mine.x; me.y = mine.y; me.lv = mine.lv || 0; inputHist = []; visOff.x = visOff.y = 0; }
     else {
       if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; me.lv = mine.lv || 0; inputHist = []; visOff.x = visOff.y = 0; }
@@ -3561,6 +3585,11 @@ function jetSound(v) {
   if (!jet) { if (v < 0.02 || !actx) return; const n = actx.sampleRate * 3, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 5 * Math.min(1, i / 4000, (n - i) / 4000) + Math.sin(i * 0.19) * 0.02; } const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; const f = actx.createBiquadFilter(); f.type = "lowpass"; const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start(); jet = { f, g }; }
   const t = actx.currentTime; jet.g.gain.setTargetAtTime(Math.min(0.5, v * 0.55), t, 0.25); jet.f.frequency.setTargetAtTime(300 + v * 2600, t, 0.3);
 }
+let poo = null, pooMap = null, pooNight = false;
+function makePoo() {
+  poo = pooramGame({ socket, isTouch, scene, sfx, $, pushFeed, announce: queueAnnounce, map: () => MAP, myId: () => myId, serverNow: () => Date.now() + (clockOffset || 0), night: () => pooNight, look: (a) => { view.yaw = a; view.pitch = 0.12; }, ratio: () => renderer.getPixelRatio(),
+    boom: (q) => { const v = 1 - q / 5600; if (v > 0.03) sfx("vedi", null, null, v); }, drum: (q, s, i) => { const v = Math.max(0, 1 - q / 1700); if (v > 0.03) sfx("melam", null, null, [v * v * s, i]); }, onFlash: (v) => { if (v > 0) hemi.intensity += v * 1.3; } });
+}
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
   if (world.airports) tickAirports(world.airports, dt, me, Date.now() + (clockOffset || 0), jetSound);
@@ -3640,14 +3669,8 @@ function updateWeatherFx(dt) {
       if (t > 480) { scene.remove(B.g); B.g.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); updateWeatherFx.bolt = null; }
     }
   }
-  // Thrissur Pooram nighttime fireworks
-  if (isNight && MAP.landmarks) {
-    const rd = MAP.landmarks.find((l) => l.id === "round");
-    if (rd && Math.hypot(rd.x - me.x, rd.y - me.y) < 4200 && performance.now() > (updateWeatherFx.fwAt || 0)) {
-      updateWeatherFx.fwAt = performance.now() + 2200 + Math.random() * 1800;
-      fxBoom(rd.x + (Math.random() - 0.5) * 400, rd.y + (Math.random() - 0.5) * 400, 120);
-    }
-  }
+  // Thrissur Pooram
+  if (MAP.thrissur && curMode === "adventure") { if (!poo) makePoo(); if (pooMap !== worldGroup) { pooMap = worldGroup; poo.setMap(MAP); } pooNight = isNight; const mn = latest && latest.players.find((p) => p.id === myId); poo.frame(dt, mn && mn.cr && myDrive.ready ? myDrive : me, mn, latest && latest.pm, performance.now()); }
   (updateWeatherFx.skyC ||= new THREE.Color()).set(cfg.sky);
   scene.background.lerp(updateWeatherFx.skyC, ease);
   scene.fog.color.copy(scene.background);
@@ -3754,7 +3777,7 @@ function helpFor(mode) {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
     zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
-    adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Run", "Hold " + k("Shift")], ["Fight (free hands)", "Click: punch, slap, kick · right-click: slap · " + k("Z") + " kick"], ["Chappal", k("C") + " take it off or put it on · click to hit · right-click to throw"], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    adventure: [["Thrissur Pooram", k("J") + " go there · " + k("Space") + " drum · " + k("1") + "–" + k("5") + " umbrellas"], ["Walk", k("W") + k("A") + k("S") + k("D")], ["Run", "Hold " + k("Shift")], ["Fight (free hands)", "Click: punch, slap, kick · right-click: slap · " + k("Z") + " kick"], ["Chappal", k("C") + " take it off or put it on · click to hit · right-click to throw"], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
     police: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse"], ["Steal / jeep in & out", k("E")], ["Whistle (police) · Sprint (thief)", k("Q") + " or click"], ["Drive", k("W") + k("S") + " gas/brake, " + k("A") + k("D") + " steer"], ["Scoreboard", k("Tab")], ["Map", k("M")]],
     kutti: [["Aim (batting)", k("A") + " " + k("D") + " or drag"], ["Pop, then hit", k("Space") + " when the meter is high, " + k("Space") + " again in the air"], ["Run (fielding)", k("W") + k("A") + k("S") + k("D") + " or click a spot on the field"], ["Catch", "Be under the kutti when it lands"], ["Sound on/off", k("N")]],
     vallam: [["Row (thuzha)", k("Space") + " or click, on every drum beat"], ["Timing", "Tap when the shrinking ring meets the circle"], ["Together", "When your whole crew is on time, the boat surges"], ["Don't splash", "Extra taps between beats spoil the stroke"], ["Sound on/off", k("N")]],
@@ -3770,7 +3793,7 @@ function helpFor(mode) {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
     zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
-    adventure: [["Walk", "Left stick"], ["Run", "Push the stick right out. Slide it far up to keep running"], ["Fight (free hands)", "👊 punch, slap, kick · 🖐️ slap"], ["Chappal", "🩴 take it off or put it on · 🎯 throw it"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    adventure: [["Thrissur Pooram", "Every second evening: tap പോകാം, then drum, climb an elephant, light rockets"], ["Walk", "Left stick"], ["Run", "Push the stick right out. Slide it far up to keep running"], ["Fight (free hands)", "👊 punch, slap, kick · 🖐️ slap"], ["Chappal", "🩴 take it off or put it on · 🎯 throw it"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
     police: [["Move", "Left stick"], ["Look", "Drag on the right side"], ["Steal / jeep", "The action button"], ["Whistle / Sprint", "The big button"], ["Drive", "◀ ▶ GAS BRAKE"]],
     kutti: [["Aim", "Drag left or right"], ["Pop, then hit", "Tap POP when the meter is high, then ADI in the air"], ["Field", "Tap a spot to run there; be under the kutti to catch"]],
     vallam: [["Row", "Tap THUZHA (or anywhere) on every drum beat"], ["Timing", "When the ring meets the circle"], ["Together", "Your whole crew on time = faster"]],
