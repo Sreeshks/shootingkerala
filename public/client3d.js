@@ -2,7 +2,7 @@
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildVehicle, TOWN_SIZE, seatRiders } from "./vehicles3d.js";
+import { buildVehicle, TOWN_SIZE, buildTrainCars, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose, seatPerson } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
@@ -16,6 +16,9 @@ import { preloadPeople } from "./human3d.js";
 import { buildThrissur, buildTempleWall } from "./thrissur3d.js";
 import { buildSites, buildFortWall, buildWelcome, tickWelcome, buildGround, buildChair } from "./sites3d.js";
 import { buildAnimal, animateAnimal, buildElephant } from "./animals3d.js";
+import { buildAirport, tickAirports } from "./airport3d.js";
+import { hedge, cliff, stream, mist } from "./places3d.js";
+import { bird as birdModel } from "./birds3d.js";
 import { setupRenderer, addGroundDetail, waterMaterial, tickWater, forgetWater, createSky, createGrass, buildRoadRibbons, leafMat } from "./realism3d.js";
 import { loadout, openShop } from "./shop.js";
 import { initAccount } from "./account.js";
@@ -518,7 +521,7 @@ function handleEvents(s) {
       case "ate": if (e.id === myId) { const f = SK.FOODS.find((x) => x.id === e.item); if (f) dmgText(me.x, me.y, `${f.emoji} +${f.en}⚡`, "heal"); } break;
       case "dishes": if (e.id === myId) { dmgText(me.x, me.y, `🍽️ +${e.coins} 🪙`, "heal"); sfx("coin"); } break;
       case "flew":
-        if (e.id === myId) { queueAnnounce(`✈️ Landed at ${esc(e.name)}!`, `${esc(e.ml)} (${esc(e.code)})`); sfx("kill"); }
+        if (e.id === myId) { startFlight(e.code); queueAnnounce(`✈️ Landed at ${esc(e.name)}!`, `${esc(e.ml)} (${esc(e.code)})`); sfx("kill"); }
         break;
       case "dog_bite":
         if (e.id === myId) { hurtFlash(); sfx("hit"); dmgText(e.x, e.y, "🐕 കടി! -4⚡", "mine"); }
@@ -695,7 +698,8 @@ const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#0206
 let lastSkyT = performance.now();
 // walking people and self-driving traffic (Adventure, while playing)
 let street = null, birds = null;
-function paintFrame() { if (!gfxLow) skyLight(renderer, scene, sky, performance.now()); draw(renderer, scene, camera, !isTouch && !gfxLow && inGame); }
+function paintFrame() {
+  if (flying) flightCam(Math.min(0.05, (performance.now() - (flying.at || performance.now())) / 1000)), flying && (flying.at = performance.now()); if (!gfxLow) skyLight(renderer, scene, sky, performance.now()); draw(renderer, scene, camera, !isTouch && !gfxLow && inGame); }
 preloadPeople();
 const streetPeople = [];
 scene.onBeforeRender = () => {
@@ -861,6 +865,7 @@ function buildGrassHash(map) {
   for (const f of map.floors || []) if (!f.pts) rect(f, 8);
   const line = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; put({ s: [x1, y1, x2, y2, rad] }, Math.min(x1, x2) - rad, Math.min(y1, y2) - rad, Math.max(x1, x2) + rad, Math.max(y1, y2) + rad); } };
   for (const p of map.paths || []) line(p.pts, p.w / 2 + 10);
+  for (const G of map.grounds || []) rect({ x: G.x - G.w / 2, y: G.y - G.h / 2, w: G.w, h: G.h }, 0);
   if (map.railway) line(map.railway, 46);
   for (const st of map.stations || []) rect({ x: st.x - 40, y: st.y - 230, w: 200, h: 460 }, 0);
   return h;
@@ -1072,10 +1077,9 @@ function buildWorld(map, decoys = false) {
     } else if (b.kind === "auto") { mesh = buildAuto(b); }
     else if (b.kind === "boat") { mesh = buildBoat(b); }
     else if (b.kind === "hedge") {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h + 8), lambert("#2f6b30"));
-      const top = add(new THREE.Mesh(new THREE.BoxGeometry(b.w + 4, 8, b.h + 14), lambert("#4c8f3e")));
-      top.position.set(b.x + b.w / 2, h, b.y + b.h / 2);
+      const zt = SK.zoneAt(map, b.x + b.w / 2, b.y + b.h / 2); mesh = hedge(b, h, zt && zt.type === "tea");
     }
+    else if (b.kind === "stone" && (map.props || []).some((q) => q.kind === "falls" && Math.abs(q.x - b.x - b.w / 2) < 300 && Math.abs(q.y - b.y) < 300)) continue;      // the cliff itself stands here
     else if (b.kind === "stone") { mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.h), lambert("#8b8f8a")); }
     else if (b.kind === "rock") { mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), lambert("#7b746b", { flatShading: true })); mesh.scale.set(b.w * 0.62, h * 0.7, b.h * 0.62); }
     else if (b.kind === "lighthouse") { mesh = buildLighthouse(b); }
@@ -1092,21 +1096,22 @@ function buildWorld(map, decoys = false) {
     shadow(mesh);
     add(mesh); solids.push(mesh);
   }
-  if (map.sites) buildSites(map.sites, add, { renderer, tileMat, laterite: sharedMat.laterite, lite: isTouch, solids });
-  if (map.thrissur) buildThrissur(map.thrissur, add, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite, lite: isTouch, shrines: map.shrines, solids });
+  const zooBeasts = [];
+  if (map.sites) buildSites(map.sites, add, { renderer, tileMat, laterite: sharedMat.laterite, lite: isTouch, solids, beasts: zooBeasts });
+  if (map.thrissur) buildThrissur(map.thrissur, add, { renderer, signs: map.signs || [], tileMat, laterite: sharedMat.laterite, lite: isTouch, shrines: map.shrines, solids, beasts: zooBeasts });
   // decorative props
-  world.npcs = []; world.fallsFx = []; world.seaWave = null; world.birds = [];
+  world.npcs = []; world.beasts = zooBeasts; world.fallsFx = []; world.seaWave = null; world.birds = [];
   for (const m of critterMeshes.values()) scene.remove(m); critterMeshes.clear();
   if (map.zoo) {
     for (const a of map.zoo.animals || []) {
       const m = buildZooAnimal(a.kind);
-      m.position.set(a.x, 0, a.y); m.rotation.y = Math.random() * Math.PI * 2;
-      add(m);
+      m.position.set(a.x, 0, a.y); m.rotation.y = Math.random() * Math.PI * 2; m.userData.keep = true; m.traverse((o) => { o.userData.keep = true; });
+      add(m); world.beasts.push(m);
     }
   }
   if (map.adventure) {
     for (let i = 0; i < 18; i++) {
-      const b = buildBird(i % 3 === 0 ? "#222" : i % 3 === 1 ? "#f4f4f0" : "#6b4426");
+      const b = buildBird("crow");
       b.userData.keep = true;
       add(b);
       world.birds.push({ mesh: b, ox: (Math.random() - 0.5) * 2600, oz: (Math.random() - 0.5) * 2600, h: 220 + Math.random() * 280, sp: 0.4 + Math.random() * 0.5, ph: Math.random() * 6.28 });
@@ -1116,7 +1121,7 @@ function buildWorld(map, decoys = false) {
     if (p.kind === "pillar") { const m = add(shadow(new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 110, 10), wood))); m.position.set(p.x, 55, p.y); }
     if (p.kind === "thulasi") { const m = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(26, 30, 26), lambert("#c8a24a")))); m.position.set(p.x, 15, p.y); const l = add(new THREE.Mesh(new THREE.IcosahedronGeometry(10, 0), lambert("#3f9443"))); l.position.set(p.x, 38, p.y); }
     if (p.kind === "kuda") { const k = buildKuda(p.c); k.position.set(p.x, 0, p.y); add(k); }
-    if (p.kind === "aana") { const e = buildAana(); e.position.set(p.x, 0, p.y); e.rotation.y = p.x < 1300 ? 0 : Math.PI; add(e); }
+    if (p.kind === "aana") { const e = buildAana(); e.position.set(p.x, 0, p.y); e.rotation.y = p.x < 1300 ? 0 : Math.PI; e.traverse((o) => { o.userData.keep = true; }); add(e); world.beasts.push(e); }
     if (p.kind === "flag") {
       const pole = add(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 170, 8), lambert("#444"))); pole.position.set(p.x, 85, p.y);
       const fl = add(new THREE.Mesh(new THREE.PlaneGeometry(60, 36), lambert("#e07b2e", { side: THREE.DoubleSide }))); fl.position.set(p.x + 30, 150, p.y);
@@ -1124,31 +1129,27 @@ function buildWorld(map, decoys = false) {
     if (p.kind === "falls") {
       // Athirappilly: a wide, dark rock face with several white streams pouring into a pool, mist and forest on top
       const W = Math.max(p.w || 200, 260) * 1.6, HH = 260;
-      const rockM = lambert("#4f4a44"), mossM = lambert("#3b6b34");
-      const face = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(W + 160, HH, 90), rockM))); face.position.set(p.x, HH / 2, p.y - 60);
-      seed = 444;
-      // boulders only between and beside the streams, so the water stays in view
-      for (const fx of [-0.6, -0.5, -0.2, -0.19, 0.12, 0.15, 0.42, 0.52, 0.62]) for (let k = 0; k < 2; k++) { const rk = add(shadow(new THREE.Mesh(new THREE.DodecahedronGeometry(26 + srand() * 26, 1), (k + Math.round(fx * 10)) % 3 ? rockM : mossM))); rk.position.set(p.x + fx * W, 30 + srand() * (HH - 60), p.y - 30); rk.scale.set(0.8, 1.2, 0.5); }
-      const top = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(W + 220, 26, 160), mossM))); top.position.set(p.x, HH + 10, p.y - 80);
-      for (let k = 0; k < 9; k++) { const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH; }
+      { const c = add(cliff(W, HH)); c.position.set(p.x, 0, p.y); c.userData.keep = true; }
+      for (let k = 0; k < 9; k++) { const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH - 4; t.position.z = p.y - 130 - (k % 3) * 40; }
       if (!world.fallTex) {
-        const c = makeTex(64, 256, (g, w, h) => { g.clearRect(0, 0, w, h); for (let i = 0; i < 70; i++) { const x = Math.random() * w; g.fillStyle = `rgba(255,255,255,${0.35 + Math.random() * 0.5})`; g.fillRect(x, Math.random() * h, 2 + Math.random() * 4, 30 + Math.random() * 90); } g.fillStyle = "rgba(220,240,255,0.35)"; g.fillRect(0, 0, w, h); });
+        const c = makeTex(256, 512, (g, w, h) => {
+          // long soft threads of water, thicker in the middle, wrapping top to bottom
+          g.clearRect(0, 0, w, h); for (let i = 0; i < 900; i++) { const u = (Math.random() + Math.random()) / 2, x = u * w, L = 60 + Math.random() * 260, y = Math.random() * h, a = (0.05 + Math.random() * 0.22) * (1 - Math.pow(Math.abs(u * 2 - 1), 3)); for (const o of [0, -h]) { const q = g.createLinearGradient(0, y + o, 0, y + o + L), v = 215 + Math.random() * 40; q.addColorStop(0, `rgba(${v},${v + 4},255,0)`); q.addColorStop(0.4, `rgba(${v},${v + 4},255,${a})`); q.addColorStop(1, `rgba(${v},${v + 4},255,0)`); g.fillStyle = q; g.fillRect(x, y + o, 0.8 + Math.random() * 3, L); } }
+        });
         world.fallTex = canvasTex(c); world.fallTex.wrapS = world.fallTex.wrapT = THREE.RepeatWrapping;
       }
       const streams = [];
       for (const [ox, sw] of [[-W * 0.32, W * 0.2], [-W * 0.05, W * 0.26], [W * 0.27, W * 0.18]]) {
-        const geo = new THREE.PlaneGeometry(sw, HH, 1, 10);
-        { const ps = geo.attributes.position; for (let i = 0; i < ps.count; i++) { const t = (ps.getY(i) + HH / 2) / HH; ps.setZ(i, Math.sin(t * Math.PI) * 10 + t * 8); } geo.computeVertexNormals(); }
+        const geo = stream(ox, sw, W, HH);
         const mtl = new THREE.MeshBasicMaterial({ map: world.fallTex.clone(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
         mtl.map.needsUpdate = true; mtl.map.repeat.set(1, 1.5);
-        const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x + ox, HH / 2, p.y - 12); st.userData.keep = true; streams.push(st);
+        const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x, 0, p.y); st.userData.keep = true; streams.push(st);
       }
       {
         const pool = add(new THREE.Mesh(new THREE.CircleGeometry(W * 0.55, 32), waterMaterial("#2b7a8c", { opacity: 0.9, rx: 6, ry: 6, flow: [0.05, 0.03] })));
         pool.rotation.x = -Math.PI / 2; pool.scale.set(1, 0.45, 1); pool.position.set(p.x, 3, p.y + 70);
       }
-      const foam = add(new THREE.Mesh(new THREE.CylinderGeometry(W * 0.45, W * 0.55, 18, 24), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false })));
-      foam.scale.set(1, 1, 0.35); foam.position.set(p.x, 8, p.y + 14); foam.userData.keep = true;
+      const foam = add(mist(W)); foam.position.set(p.x, 6, p.y + 14); foam.traverse((o) => { o.userData.keep = true; }); foam.userData.keep = true;
       world.fallsFx.push({ stream: streams[0], streams, foam, x: p.x, y: p.y });
     }
     if (p.kind === "cheenavala") add(buildNet(p));
@@ -1180,31 +1181,10 @@ function buildWorld(map, decoys = false) {
     const sign = add(new THREE.Mesh(new THREE.PlaneGeometry(110, 35), new THREE.MeshBasicMaterial({ map: canvasTex(sg) })));
     sign.position.set(cx, 98, c.y + 2); sign.rotation.y = Math.PI;
   }
-  // Walk-in 3D Airport Terminals: roof canopy, glass-blue pillars, ticket counter
-  for (const ap of map.airports || []) {
-    if (!ap.tx) continue;
-    const cx = ap.tx + ap.tw / 2, cz = ap.ty + ap.th / 2;
-    const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(ap.tw + 26, 16, ap.th + 20), lambert("#dce3ea"))));
-    roof.position.set(cx, 122, cz);
-    for (let z = ap.ty + 40; z <= ap.ty + ap.th - 40; z += 85) {
-      const col = add(new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 118, 8), lambert("#9cb2c9"))); col.position.set(ap.tx + 8, 59, z);
-    }
-    const desk = add(new THREE.Mesh(new THREE.BoxGeometry(28, 36, 120), lambert("#2a4fa8"))); desk.position.set(ap.tx + 115, 18, ap.y);
-  }
+  // the airports, full size, with airliners coming and going
+  world.airports = (map.airports || []).map((ap) => buildAirport(ap, add, { dyn: (m) => { m.userData.keep = true; return add(m); }, car: (c) => buildVehicle("car", c, true), palm: () => buildCoconut({ x: 0, y: 0, r: 12 }, 5, false) }));
   // adventure: job signs, airport banners and the giant LED leaderboards
   for (const j of map.jobs || []) { const sg = add(buildJobSign(j)); sg.position.set(j.x, 0, j.y - 34); }
-  for (const ap of map.airports || []) {
-    const sp = add(textSprite([[`✈️ ${ap.name}`, 28, "#ffffff"], [ap.ml, 22, "#ffe066"]], 512, 110));
-    sp.scale.set(360, 78, 1); sp.position.set(ap.x + 260, 240, ap.y);
-    if (ap.runway) {
-      const rw = ap.runway, lMat = new THREE.MeshBasicMaterial({ color: "#ffe066", fog: false });
-      for (let ry = rw.y + 60; ry <= rw.y + rw.h - 60; ry += 180) {
-        for (const rx of [rw.x + 10, rw.x + rw.w - 10]) {
-          const lt = add(new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), lMat)); lt.position.set(rx, 4, ry);
-        }
-      }
-    }
-  }
   for (const pm of map.pumps || []) {
     const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(110, 12, 80), lambert("#d62839")))); roof.position.set(pm.x, 76, pm.y);
     const band = add(new THREE.Mesh(new THREE.BoxGeometry(112, 5, 82), lambert("#f2c12e"))); band.position.set(pm.x, 72, pm.y);
@@ -1241,20 +1221,8 @@ function buildWorld(map, decoys = false) {
     for (const st of map.stations || []) add(buildStation(st, { tileMat, gy: SK.heightAt(map, st.x, st.y) }));
     // the trains: blue-and-cream engine + four coaches (they move, so they stay out of the bake)
     const mkTrain = () => {
-      const tg = new THREE.Group();
-      const body = lambert("#f4f1e6"), blue = lambert("#2a4fa8"), win = lambert("#24323d"), roofM = lambert("#8a959c");
-      const eng = new THREE.Mesh(new THREE.BoxGeometry(150, 54, 48), blue); eng.position.set(0, 40, 0);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(40, 20, 50), win); cab.position.set(56, 52, 0);
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(14, 40, 46), lambert("#f2c12e")); nose.position.set(80, 34, 0);
-      tg.add(eng, cab, nose);
-      for (let c = 1; c <= 4; c++) {
-        const cx = -c * 160;
-        const coach = new THREE.Mesh(new THREE.BoxGeometry(150, 50, 46), body); coach.position.set(cx, 38, 0);
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(152, 9, 48), blue); stripe.position.set(cx, 26, 0);
-        const wins = new THREE.Mesh(new THREE.BoxGeometry(130, 12, 48), win); wins.position.set(cx, 46, 0);
-        const rf = new THREE.Mesh(new THREE.BoxGeometry(150, 6, 40), roofM); rf.position.set(cx, 65, 0);
-        tg.add(coach, stripe, wins, rf);
-      }
+      const tg = new THREE.Group(); tg.userData.cars = buildTrainCars(isTouch ? 4 : 5); let at0 = 0;
+      for (const c of tg.userData.cars) { c.userData.back = at0; c.position.x = -at0; at0 += c.userData.len; tg.add(c); }
       // every part must be marked "keep", or the static-scenery bake would weld it to the ground
       tg.traverse((o) => { if (o.isMesh) { o.castShadow = !isTouch; o.userData.keep = true; } });
       tg.userData.keep = true; add(tg);
@@ -1610,18 +1578,16 @@ function buildNet(p) {
   g.position.set(p.x, 0, p.y);
   return g;
 }
+let palmFan = null;
 function buildPalm(t, i) {
   // karimpana (palmyra): tall straight trunk, round crown of stiff leaves
   const g = new THREE.Group();
   seed = 900 + i;
   const h = 280 + srand() * 60;
-  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 10, h, 7), lambert("#3a3027"))); trunk.position.y = h / 2; g.add(trunk);
-  for (let k = 0; k < 14; k++) {
-    const leaf = shadow(new THREE.Mesh(new THREE.ConeGeometry(14, 40, 4), lambert(k % 2 ? "#2c5f2a" : "#3a7436")), true, false);
-    const a = (k / 14) * Math.PI * 2;
-    leaf.position.set(Math.cos(a) * 18, h + 8, Math.sin(a) * 18); leaf.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
-    g.add(leaf);
-  }
+  const trunk = shadow(new THREE.Mesh(new THREE.CylinderGeometry(7, 10, h, 10), getFoliage().bark)); trunk.position.y = h / 2; g.add(trunk);
+  // stiff pleated fans standing out all round the head, the old ones hanging dry below
+  if (!palmFan) { const P = [0, 0, 0], I = [], n = 24; for (let q = 0; q <= n; q++) { const a = -2.35 + (q / n) * 4.7, r = q % 2 ? 40 : 33; P.push(14 + Math.cos(a) * r, (q % 2 ? 2.6 : 0) - Math.abs(a) * 1.5, Math.sin(a) * r); if (q) I.push(0, q + 1, q); } palmFan = new THREE.BufferGeometry(); palmFan.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); palmFan.setIndex(I); palmFan = palmFan.toNonIndexed(); palmFan.computeVertexNormals(); palmFan.userData.shared = true; }
+  for (let k = 0; k < 26; k++) { const el = 1.35 - (k / 25) * 2.1, f = shadow(new THREE.Mesh(palmFan, lambert(k > 21 ? "#8a7446" : k % 3 ? "#3f6a2c" : "#54803a", { side: THREE.DoubleSide })), true, false); f.rotation.order = "YZX"; f.rotation.set((srand() - 0.5) * 0.8, k * 2.4, el); f.position.set(0, h - 4 + (k < 8 ? 8 : 0), 0); g.add(f); }
   g.position.set(t.x, 0, t.y);
   solids.push(trunk);
   return g;
@@ -1701,7 +1667,7 @@ function getFoliage() {
   surface(foliage.bark, "bark", { size: 70, mode: "rep" }); surface(foliage.ring, "bark", { size: 60, k: 0.7 });
   return foliage;
 }
-const eucaMat = lambert("#d8d0bf");
+const eucaMat = surface(new THREE.MeshLambertMaterial({ color: "#cfc3ac" }), "bark", { size: 80, k: 0.75 }); eucaMat.userData.shared = true;
 function buildEuca(t, i, solid = true) {
   const g = new THREE.Group();
   seed = 700 + i;
@@ -3293,46 +3259,10 @@ function updateJobHud(mine) {
 
 function buildZooAnimal(kind) {
   if (["elephant", "tiger", "lion", "deer", "peacock", "dog", "cow"].includes(kind)) return compactModel(buildAnimal(kind, 0, { dressed: false }));
-  if (kind === "elephant") return buildAana();
-  const g = new THREE.Group();
-  if (kind === "peacock") {
-    const body = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), lambert("#1a5fb4")); body.scale.set(1.4, 1, 0.9); body.position.y = 14;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 12, 8), lambert("#1a5fb4")); neck.position.set(7, 22, 0);
-    const tail = new THREE.Mesh(new THREE.CircleGeometry(18, 12, 0, Math.PI), lambert("#2e9e5b", { side: THREE.DoubleSide })); tail.position.set(-10, 20, 0); tail.rotation.y = Math.PI / 2;
-    g.add(body, neck, tail); return g;
-  }
-  const col = kind === "lion" ? "#d49b38" : kind === "tiger" ? "#e87624" : "#b88450";
-  const body = new THREE.Mesh(new THREE.BoxGeometry(30, 14, 14), lambert(col)); body.position.y = 18;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(12, 11, 11), lambert(col)); head.position.set(18, 25, 0);
-  g.add(body, head);
-  for (const [lx, lz] of [[10, -5], [10, 5], [-10, -5], [-10, 5]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(4, 14, 4), lambert(col)); leg.position.set(lx, 7, lz); g.add(leg);
-  }
-  if (kind === "lion") { const mane = new THREE.Mesh(new THREE.SphereGeometry(9, 10, 8), lambert("#5a3214")); mane.position.set(14, 25, 0); g.add(mane); }
-  if (kind === "tiger") { for (const sx of [-6, 0, 6]) { const st = new THREE.Mesh(new THREE.BoxGeometry(2.5, 14.5, 14.5), lambert("#1c1c1c")); st.position.set(sx, 18, 0); g.add(st); } }
-  if (kind === "deer") { for (const az of [-3, 3]) { const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 10, 6), lambert("#5a3a1e")); ant.position.set(18, 34, az); g.add(ant); } }
-  return g;
+  return buildAana();
 }
-function buildBird(col) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.ConeGeometry(3, 12, 6), lambert(col)); body.rotation.z = -Math.PI / 2;
-  const wL = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 14), lambert(col)); wL.position.set(0, 1, -7); wL.userData.wing = 1;
-  const wR = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 14), lambert(col)); wR.position.set(0, 1, 7); wR.userData.wing = -1;
-  g.add(body, wL, wR);
-  return g;
-}
-function buildCritter(kind) {
-  const g = new THREE.Group();
-  const isCow = kind === "cow";
-  const col = isCow ? "#f4f1e6" : "#a86832";
-  const body = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 34 : 20, isCow ? 18 : 10, isCow ? 16 : 9), lambert(col)); body.position.y = isCow ? 18 : 11;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 12 : 9, isCow ? 11 : 8, isCow ? 11 : 8), lambert(isCow ? "#5a3a22" : col)); head.position.set(isCow ? 20 : 12, isCow ? 24 : 16, 0);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 2), lambert(col)); tail.position.set(isCow ? -20 : -12, isCow ? 22 : 14, 0); tail.rotation.z = 0.5;
-  g.add(body, head, tail);
-  for (const [lx, lz] of [[isCow ? 11 : 7, isCow ? -5 : -3], [isCow ? 11 : 7, isCow ? 5 : 3], [isCow ? -11 : -7, isCow ? -5 : -3], [isCow ? -11 : -7, isCow ? 5 : 3]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(isCow ? 4 : 2.5, isCow ? 12 : 8, isCow ? 4 : 2.5), lambert(col)); leg.position.set(lx, isCow ? 6 : 4, lz); g.add(leg);
-  }
-  return g;
+function buildBird(kind) {
+  const g = birdModel(kind); g.userData.wings.forEach((w, i) => { w.visible = true; w.userData.wing = i ? -1 : 1; }); return g;
 }
 const critterMeshes = new Map();
 function renderCritters(nowP) {
@@ -3342,7 +3272,7 @@ function renderCritters(nowP) {
     let m = critterMeshes.get(id);
     if (!m) { m = compactModel(buildAnimal(kind, id)); m.userData.px = x; m.userData.py = y; m.userData.ph = 0; scene.add(m); critterMeshes.set(id, m); }
     const mv = Math.hypot(x - m.userData.px, y - m.userData.py); m.userData.px = x; m.userData.py = y;
-    m.userData.ph += mv * (kind === "dog" ? 0.22 : 0.09);
+    m.userData.ph += mv * (m.userData.beast ? m.userData.beast.rate : kind === "dog" ? 0.22 : 0.09);
     animateAnimal(m, m.userData.ph + nowP / 1000 * (mv > 0.2 ? 0 : 1), mv > 0.2, 1);
     m.position.set(x, SK.heightAt(MAP, x, y) + (scared ? Math.abs(Math.sin(nowP / 70)) * 6 : 0), y);
     m.rotation.y = -a;
@@ -3449,8 +3379,38 @@ $("#gtaWheel").addEventListener("click", (e) => {
   const b = e.target.closest("[data-g]");
   if (b) equipGun(b.dataset.g); else toggleGtaWheel(false);
 });
+// a flight you bought ends with your plane coming in to land; tap or press a key to skip
+let flying = null;
+function startFlight(code) { const L = (world.airports || []).find((q) => q.ap.code === code); if (!L || !L.planes.length) return; flying = { L, t: 6 }; setTimeout(() => { const off = () => { if (flying) { flying.L.cine = null; flying = null; } removeEventListener("pointerdown", off); removeEventListener("keydown", off); }; addEventListener("pointerdown", off); addEventListener("keydown", off); }, 600); }
+function flightCam(dt) {
+  const F = flying; F.t += dt * 1.6; if (F.t > 30) { F.L.cine = null; flying = null; return; }
+  F.L.cine = { t: F.t }; const ap = F.L.ap, p = SK.flightPose(ap, 0, 0), q = flightAt(ap, F.t), side = 1 - Math.min(1, F.t / 30); void p;
+  camera.position.set(q.x + 620 + 500 * side, q.alt + 190 + 160 * side, q.y + 760 - 420 * side); camera.lookAt(q.x, q.alt + 90, q.y); camera.updateMatrixWorld();
+}
+const flightAt = (ap, t) => SK.flightPose(ap, 0, t - ap.L * 0.013 - (ap.code.charCodeAt(0) % 7) * 13);
+// every coach follows the rails round the bends
+let railLen = null;
+function bendTrain(tg, x, z, h) {
+  const R = MAP.railway; if (!R || !tg.userData.cars || Math.hypot(x - me.x, z - me.y) > 6000) return;
+  if (!railLen || railLen.R !== R) { const c = [0]; for (let i = 1; i < R.length; i++) c.push(c[i - 1] + Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1])); railLen = { R, c }; }
+  const C = railLen.c; let bi = 0, bd = 1e18; const g0 = tg.userData.ri, lo = g0 == null ? 0 : Math.max(0, g0 - 8), hi = g0 == null ? R.length - 1 : Math.min(R.length - 1, g0 + 8);
+  const near = (a, b) => { for (let i = a; i < b; i++) { const d = (R[i][0] - x) ** 2 + (R[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } } }; near(lo, hi); if (bd > 90000) near(0, R.length - 1); tg.userData.ri = bi;
+  const i0 = Math.min(bi, R.length - 2), ux = R[i0 + 1][0] - R[i0][0], uz = R[i0 + 1][1] - R[i0][1], ul = Math.hypot(ux, uz) || 1, s0 = C[i0] + ((x - R[i0][0]) * ux + (z - R[i0][1]) * uz) / ul, dir = Math.cos(h) * ux + Math.sin(h) * uz >= 0 ? 1 : -1;
+  const at = (s) => { let i = i0; while (i > 0 && C[i] > s) i--; while (i < R.length - 2 && C[i + 1] < s) i++; const t = (s - C[i]) / (C[i + 1] - C[i] || 1); return [R[i][0] + (R[i + 1][0] - R[i][0]) * t, R[i][1] + (R[i + 1][1] - R[i][1]) * t]; };
+  const c = Math.cos(h), s = Math.sin(h), y0 = tg.position.y;
+  for (const car of tg.userData.cars) { const b = s0 - dir * car.userData.back, f = at(b + dir * 74), r = at(b - dir * 74), wx = (f[0] + r[0]) / 2 - x, wz = (f[1] + r[1]) / 2 - z, a = Math.atan2(f[1] - r[1], f[0] - r[0]), yf = SK.heightAt(MAP, f[0], f[1]), yr = SK.heightAt(MAP, r[0], r[1]); car.position.set(wx * c + wz * s, (yf + yr) / 2 + 6 - y0, -wx * s + wz * c); car.rotation.set(0, h - a, Math.atan2(yf - yr, 148)); car.rotation.order = "YZX"; }
+}
+// the roar of a jet, louder as it opens up and comes near
+let jet = null;
+function jetSound(v) {
+  if (!actx || muted) v = 0;
+  if (!jet) { if (v < 0.02 || !actx) return; const n = actx.sampleRate * 3, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 5 * Math.min(1, i / 4000, (n - i) / 4000) + Math.sin(i * 0.19) * 0.02; } const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; const f = actx.createBiquadFilter(); f.type = "lowpass"; const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start(); jet = { f, g }; }
+  const t = actx.currentTime; jet.g.gain.setTargetAtTime(Math.min(0.5, v * 0.55), t, 0.25); jet.f.frequency.setTargetAtTime(300 + v * 2600, t, 0.3);
+}
 function updateWeatherFx(dt) {
   if (!MAP.adventure) return;
+  if (world.airports) tickAirports(world.airports, dt, me, Date.now() + (clockOffset || 0), jetSound);
+  for (const z of world.beasts || []) if (Math.hypot(z.position.x - me.x, z.position.z - me.y) < 1800) animateAnimal(z, performance.now() / 1000, false);
   if (world.welcome && MAP.welcome) tickWelcome(world.welcome, dt, Math.hypot(MAP.welcome.x - me.x, MAP.welcome.y - me.y) < 1400);
   // small detailed things are only drawn when you're close enough to see them
   for (const gs of world.gunshops || []) { const near = Math.hypot(gs.x - me.x, gs.y - me.y) < (isTouch ? 900 : 1500); gs.st.g.visible = near; if (near) tickGunShop(gs.st, dt); }
@@ -3463,7 +3423,7 @@ function updateWeatherFx(dt) {
       const nx = near ? tg.position.x + (tx - tg.position.x) * Math.min(1, dt * 8) : tx;
       const nz = near ? tg.position.z + (ty - tg.position.z) * Math.min(1, dt * 8) : ty;
       tg.position.set(nx, SK.heightAt(MAP, nx, nz) + 6, nz);
-      tg.rotation.y = -th;
+      tg.rotation.y = -th; bendTrain(tg, nx, nz, th);
       tg.visible = Math.hypot(nx - me.x, nz - me.y) < 9000;
     });
   }

@@ -185,7 +185,7 @@ export function buildThrissur(T, add, ctx) {
     const el = buildElephant({ dressed: true, umbrella: e.umb, riders: ctx.lite ? 1 : 3 });
     compactModel(el);
     el.rotation.y = -e.a;
-    el.position.set(e.x, 0, e.y);
-    add(el);
+    el.position.set(e.x, 0, e.y); el.userData.keep = true; el.traverse((o) => { o.userData.keep = true; });
+    add(el); if (ctx.beasts) ctx.beasts.push(el);
   }
 }

@@ -219,3 +219,10 @@ Accounts and houses are kept in `DATA_DIR/kalimuttam.json` (default `./data`). W
 - **Finishing** (`public/post3d.js`): soft corner shade and glow on computers with High graphics only. The game drops to Lite by itself if a device is slow.
 
 Credits: people, animals and their movement from Microsoft Rocketbox (MIT, see `public/people/LICENSE-Rocketbox.md`); ground and wall pictures from Poly Haven (CC0); N8AO (CC0); thunder from @fastmotion/sfx (CC0).
+
+## Airports, animals and places (28 December, second round)
+
+- **Five full-size airports** (`public/airport3d.js`, layout in `shared/map.js`): runway, taxiways, jet bridges, glass terminal with check-in and flight boards, control tower, hangar, car park. Airliners land, park, push back and take off by a shared timetable (`SK.flightPose`), the same on every screen.
+- **Animals** sculpted for the game: tusker in Pooram dress, tiger, lion, peacock, crow, egret; the rest from Microsoft Rocketbox.
+- **Plane, helicopter, boats, houseboat, trains** rebuilt with curved bodies; coaches bend with the track.
+- **Places** (`public/places3d.js`): Athirappilly cliff, tea rows, hedges, flower beds, fountains, church fronts, mosques, beach umbrellas.

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildPerson, seatPerson, compactModel } from "./person3d.js";
-import { carPaint } from "./surface3d.js";
+import { carPaint, surface } from "./surface3d.js";
 import { loft, trim } from "./carbody3d.js";
 
 const mats = new Map();
@@ -233,7 +233,7 @@ const SEATS = {
 };
 const SEAT_SCALE = { auto: 0.64, bike: 0.74, scooty: 0.72, jeep: 0.64, pjeep: 0.64, kjeep: 0.64, car: 0.5 };
 // how much bigger each is drawn where people walk about, so a car is car-sized next to a person
-export const TOWN_SIZE = { car: 1.5, jeep: 1.45, pjeep: 1.45, kjeep: 1.45, auto: 1.35, bike: 1.35, scooty: 1.35, bus: 1.65 };
+export const TOWN_SIZE = { car: 1.5, jeep: 1.45, pjeep: 1.45, kjeep: 1.45, auto: 1.35, bike: 1.35, scooty: 1.35, bus: 1.65, plane: 1.5, heli: 1.45, boat: 1.3, houseboat: 1.5 };
 export function seatRiders(g, n, colors = [], veh = "jeep") {
   for (const r of g.userData.extra || []) g.remove(r);
   g.userData.extra = [];
@@ -270,82 +270,61 @@ function bus(color) {
 }
 
 function boat(color) {
-  const g = new THREE.Group();
-  const hull = box(86, 16, 40, "#f5f2ea"); hull.position.set(0, 10, 0);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(22, 34, 4), mat("#f5f2ea"));
-  bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(1, 1, 0.55); bow.position.set(54, 12, 0);
-  const stripe = box(88, 5, 41.5, color); stripe.position.set(0, 14, 0);
-  const deck = box(68, 4, 34, "#8a5a32"); deck.position.set(-2, 18, 0);
-  const glass = box(4, 14, 32, "#bfe6ff"); glass.position.set(24, 24, 0); glass.rotation.z = 0.3;
-  const motor = box(14, 18, 14, "#262626"); motor.position.set(-46, 14, 0);
-  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(8, 18, -10);
-  g.add(hull, bow, stripe, deck, glass, motor, driver);
-  return g;
+  // a fast tourist boat: flared V hull, wooden deck, raked screen, outboard motor
+  const g = new THREE.Group(), white = carPaint("#eef0ee"), wood = surface(new THREE.MeshLambertMaterial({ color: "#8f5f36" }), "wood", { size: 60 });
+  const hull = loft([[-50, 3, 22, 18, 3.2], [-46, 1, 23, 20, 3.2], [-10, 0, 23, 21, 2.9], [22, 2, 25, 18, 2.5], [44, 7, 28, 10, 2.2], [58, 14, 31, 3, 2], [64, 22, 32, 0.8, 2]], { n: 30, m: 32, part: (x, a, y) => y > 20.5 + Math.max(0, x) * 0.12 && a > 40 && a < 140 ? null : y < 7 ? "keel" : "paint" });
+  g.add(...skin(hull, { paint: white, keel: carPaint(color) }), M3(trim(hull, [[-47, 15], [30, 17], [56, 24]], 3), color), at(M3(new THREE.BoxGeometry(80, 1.5, 35), wood), -8, 15, 0));
+  { const f = loft([[14, 18, 25, 18, 3], [30, 18, 27, 15, 2.6], [46, 20, 29.5, 8, 2.3], [59, 26, 31, 2, 2]], { half: 1, n: 12, m: 16 }); g.add(M3(f.paint, white)); }
+  const ws = M3(new THREE.PlaneGeometry(33, 13, 10, 1), glassMat); { const p = ws.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -((p.getX(i) / 16.5) ** 2) * 9); ws.geometry.computeVertexNormals(); } ws.rotation.order = "YXZ"; ws.rotation.y = Math.PI / 2; ws.rotation.x = -0.55; g.add(at(ws, 20, 31, 0));
+  for (const z of [-9, 9]) g.add(at(M3(new THREE.BoxGeometry(12, 5, 13), "#efe9da"), 2, 20, z), at(M3(new THREE.BoxGeometry(3, 13, 13), "#efe9da"), -5, 27, z)); g.add(at(M3(new THREE.BoxGeometry(12, 6, 34), "#efe9da"), -34, 20, 0));
+  for (const z of [-1, 1]) { const r = tube(0.6, 62, chrome); r.rotation.z = Math.PI / 2; g.add(at(r, -12, 28, z * 19.6)); for (const x of [-40, -18, 6]) g.add(at(tube(0.5, 6, chrome), x, 25, z * 19.6)); }
+  const mo = loft([[-62, 18, 34, 5, 2.6], [-56, 14, 38, 7, 3], [-49, 18, 36, 5.5, 3]], { n: 8, m: 16 }); g.add(M3(mo.paint, carPaint("#1b1d20")), at(M3(new THREE.BoxGeometry(5, 18, 4), "#222"), -55, 7, 0));
+  const st = M3(new THREE.TorusGeometry(4, 0.6, 6, 14), dark); st.rotation.y = Math.PI / 2; g.add(at(st, 13, 27, -9));
+  const driver = rider(color); driver.scale.setScalar(0.7); g.add(at(driver, 2, 23, -9)); return g;
 }
 
 function plane(color) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(16, 12, 130, 12), mat("#f7f6f2"));
-  body.rotation.z = -Math.PI / 2; body.position.set(0, 26, 0);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(16, 26, 12), mat(color));
-  nose.rotation.z = -Math.PI / 2; nose.position.set(78, 26, 0);
-  const stripe = box(112, 5, 33, color); stripe.position.set(0, 25, 0);
-  const cockpit = box(24, 12, 22, "#1f3a52"); cockpit.position.set(42, 36, 0);
-  const wing = box(34, 4, 175, "#e8e6df"); wing.position.set(8, 26, 0);
-  const wingTipsL = box(34, 5, 16, color); wingTipsL.position.set(8, 27, -86);
-  const wingTipsR = wingTipsL.clone(); wingTipsR.position.z = 86;
-  const tailV = box(24, 32, 4, color); tailV.position.set(-54, 46, 0);
-  const tailH = box(18, 4, 62, "#e8e6df"); tailH.position.set(-54, 30, 0);
-  const prop = new THREE.Group(); prop.position.set(92, 26, 0); prop.userData.rotor = "front";
-  const b1 = box(3, 44, 6, "#222"), b2 = box(3, 6, 44, "#222");
-  prop.add(b1, b2);
-  const wf = wheel(7, 5); wf.position.set(44, 7, 0);
-  const wl = wheel(8, 6); wl.position.set(-10, 8, -22);
-  const wr = wheel(8, 6); wr.position.set(-10, 8, 22);
-  g.add(body, nose, stripe, cockpit, wing, wingTipsL, wingTipsR, tailV, tailH, prop, wf, wl, wr);
+  // a high-wing light aircraft: swept cowl, big windows, struts, three wheels
+  const g = new THREE.Group(), white = carPaint("#f1f2f0"), col = carPaint(color);
+  const L = loft([[-78, 30, 36, 2, 2.4], [-60, 26, 38, 5, 2.6], [-30, 16, 44, 12, 3], [-6, 11, 52, 17, 3.6], [22, 11, 52, 17, 3.6], [34, 12, 44, 16, 3.2], [40, 12, 39, 15.5, 3], [66, 14, 36, 13, 2.8], [78, 17, 33, 9, 2.4], [81, 20, 30, 5, 2.2]], { n: 46, m: 36, cuts: [-22, -8, -5, 14, 17], part: (x, a, y) => y > 32 && y < 48 && ((x > -22 && x < -8) || (x > -5 && x < 14)) && (a < 60 || a > 120) ? "glass" : x > 17 && x < 40 && y > 38 - (x - 17) * 0.08 ? "glass" : y < 19 ? "col" : "paint" });
+  g.add(...skin(L, { paint: white, glass: glassMat, col }), M3(trim(L, [[-70, 32], [-30, 27], [74, 25]], 4), color));
+  const wing = (span, c0, c1, th, x) => { const q = loft([[-span, -th * 0.6, th * 0.6, c1 / 2, 2], [-span + 4, -th * 0.8, th, c1 / 2 + 1, 2.2], [0, -th, th * 1.3, c0 / 2, 2.4], [span - 4, -th * 0.8, th, c1 / 2 + 1, 2.2], [span, -th * 0.6, th * 0.6, c1 / 2, 2]], { n: 20, m: 18, part: (u) => Math.abs(u) > span - 16 ? "col" : "paint" }); const h = new THREE.Group(); h.add(...skin(q, { paint: white, col })); h.rotation.y = Math.PI / 2; h.position.x = x; return h; };
+  const w = wing(104, 31, 23, 2.4, 6); w.position.y = 53; const t = wing(36, 18, 12, 1.2, -68); t.position.y = 34; g.add(w, t);
+  { const sh = new THREE.Shape(); sh.moveTo(18, 0); sh.quadraticCurveTo(4, 8, -4, 34); sh.lineTo(-16, 34); sh.lineTo(-13, 0); const e = new THREE.ExtrudeGeometry(sh, { depth: 1.6, bevelEnabled: true, bevelSize: 0.8, bevelThickness: 0.8, bevelSegments: 2 }); g.add(at(M3(e, col), -64, 35, -0.8)); }
+  for (const z of [-1, 1]) { const st = tube(1, 58, white); st.position.set(8, 34, z * 36); st.rotation.x = z * 0.88; g.add(st); const lg = tube(1.2, 24, chrome); lg.position.set(-2, 11, z * 17); lg.rotation.x = -z * 0.75; g.add(lg, at(wheel(7, 5), -2, 7, z * 25), at(ellipsoid(1.5, 1.5, 2.5, z < 0 ? redGlass : mat("#1f9a4a")), 8, 53, z * 104)); }
+  g.add(at(tube(1.3, 14, chrome), 58, 11, 0), at(wheel(6, 4.5), 58, 6, 0), at(ellipsoid(1.4, 2.4, 2.4, lampGlass), 80, 21, 0));
+  const prop = new THREE.Group(); prop.position.set(83, 25, 0); prop.userData.rotor = "front"; const sp = new THREE.ConeGeometry(4.6, 10, 14); sp.rotateZ(-Math.PI / 2); prop.add(at(M3(sp, col), 2, 0, 0)); for (const k of [0, 1]) { const b = M3(new THREE.BoxGeometry(1, 25, 4.4), "#222426"); b.geometry.translate(0, 13, 0); b.rotation.x = k * Math.PI; b.rotation.y = 0.35; prop.add(b); } g.add(prop);
+  for (const z of [-7, 7]) g.add(at(M3(new THREE.BoxGeometry(3, 16, 10), "#4a3a30"), 6, 30, z)); g.add(at(M3(new THREE.BoxGeometry(40, 2, 28), dark), 6, 18, 0));
   return g;
 }
 
 function heli(color) {
-  const g = new THREE.Group();
-  const cabin = new THREE.Mesh(new THREE.SphereGeometry(24, 14, 10), mat(color));
-  cabin.scale.set(1.5, 0.95, 0.9); cabin.position.set(8, 30, 0);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(21, 12, 8), mat("#24425c"));
-  glass.scale.set(1.2, 0.85, 0.88); glass.position.set(18, 33, 0);
-  const boom = box(72, 9, 9, color); boom.position.set(-46, 34, 0);
-  const fin = box(14, 22, 4, "#f2c230"); fin.position.set(-80, 44, 0);
-  const skidL = box(68, 4, 4, "#2b2b2b"); skidL.position.set(6, 4, -20);
-  const skidR = skidL.clone(); skidR.position.z = 20;
-  const strutFL = box(4, 18, 4, "#2b2b2b"); strutFL.position.set(22, 13, -16); strutFL.rotation.x = 0.25;
-  const strutFR = strutFL.clone(); strutFR.position.z = 16; strutFR.rotation.x = -0.25;
-  const strutBL = strutFL.clone(); strutBL.position.x = -12;
-  const strutBR = strutFR.clone(); strutBR.position.x = -12;
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(3, 4, 14, 8), mat("#333")); mast.position.set(6, 56, 0);
-  const rotor = new THREE.Group(); rotor.position.set(6, 63, 0); rotor.userData.rotor = "top";
-  const r1 = box(136, 2.5, 8, "#222"), r2 = box(8, 2.5, 136, "#222");
-  rotor.add(r1, r2);
-  const tailRotor = new THREE.Group(); tailRotor.position.set(-82, 46, 5); tailRotor.userData.rotor = "tail";
-  tailRotor.add(box(4, 26, 2, "#222"), box(26, 4, 2, "#222"));
-  const driver = rider(color); driver.scale.setScalar(0.8); driver.position.set(10, 22, -10);
-  g.add(cabin, glass, boom, fin, skidL, skidR, strutFL, strutFR, strutBL, strutBR, mast, rotor, tailRotor, driver);
-  return g;
+  const g = new THREE.Group(), col = carPaint(color), blk = mat("#1c1e20");
+  const L = loft([[-34, 30, 46, 6, 2.6], [-24, 20, 53, 14, 2.8], [-8, 12, 56, 20, 3], [14, 11, 55, 21, 2.8], [30, 13, 48, 18, 2.4], [42, 18, 38, 11, 2.2], [48, 23, 31, 4, 2]], { n: 34, m: 36, cuts: [-14, 2, 5], part: (x, a, y) => { const side = a < 55 || a > 125; if (x > 16 && y > 24) return a > 86 && a < 94 ? "paint" : "glass"; if (y > 30 && y < 49 && side && ((x > -14 && x < 2) || x > 5)) return "glass"; return y < 17 ? "dark" : "paint"; } });
+  g.add(...skin(L, { paint: col, glass: glassMat, dark: blk }), M3(trim(L, [[-26, 28], [14, 24], [40, 24]], 2.2), "#f0f0ec"));
+  const boom = loft([[-104, 38, 45, 2.6, 2], [-60, 35, 45, 4, 2], [-26, 30, 48, 8, 2.2]], { n: 10, m: 18 }); g.add(M3(boom.paint, col));
+  { const sh = new THREE.Shape(); sh.moveTo(10, 0); sh.lineTo(-6, 28); sh.lineTo(-15, 28); sh.lineTo(-7, 0); sh.lineTo(-13, -16); sh.lineTo(-7, -16); const e = new THREE.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: true, bevelSize: 0.7, bevelThickness: 0.7, bevelSegments: 2 }); g.add(at(M3(e, col), -100, 42, -0.7), at(M3(new THREE.BoxGeometry(9, 1.4, 34), col), -76, 41, 0)); }
+  const eng = loft([[-22, 50, 59, 6, 3], [-14, 50, 64, 10, 3.4], [8, 50, 64, 9.5, 3.4], [18, 50, 58, 5, 3]], { n: 10, m: 20 }); g.add(M3(eng.paint, col)); const ex = tube(2.4, 12, blk); ex.rotation.z = Math.PI / 2; g.add(at(ex, -26, 56, 0));
+  for (const z of [-1, 1]) { const k = tube(1.3, 82, blk); k.rotation.z = Math.PI / 2; g.add(at(k, 4, 2, z * 22)); const tip = tube(1.3, 11, blk); tip.rotation.z = -0.9; g.add(at(tip, 48.5, 5, z * 22)); for (const x of [-16, 22]) { const s2 = tube(1.1, 19, blk); s2.rotation.x = -z * 0.5; g.add(at(s2, x, 9, z * 18)); } }
+  g.add(at(tube(2.2, 12, chrome), 0, 68, 0)); const rotor = new THREE.Group(); rotor.position.set(0, 74, 0); rotor.userData.rotor = "top"; rotor.add(M3(new THREE.CylinderGeometry(4, 4, 4, 12), chrome)); for (let k = 0; k < 4; k++) { const b = M3(new THREE.BoxGeometry(92, 1.1, 6.4), "#25282a"); b.geometry.translate(48, 0, 0); b.rotation.order = "YXZ"; b.rotation.y = (k * Math.PI) / 2; b.rotation.x = 0.08; rotor.add(b); }
+  const tr = new THREE.Group(); tr.position.set(-108, 62, 4); tr.userData.rotor = "tail"; for (const k of [0, 1]) { const b = M3(new THREE.BoxGeometry(3, 26, 1), "#25282a"); b.rotation.z = (k * Math.PI) / 2; tr.add(b); } g.add(rotor, tr);
+  for (const z of [-9, 9]) g.add(at(M3(new THREE.BoxGeometry(3, 18, 11), "#3a3532"), 2, 32, z)); g.add(at(M3(new THREE.BoxGeometry(44, 2, 34), dark), 4, 18, 0), at(ellipsoid(1.6, 2.4, 2.4, lampGlass), 45, 19, 0));
+  const driver = rider(color); driver.scale.setScalar(0.52); g.add(at(driver, 9, 24, -9)); return g;
 }
 
 function houseboat(color) {
-  const g = new THREE.Group();
-  const hull = box(128, 16, 52, "#5c3a1e"); hull.position.set(0, 8, 0);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(26, 36, 4), mat("#5c3a1e"));
-  bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.scale.set(1, 1, 0.5); bow.position.set(80, 11, 0);
-  const deck = box(114, 4, 46, "#8a5a32"); deck.position.set(-2, 17, 0);
-  const cabin = box(72, 26, 38, "#c8a264"); cabin.position.set(-14, 32, 0);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(23, 23, 82, 10, 1, false, 0, Math.PI), mat("#a67c46"));
-  roof.rotation.z = Math.PI / 2; roof.rotation.x = Math.PI / 2; roof.position.set(-14, 45, 0);
-  const stripe = box(120, 4, 53, color); stripe.position.set(0, 12, 0);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#ffe066")); lamp.position.set(60, 26, 0);
-  const driver = rider(color); driver.scale.setScalar(0.85); driver.position.set(34, 18, 0);
-  g.add(hull, bow, deck, cabin, roof, stripe, lamp, driver);
-  return g;
+  // kettuvallam: a long tarred plank hull with raised ends, bamboo-mat roof in arched waves, open deck
+  const g = new THREE.Group(), tar = surface(new THREE.MeshLambertMaterial({ color: "#3a2a1d" }), "wood", { size: 70 }), wood = surface(new THREE.MeshLambertMaterial({ color: "#96683c" }), "wood", { size: 60 });
+  const hull = loft([[-104, 24, 33, 1, 2], [-94, 12, 28, 7, 2.2], [-70, 3, 21, 20, 2.6], [-30, 0, 19, 27, 3], [30, 0, 19, 27, 3], [72, 4, 22, 19, 2.6], [98, 15, 34, 6, 2.2], [114, 34, 46, 1, 2]], { n: 40, m: 28 }); g.add(M3(hull.paint, tar), M3(trim(hull, [[-92, 22], [-60, 15.5], [60, 15.5], [96, 24]], 1.6), "#c79a4c"), M3(trim(hull, [[-70, 12], [70, 12]], 2), color));
+  g.add(at(M3(new THREE.BoxGeometry(150, 2, 46), wood), 0, 18.5, 0));
+  if (!thatchM) { const c = document.createElement("canvas"); c.width = c.height = 256; const q = c.getContext("2d"); q.fillStyle = "#b58b4f"; q.fillRect(0, 0, 256, 256); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { q.fillStyle = (x + y) % 2 ? "#c69c5e" : "#94703c"; q.fillRect(x * 16 + 1, y * 16 + 1, 14, 14); q.fillStyle = "rgba(60,36,12,0.28)"; for (let k = 0; k < 4; k++) (x + y) % 2 ? q.fillRect(x * 16 + 1, y * 16 + 2 + k * 4, 14, 1) : q.fillRect(x * 16 + 2 + k * 4, y * 16 + 1, 1, 14); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; thatchM = new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }); thatchM.userData.shared = true; }
+  const roof = (x0, x1, h, w) => { const G = new THREE.PlaneGeometry(1, 1, 20, 14), p = G.attributes.position, uv = G.attributes.uv; for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 0.5, a = p.getY(i) * Math.PI, hump = 1 + 0.10 * Math.sin(u * Math.PI); p.setXYZ(i, x0 + (x1 - x0) * u, 40 + Math.cos(a) * h * hump, Math.sin(a) * w * hump); uv.setXY(i, u * (x1 - x0) / 34, (p.getY(i) >= 0 ? 1 : 1) * a * w / 34); } G.computeVertexNormals(); return M3(G, thatchM); };
+  g.add(roof(-66, 14, 27, 27), roof(10, 56, 24, 26)); for (const x of [-66, -26, 12, 34, 56]) { const r = M3(new THREE.TorusGeometry(27, 1, 5, 18, Math.PI), wood); r.rotation.y = Math.PI / 2; g.add(at(r, x, 40, 0)); for (const z of [-26, 26]) g.add(at(M3(new THREE.CylinderGeometry(0.9, 0.9, 22, 6), wood), x, 29, z)); }
+  const wall = surface(new THREE.MeshLambertMaterial({ color: "#a9793f" }), "wood", { size: 50 }); for (const z of [-1, 1]) { g.add(at(M3(new THREE.BoxGeometry(76, 21, 1.5), wall), -27, 30, z * 25)); for (const x of [-52, -28, -4]) g.add(at(M3(new THREE.BoxGeometry(12, 11, 1), glassMat), x, 32, z * 26), at(M3(new THREE.BoxGeometry(14, 1.4, 2), "#e8dcc0"), x, 38.5, z * 26)); for (let x = 16; x < 72; x += 6) g.add(at(M3(new THREE.CylinderGeometry(0.5, 0.5, 9, 5), wood), x, 24, z * 22)); g.add(at(M3(new THREE.BoxGeometry(58, 1.2, 1.4), wood), 44, 29, z * 22)); }
+  g.add(at(M3(new THREE.BoxGeometry(1.5, 21, 50), wall), 11, 30, 0)); for (const [x, z] of [[26, -10], [26, 10], [46, 8]]) g.add(at(M3(new THREE.BoxGeometry(8, 1.4, 9), wood), x, 26, z), at(M3(new THREE.BoxGeometry(1.4, 10, 9), wood), x - 4, 31, z), at(M3(new THREE.BoxGeometry(6, 6, 7), wood), x, 22, z));
+  const lamp = M3(new THREE.SphereGeometry(2.2, 10, 8), lampGlass); g.add(at(lamp, 60, 58, 0)); const driver = rider(color); driver.scale.setScalar(0.62); g.add(at(driver, 62, 24, 0)); return g;
 }
+let thatchM = null;
 
 const BUILDERS = { auto, bike, scooty, jeep, car, bus, pjeep, kjeep, boat, houseboat, plane, heli };
 
@@ -361,4 +340,22 @@ export function buildVehicle(id, color, noRider = false) {
   g.traverse((o) => { if (o.userData && o.userData.rotor) g.userData.rotors.push(o); });
   g.userData.sirens = []; g.traverse((o) => { if (o.userData && o.userData.siren) g.userData.sirens.push(o); });
   return g;
+}
+
+// ------------------------------------------------------------------------------ trains
+// a modern electric engine and long blue coaches; each car is its own group so the train can bend
+export function buildTrainCars(n = 5) {
+  const cars = [], blue = carPaint("#1d3f7d"), cream = carPaint("#e9e4d2"), roofM = mat("#8f989e"), blk = mat("#17191b"), red = carPaint("#b3241c");
+  const bogie = (g, x) => { g.add(at(M3(new THREE.BoxGeometry(52, 9, 40), blk), x, 15, 0)); for (const q of [-17, 17]) for (const z of [-1, 1]) { const w = M3(new THREE.CylinderGeometry(9.5, 9.5, 5, 18), mat("#4a4f54")); w.rotation.x = Math.PI / 2; g.add(at(w, x + q, 9.5, z * 18)); } };
+  { const g = new THREE.Group(), L = loft([[-112, 22, 100, 28, 6], [-108, 20, 106, 32, 7], [88, 20, 106, 32, 7], [104, 20, 100, 31, 6], [114, 22, 76, 29, 5], [118, 24, 54, 26, 4.5]], { n: 40, m: 36, part: (x, a, y) => x > 100 && y > 70 && y < 96 && !(a > 62 && a < 118 && y > 92) ? "glass" : y > 97 ? "roof" : y > 62 && y < 70 ? "cream" : y < 30 ? "dark" : "paint" });
+    g.add(...skin(L, { paint: red, cream, roof: roofM, dark: blk, glass: glassMat })); for (const z of [-1, 1]) { g.add(at(ellipsoid(2, 3.4, 4.4, lampGlass), 117, 48, z * 17)); for (let k = 0; k < 6; k++) g.add(at(M3(new THREE.BoxGeometry(20, 22, 1), "#6d1510"), -78 + k * 27, 48, z * 32)); } g.add(at(ellipsoid(2, 3, 5, lampGlass), 108, 101, 0), at(M3(new THREE.BoxGeometry(6, 9, 54), "#d9a520"), 118, 20, 0)); bogie(g, 68); bogie(g, -68);
+    const pn = new THREE.Group(); for (const s of [-1, 1]) { const a = tube(1, 32, blk); a.position.set(s * 9 - 40, 116, 0); a.rotation.z = s * 0.85; pn.add(a); } pn.add(at(M3(new THREE.BoxGeometry(3, 2, 44), blk), -40, 128, 0)); g.add(pn); g.userData.len = 240; cars.push(g); }
+  for (let c = 0; c < n; c++) {
+    const g = new THREE.Group(), cuts = []; for (let x = -92; x < 90; x += 20) cuts.push(x, x + 14);
+    const inW = (x) => { for (let k = 0; k < cuts.length; k += 2) if (x > cuts[k] && x < cuts[k + 1]) return true; return false; };
+    const L = loft([[-120, 20, 102, 31, 7], [-117, 19, 106, 32.5, 8], [117, 19, 106, 32.5, 8], [120, 20, 102, 31, 7]], { n: 30, m: 36, cuts, part: (x, a, y) => y > 96 ? "roof" : y > 60 && y < 82 && inW(x) ? "glass" : y > 56 && y < 86 ? "cream" : y < 26 ? "dark" : "paint" });
+    g.add(...skin(L, { paint: blue, cream, roof: roofM, dark: blk, glass: glassMat })); for (const z of [-1, 1]) { for (const x of [-108, 108]) g.add(at(M3(new THREE.BoxGeometry(12, 62, 0.8), "#14305f"), x, 56, z * 32.6), at(M3(new THREE.BoxGeometry(1, 30, 1.2), chrome), x + 8, 52, z * 33.4)); for (let x = -92; x < 90; x += 20) for (const y of [66, 71, 76]) g.add(at(M3(new THREE.BoxGeometry(14, 0.7, 0.7), "#2a2d30"), x + 7, y, z * 32.9)); }
+    for (let k = -2; k <= 2; k++) g.add(at(M3(new THREE.CylinderGeometry(5, 6, 4, 10), roofM), k * 42, 107, 0)); g.add(at(M3(new THREE.BoxGeometry(10, 66, 30), blk), -124, 58, 0)); bogie(g, 78); bogie(g, -78); g.userData.len = 248; cars.push(g);
+  }
+  for (const g of cars) compactModel(g, () => false); return cars;
 }

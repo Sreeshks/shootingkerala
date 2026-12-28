@@ -67,6 +67,14 @@ function nettipattamTex() {
 }
 
 // ---------------------------------------------------------------------------------- elephant
+let clothM = null;
+function clothMat() {
+  if (clothM) return clothM; const c = document.createElement("canvas"); c.width = 256; c.height = 512; const g = c.getContext("2d"); g.fillStyle = "#8f0d18"; g.fillRect(0, 0, 256, 512);
+  g.strokeStyle = "#e2ad35"; g.lineWidth = 14; g.strokeRect(9, 9, 238, 494); g.lineWidth = 4; g.strokeRect(26, 26, 204, 460); g.fillStyle = "#e9bd4a"; for (let y = 46; y < 480; y += 34) for (let x = 46; x < 220; x += 34) { g.beginPath(); g.arc(x + (y % 68 ? 0 : 0), y, 4.5, 0, 7); g.fill(); g.beginPath(); g.arc(x + 17, y + 17, 2.2, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; clothM = new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.75 }); clothM.userData.shared = true; return clothM;
+}
+const goldM = new THREE.MeshStandardMaterial({ color: "#d99e24", metalness: 0.92, roughness: 0.28, envMapIntensity: 1.7 }); goldM.userData.shared = true;
+const ivory = new THREE.MeshStandardMaterial({ color: "#e9dfc6", roughness: 0.32 }); ivory.userData.shared = true;
 const skinMats = new Map();
 const skinMat = (tone) => { if (!skinMats.has(tone)) { const m = new THREE.MeshLambertMaterial({ map: elephantSkin(), color: tone }); m.userData.shared = true; skinMats.set(tone, m); } return skinMats.get(tone); };
 const nettiMats = { m: null };
@@ -102,20 +110,20 @@ export function buildElephant(opts = {}) {
   const tail = new THREE.Mesh(taperTube([[-92, H - 30, 0], [-100, H - 50, 0], [-102, H - 80, 0]], 3, 1.5, 10, 6), skin); g.add(tail);
   const tuft = new THREE.Mesh(sph(1, 3, 6, 3, 8), mat("#1b1410")); tuft.position.set(-102, H - 84, 0); g.add(tuft);
   g.userData.legs = legs; g.userData.head = head; g.userData.trunk = trunk; g.userData.gait = "walk";
-
+  const bare = [...g.children];
+  const D = new THREE.Group(); D.userData.dress = true;      // what it wears stays when the real tusker arrives
+  const face = new THREE.Group();
   if (opts.dressed) {
+    head.add(face);
     // Pooram dress: nettipattam on the face, bells, a red cloth on the back and three riders
     const net = new THREE.Mesh(new THREE.PlaneGeometry(36, 76, 1, 8), nettiMats.m || (nettiMats.m = Object.assign(new THREE.MeshLambertMaterial({ map: nettipattamTex(), side: THREE.DoubleSide }), { userData: { shared: true } })));
     { const p = net.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = (y + 38) / 76; p.setX(i, p.getX(i) * (0.35 + 0.65 * t)); p.setZ(i, -Math.pow(1 - t, 2) * 10); } net.geometry.computeVertexNormals(); }
-    net.rotation.y = Math.PI / 2; net.position.set(29, -10, 0); net.rotation.z = -0.25; head.add(net);
-    for (const z of [-30, 30]) { const b = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), mat("#d9a838")); b.position.set(30, -8, z * 0.6); head.add(b); }
-    // the red, gold-edged cloth hanging down both flanks under the riders
-    for (const z of [-1, 1]) {
-      const cl = new THREE.Mesh(new THREE.BoxGeometry(84, 46, 2), mat("#b3121a")); cl.position.set(-2, H - 4, z * 47); cl.rotation.x = -z * 0.3; g.add(cl);
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(86, 5, 2.4), mat("#e7b93a")); edge.position.set(-2, H - 26, z * 53.6); edge.rotation.x = -z * 0.3; g.add(edge);
-    }
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(86, 4, 70), mat("#b3121a")); seat.position.set(-2, H + 20, 0); g.add(seat);
-    for (let k = -2; k <= 2; k++) { const bell = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), mat("#d9a838")); bell.position.set(56, H - 72 + Math.abs(k) * 6, k * 9); g.add(bell); }
+    net.rotation.y = Math.PI / 2; const lean = new THREE.Group(); lean.add(net); lean.rotation.z = 0.30; lean.position.set(29, -10, 0); face.add(lean);
+    // the velvet cloth, laid over the back and down both flanks
+    const C = new THREE.PlaneGeometry(1, 1, 10, 24), cp = C.attributes.position; for (let i = 0; i < cp.count; i++) { const a = cp.getY(i) * 3.5, x = cp.getX(i) * 92 - 4; cp.setXYZ(i, x, 111 + 48.5 * Math.cos(a) + Math.sin(x * 0.2) * 0.6 * Math.abs(a), 41.5 * Math.sin(a)); } C.computeVertexNormals();
+    D.add(S(new THREE.Mesh(C, clothMat())));
+
+    for (let k = -2; k <= 2; k++) { const bell = new THREE.Mesh(new THREE.SphereGeometry(4, 8, 6), goldM); bell.position.set(56, H - 72 + Math.abs(k) * 6, k * 9); D.add(bell); }
     // riders: the one in front holds the muthukuda, the two behind wave aalavattam and venchamaram
     const umb = opts.umbrella || "#e0182a";
     const riders = [[30, "kuda"], [0, "aalavattam"], [-30, "venchamaram"]].slice(0, opts.riders || 3);
@@ -123,27 +131,35 @@ export function buildElephant(opts = {}) {
       const r = buildPerson("mundu", "#f2c12e", "", { seat: true });
       r.scale.setScalar(0.92); r.position.set(x - 2, H + 20 - 40, 0); r.rotation.y = 0;
 seatPerson(r, { up: true, wheel: null });
-      g.add(r);
-      const top = new THREE.Group(); top.position.set(x + 2, H + 20 + 72, 0); g.add(top);
+      D.add(r);
+      const top = new THREE.Group(); top.position.set(x + 2, H + 20 + 72, 0); D.add(top);
       if (what === "kuda") {
         // muthukuda: a layered, sequinned umbrella with hanging tassels
-        top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 6), mat("#d9a838")), 0, -20, 0));
+        top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 70, 6), goldM), 0, -20, 0));
         const c1 = new THREE.Mesh(new THREE.ConeGeometry(34, 16, 24, 1, true), mat(umb, { side: THREE.DoubleSide })); c1.position.y = 18; top.add(c1);
         const c2 = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 8, 24, 1, true), mat("#f2cf5a", { side: THREE.DoubleSide })); c2.position.y = 7; top.add(c2);
-        for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const t = new THREE.Mesh(new THREE.ConeGeometry(2.2, 9, 6), mat("#f2cf5a")); t.position.set(Math.cos(a) * 33, -1, Math.sin(a) * 33); t.rotation.x = Math.PI; top.add(t); }
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), mat("#f2cf5a")); knob.position.y = 28; top.add(knob);
+        for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const t = new THREE.Mesh(new THREE.ConeGeometry(2.2, 9, 6), goldM); t.position.set(Math.cos(a) * 33, -1, Math.sin(a) * 33); t.rotation.x = Math.PI; top.add(t); }
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), goldM); knob.position.y = 28; top.add(knob);
         top.userData.spin = 1;
       } else if (what === "aalavattam") {
         top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 50, 6), mat("#6b4426")), 0, -10, 0));
-        for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; const f = new THREE.Mesh(sph(1, 3, 10, 1, 8), mat(k % 2 ? "#1f6fb0" : "#1f8a4a")); f.position.set(0, 18 + Math.sin(a) * 10, Math.cos(a) * 10); f.rotation.x = -a; top.add(f); const eye = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 4), mat("#f2cf5a")); eye.position.set(0.6, 18 + Math.sin(a) * 18, Math.cos(a) * 18); top.add(eye); }
+        for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; const f = new THREE.Mesh(sph(1, 3, 10, 1, 8), mat(k % 2 ? "#1f6fb0" : "#1f8a4a")); f.position.set(0, 18 + Math.sin(a) * 10, Math.cos(a) * 10); f.rotation.x = -a; top.add(f); const eye = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 4), goldM); eye.position.set(0.6, 18 + Math.sin(a) * 18, Math.cos(a) * 18); top.add(eye); }
         top.userData.wave = 1;
       } else {
-        top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 40, 6), mat("#d9a838")), 0, -12, 0));
+        top.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 40, 6), goldM), 0, -12, 0));
         const whisk = new THREE.Mesh(sph(1, 6, 16, 6, 10), mat("#fbfaf4")); whisk.position.y = 14; top.add(whisk);
         top.userData.wave = -1;
       }
     }
   }
+  if (D.children.length) g.add(D);
+  attachBeast(g, "elephant", 1.13, (b) => {
+    // ivory tusks curving up from the lip
+    if (opts.tusks !== false) for (const z of [-1, 1]) { const t = S(new THREE.Mesh(taperTube([[92, 99, z * 8], [101, 88, z * 10], [113, 80, z * 13], [127, 80, z * 14.5], [138, 86, z * 14]], 3.5, 0.9, 14, 10), ivory)); b.hang("Head", t, 0, 0, 0); }
+    if (opts.dressed) { face.parent && face.parent.remove(face); face.rotation.z = 0.10; b.hang("Head", face, 71, 122, 0); }
+    if (opts.still) g.userData.still = true;
+  });
+  void bare;
   return g;
 }
 
@@ -255,6 +271,15 @@ export function buildDeer() {
   g.userData.legs = legs;
   return g;
 }
+const M1 = 51.5; let fanMats = null;
+// the peacock's train: opened into a great shimmering fan, or folded and trailing behind
+function train(open) {
+  if (!fanMats) fanMats = ["pfan", "ptrain"].map((n) => { const t = new THREE.TextureLoader().load(`/tex/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.35, side: THREE.DoubleSide, metalness: 0.3, roughness: 0.42, envMapIntensity: 1.3 }); m.userData.shared = true; return m; });
+  const g = new THREE.Group();
+  if (open) { const f = new THREE.PlaneGeometry(150, 84, 20, 10), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) + 42; p.setXYZ(i, x, y, (x * x + y * y) * 0.0021); } f.computeVertexNormals(); const m = S(new THREE.Mesh(f, fanMats[0])); m.rotation.y = Math.PI / 2; m.rotation.order = "YXZ"; m.rotation.x = -0.16; m.position.set(-9, 20, 0); g.add(m); }
+  else { const f = new THREE.PlaneGeometry(92, 44, 16, 8); f.rotateX(-Math.PI / 2); const p = f.attributes.position; for (let i = 0; i < p.count; i++) { const u = (p.getX(i) + 46) / 92, z = p.getZ(i); p.setXYZ(i, -8 - u * 88, 26 - 22 * Math.sin(u * 1.57) - z * z * 0.032 * (1 - u * 0.5) + 1.5, z * (0.55 + u * 0.6)); } f.computeVertexNormals(); g.add(S(new THREE.Mesh(f, fanMats[1]))); }
+  g.traverse((o) => { o.userData.keep = true; }); return g;
+}
 export function buildPeacock() {
   const g = new THREE.Group(), blue = mat("#1a5fb4");
   g.add(S(at(new THREE.Mesh(sph(1, 9, 7, 6, 14), blue), 0, 22, 0)));
@@ -282,8 +307,9 @@ export function buildAnimal(kind, id = 0, opts = {}) {
   // parts that move on their own stay separate when the model is merged
   for (const k of ["tail", "trunk"]) if (g.userData[k]) g.userData[k].userData.keep = true;
   const n = Math.abs(Number(id) || String(id).length * 7 + (String(id).charCodeAt(0) || 0));
-  const real = kind === "dog" ? ["dog" + (n % 2), 1] : kind === "cow" ? [["cow0", "cow1", "goat0", "goat1"][n % 4], 1] : kind === "deer" ? ["deer", 1.05] : kind === "hen" ? [n % 4 ? "hen" : "rooster", 1.1] : null;
+  const real = kind === "dog" ? ["dog" + (n % 2), 1] : kind === "cow" ? [["cow0", "cow1", "goat0", "goat1", "bull"][n % 5], 1] : kind === "tiger" || kind === "lion" ? [kind, 1.08] : kind === "deer" ? ["deer", 1.05] : kind === "hen" ? [n % 4 ? "hen" : "rooster", 1.1] : null;
   if (real) attachBeast(g, real[0], real[1]);
+  if (kind === "peacock") attachBeast(g, "peacock", 1.15, (b) => { const t = train(id % 2 === 0); t.scale.setScalar(1 / (M1 * 1.15)); b.root.add(t); g.userData.fan = t; });
   return g;
 }
 function pick(kind, id, opts) {
@@ -300,7 +326,7 @@ function pick(kind, id, opts) {
 
 // walk cycle for four legs (left-fore, right-hind, right-fore, left-hind), tail wag, ear flap
 export function animateAnimal(g, t, moving, amt = 1) {
-  if (g.userData.beast) { g.userData.beast.update(t, moving, amt); return; }
+  if (g.userData.beast) { g.userData.beast.update(t, moving, amt); if (g.userData.fan) g.userData.fan.rotation.x = Math.sin(performance.now() / 90) * 0.006; const D = g.children.find((c) => c.userData.dress); if (D) D.traverse((o) => { if (o.userData.spin) o.rotation.y = t * 0.6; if (o.userData.wave) o.rotation.x = Math.sin(t * 1.4) * 0.35 * o.userData.wave; }); return; }
   const legs = g.userData.legs || [];
   const a = moving ? amt : 0;
   const offs = legs.length === 4 ? [0, Math.PI, Math.PI * 1.5, Math.PI * 0.5] : [0, Math.PI];

@@ -99,6 +99,7 @@
       if (f.kind === "sandpoly") { g.fillStyle = "#e3cf9a"; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
       if (f.kind === "sand") { g.fillStyle = "#e3cf9a"; g.fillRect(f.x, f.y, f.w, f.h); g.fillStyle = "rgba(180,150,90,0.25)"; for (let i = 0; i < (f.w * f.h) / 1500; i++) g.fillRect(f.x + srand() * f.w, f.y + srand() * f.h, 3, 3); }
       if (f.kind === "maidan") { g.fillStyle = "#6fae4e"; g.beginPath(); g.arc(f.cx, f.cy, f.r, 0, Math.PI * 2); g.fill(); }
+      if (f.kind === "apron") { g.fillStyle = "#8d8f90"; g.fillRect(f.x, f.y, f.w, f.h); }
       if (f.kind === "runway") {
         g.fillStyle = "#3c3f44"; g.fillRect(f.x, f.y, f.w, f.h);
         g.strokeStyle = "#f4f4f0"; g.lineWidth = 6;

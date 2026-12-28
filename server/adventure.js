@@ -114,8 +114,7 @@ class AdventureRoom extends Room {
     }
     // aeroplanes on the runways and helicopters on the helipads of Kerala's 4 airports
     for (const ap of this.map.airports || []) {
-      this.cars.push({ id: this.nextId++, veh: "plane", x: ap.x, y: ap.y - 720, h: Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
-      this.cars.push({ id: this.nextId++, veh: "plane", x: ap.x, y: ap.y + 720, h: -Math.PI / 2, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
+      for (const [x, y] of ap.park) this.cars.push({ id: this.nextId++, veh: "plane", x, y, h: Math.PI, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
       this.cars.push({ id: this.nextId++, veh: "heli", x: ap.helipad.x, y: ap.helipad.y, h: Math.PI, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
     }
     // extra helicopters near scenic landmarks (Bekal & Munnar)
@@ -306,7 +305,7 @@ class AdventureRoom extends Room {
     const ap = (this.map.airports || []).find((a) => a.id === airportId);
     if (!ap) return { ok: false, why: "bad" };
     if (p.car) this.toggleCar(p);
-    p.x = ap.x + 225; p.y = ap.y; p.a = Math.PI;
+    p.x = ap.x + 60; p.y = ap.y + 40; p.a = 0;
     this.unlockAch(p, "first_flight", "✈️ Sky Traveller", "Flew across Kerala Airlines!");
     this.emit({ type: "flew", id: p.id, name: ap.name, code: ap.code, ml: ap.ml });
     return { ok: true, name: ap.name, code: ap.code };

@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 const isTouch = matchMedia("(pointer: coarse)").matches;
 export const lite = { on: false };
-const AVG = { asphalt: [0.0712, 0.0704, 0.0744], bark: [0.1262, 0.1039, 0.0608], concrete: [0.411, 0.376, 0.3347], grass: [0.0664, 0.0927, 0.0183], laterite: [0.155, 0.032, 0.0143], plaster: [0.2765, 0.2509, 0.1995], rock: [0.2283, 0.1536, 0.0941], rooftile: [0.2989, 0.0853, 0.0333], soil: [0.35, 0.2262, 0.1355], stone: [0.449, 0.3468, 0.1964], wood: [0.2243, 0.1713, 0.1407] };
+const AVG = { hedge: [0.0501, 0.145, 0.012], tea: [0.0681, 0.1758, 0.0117], thatch: [0.2796, 0.17, 0.0577], asphalt: [0.0712, 0.0704, 0.0744], bark: [0.1262, 0.1039, 0.0608], concrete: [0.411, 0.376, 0.3347], grass: [0.0664, 0.0927, 0.0183], laterite: [0.155, 0.032, 0.0143], plaster: [0.2765, 0.2509, 0.1995], rock: [0.2283, 0.1536, 0.0941], rooftile: [0.2989, 0.0853, 0.0333], soil: [0.35, 0.2262, 0.1355], stone: [0.449, 0.3468, 0.1964], wood: [0.2243, 0.1713, 0.1407] };
 const px = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 const blankN = px(128, 128, 255), pics = new Map(), loader = new THREE.TextureLoader();
 export function pic(name) {

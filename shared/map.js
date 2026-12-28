@@ -1302,30 +1302,59 @@
         { id: "garuda_air", code: "INS", name: "INS Garuda Naval Air Station", ml: "ഐ.എൻ.എസ്. ഗരുഡ, കൊച്ചി", lat: 9.94, lon: 76.27, rLen: 1500 },
         { id: "tvm_air", code: "TRV", name: "Trivandrum International Airport", ml: "തിരുവനന്തപുരം അന്താരാഷ്ട്ര വിമാനത്താവളം", lat: 8.48, lon: 76.92 },
       ];
-      for (const ap of APTS) {
-        const rLen = ap.rLen || 2100, halfR = rLen / 2;
-        const [gax, gay] = geo(ap.lat, ap.lon);
-        const spot = placeFree(gax + 130, gay, 1060, rLen + 460, 30, 6000);
-        if (!spot) continue;
-        const ax = spot[0] - 130, ay = spot[1];
-        map.flat.push({ x: ax - 360, y: ay - (halfR + 200), w: 980, h: rLen + 400 });
-        map.floors.push({ kind: "runway", x: ax - 110, y: ay - halfR, w: 220, h: rLen });
-        map.floors.push({ kind: "helipad", cx: ax + 250, cy: ay + 360, r: 95 });
-        { const [q] = nearestOn(ax + 380, ay, -1); if (q) map.paths.push({ w: 60, pts: [[ax + 380, ay], [Math.round((ax + 380 + q[0]) / 2), Math.round((ay + q[1]) / 2)], [q[0], q[1]]] }); }
-        // Walk-in airport terminal (open front facing the runway on -x side)
-        const tx = ax + 180, ty = ay - 220, tw = 190, th = 420;
-        map.rects.push({ x: tx + tw - 18, y: ty, w: 18, h: th, kind: "stone" });
-        map.rects.push({ x: tx, y: ty, w: tw, h: 18, kind: "stone" });
-        map.rects.push({ x: tx, y: ty + th - 18, w: tw, h: 18, kind: "stone" });
-        map.floors.push({ x: tx, y: ty, w: tw, h: th, kind: "redoxide" });
-        map.stores.push({ id: map.stores.length, kind: "airport", airportId: ap.id, name: ap.name, ml: ap.ml, x: ax + 250, y: ay });
-        map.props.push({ kind: "npc", role: "ticket", x: ax + 320, y: ay, a: Math.PI, o: "kasavu", c: "#2a4fa8" });
-        map.rects.push({ x: ax + 210, y: ay - 350, w: 56, h: 56, kind: "lighthouse" });
-        map.landmarks.push({ id: ap.id, name: ap.name, ml: ap.ml, x: ax, y: ay, r: 340 });
-        map.labels.push([ax, ay - (halfR + 100), `✈️ ${ap.name} (${ap.code})`]);
-        map.airports.push({ id: ap.id, code: ap.code, name: ap.name, ml: ap.ml, x: ax, y: ay, tx, ty, tw, th, runway: { x: ax - 110, y: ay - halfR, w: 220, h: rLen }, helipad: { x: ax + 250, y: ay + 360 } });
+      // Full-size airports: runway, parallel taxiway, apron with three stands, terminal, control
+      // tower, hangar, car park. Everything is measured from the middle of the runway (ax, ay), which
+      // runs along y; the terminal is on the +x side.
+      {
+        const lineFree = new Map(), CG = 160;      // roads and the railway, on a grid fine enough not to miss any
+        const mk = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 80)); for (let q = 0; q <= n; q++) { const x = x1 + (x2 - x1) * q / n, y = y1 + (y2 - y1) * q / n; for (let a = Math.floor((x - rad) / CG); a <= Math.floor((x + rad) / CG); a++) for (let b = Math.floor((y - rad) / CG); b <= Math.floor((y + rad) / CG); b++) lineFree.set(a * 100000 + b, 1); } } };
+        for (const P of map.paths) mk(P.pts, 110); if (map.railway) mk(map.railway, 130);
+        const boxes = [...map.rects.map((r) => [r.x, r.y, r.x + r.w, r.y + r.h]), ...map.towns.map((t) => [t.x - 560, t.y - 520, t.x + 560, t.y + 520]), ...map.landmarks.map((l) => [l.x - l.r - 150, l.y - l.r - 150, l.x + l.r + 150, l.y + l.r + 150]), ...(map.stationPlan || []).map((t) => [t.x - 400, t.y - 700, t.x + 600, t.y + 700]), ...map.sites.filter((q) => q.x).map((q) => [q.x - 260, q.y - 260, q.x + 260, q.y + 260])];
+        const clear = (x0, y0, x1, y1) => {
+          if (y0 < 300 || y1 > H2 - 300) return false;
+          for (let y = y0; y <= y1; y += 400) if (x0 < coastX(y) + 260 || x1 > eastX(y) - 700) return false;
+          for (let a = Math.floor(x0 / CG); a <= Math.floor(x1 / CG); a++) for (let b = Math.floor(y0 / CG); b <= Math.floor(y1 / CG); b++) if (lineFree.has(a * 100000 + b)) return false;
+          for (const q of boxes) if (q[0] < x1 && q[2] > x0 && q[1] < y1 && q[3] > y0) return false;
+          for (let x = x0; x <= x1; x += 240) for (let y = y0; y <= y1; y += 240) { const z = zoneAt(map, x, y); if (z && z.type !== "land" && z.type !== "paddy") return false; }
+          return true;
+        };
+        for (const ap of APTS) {
+          const [gx, gy] = geo(ap.lat, ap.lon); let hit = null;
+          for (const L of ap.rLen ? [4200, 3600, 3000] : [6400, 5600, 5000, 4400]) {
+            const X0 = -420, X1 = 3150, half = L / 2 + 260, ok = (x, y) => clear(x + X0, y - half, x + X1, y + half);
+            for (let r = 0; r <= 15000 && !hit; r += 240) { const n = r ? Math.max(8, Math.round(r / 150)) : 1; let bd = 1e9; for (let q = 0; q < n; q++) { const a = q / n * Math.PI * 2, x = Math.round(gx - 1400 + Math.cos(a) * r), y = Math.round(gy + Math.sin(a) * r); if (ok(x, y)) { hit = [x, y, L]; break; } } }
+            if (hit) break;
+          }
+          if (!hit) continue;
+          const [ax, ay, rLen] = hit, halfR = rLen / 2, sy = Math.min(1450, halfR - 500);
+          const box = { x0: ax - 420, y0: ay - halfR - 260, x1: ax + 3150, y1: ay + halfR + 260 }; boxes.push([box.x0, box.y0, box.x1, box.y1]);
+          map.flat.push({ x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 });
+          map.floors.push({ kind: "runway", x: ax - 190, y: ay - halfR, w: 380, h: rLen });
+          map.floors.push({ kind: "apron", x: ax + 575, y: ay - halfR + 200, w: 150, h: rLen - 400 });
+          for (const cy of [-halfR + 200, halfR - 200]) map.floors.push({ kind: "apron", x: ax + 180, y: ay + cy - 75, w: 420, h: 150 });
+          map.floors.push({ kind: "apron", x: ax + 720, y: ay - sy, w: 1360, h: sy * 2 });
+          const hx = ax + 1150, hy = ay - sy - 190; map.floors.push({ kind: "apron", x: ax + 720, y: ay - sy - 420, w: 760, h: 430 });
+          map.floors.push({ kind: "helipad", cx: hx + 160, cy: hy, r: 110 });
+          const tx = ax + 2080, tw = 440, th = Math.min(2100, sy * 2 - 500), ty = ay - th / 2;
+          map.floors.push({ x: tx, y: ty, w: tw, h: th, kind: "apron" });
+          map.floors.push({ kind: "apron", x: tx + tw, y: ty - 60, w: 560, h: th + 120 });
+          // walls: the glass front towards the planes, both ends; the road side stays open between its pillars
+          map.rects.push({ x: tx, y: ty, w: 16, h: th, kind: "tsr" }, { x: tx, y: ty, w: tw, h: 16, kind: "tsr" }, { x: tx, y: ty + th - 16, w: tw, h: 16, kind: "tsr" });
+          for (let q = 0; q <= 6; q++) map.rects.push({ x: tx + tw - 16, y: Math.round(ty + 16 + (th - 48) * q / 6), w: 16, h: 16, kind: "tsr" });
+          for (const s2 of [-1, 1]) map.rects.push({ x: tx + 150, y: Math.round(ay + s2 * 330 - 150), w: 46, h: 300, kind: "tsr" });   // check-in counters
+          map.rects.push({ x: tx + 60, y: ty - 330, w: 170, h: 170, kind: "tsr" });                                                  // control tower
+          map.rects.push({ x: ax + 1560, y: ay + sy + 20, w: 480, h: 14, kind: "tsr" }, { x: ax + 1560, y: ay + sy + 20, w: 14, h: 360, kind: "tsr" }, { x: ax + 2026, y: ay + sy + 20, w: 14, h: 360, kind: "tsr" });   // hangar
+          const cx = tx + 250; map.stores.push({ id: map.stores.length, kind: "airport", airportId: ap.id, name: ap.name, ml: ap.ml, x: cx, y: ay });
+          map.props.push({ kind: "npc", role: "ticket", x: tx + 150, y: ay, a: 0, o: "kasavu", c: "#2a4fa8" });
+          { const gx2 = tx + tw + 560, [q] = nearestOn(gx2, ay, -1); if (q) map.paths.push({ w: 84, pts: [[gx2 - 10, ay], [Math.round((gx2 + q[0]) / 2), Math.round((ay + q[1]) / 2)], [q[0], q[1]]] }); }
+          map.landmarks.push({ id: ap.id, name: ap.name, ml: ap.ml, x: cx, y: ay, r: 700 });
+          map.labels.push([ax + 1200, ay - halfR - 100, `✈️ ${ap.name} (${ap.code})`]);
+          map.airports.push({ id: ap.id, code: ap.code, name: ap.name, ml: ap.ml, navy: !!ap.rLen, x: cx, y: ay, rx: ax, L: rLen, sy, tx, ty, tw, th, box, stands: ap.rLen ? [] : [-Math.min(950, sy - 480), 0, Math.min(950, sy - 480)], runway: { x: ax - 190, y: ay - halfR, w: 380, h: rLen }, helipad: { x: hx + 160, y: hy }, park: [[ax + 880, hy - 60], [ax + 880, hy + 130]] });
+        }
       }
-      map.trees = map.trees.filter((t) => !map.airports.some((ap) => t.x > ap.x - 420 && t.x < ap.x + 520 && t.y > ap.y - 1300 && t.y < ap.y + 1300));
+      const inAir = (x, y, m = 0) => map.airports.some((ap) => x > ap.box.x0 - m && x < ap.box.x1 + m && y > ap.box.y0 - m && y < ap.box.y1 + m);
+      map.inAir = inAir;
+      map.trees = map.trees.filter((t) => !inAir(t.x, t.y, 40));
       // Kerala Police Station & Central Jail (off the highway in central Kerala)
       {
         const [gjx, gjy] = geo(10.015, 76.36);
@@ -1429,7 +1458,7 @@
           if (x < coastX(y) + 260 || x + w > eastX(y) - 60) return false;
           for (let px = x; px <= x + w; px += Math.max(20, w / 4)) for (let py = y; py <= y + h; py += Math.max(20, h / 4)) {
             if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 25) return false;
-            if ((map.airports || []).some((ap) => px > ap.x - 440 && px < ap.x + 540 && py > ap.y - 1320 && py < ap.y + 1320)) return false;
+            if (map.inAir && map.inAir(px, py, 60)) return false;
             if ((map.stations || []).some((st) => px > st.x - 260 && px < st.x + 460 && Math.abs(st.y - py) < 520)) return false;
             if ((map.pumps || []).some((pm) => Math.hypot(pm.x - px, pm.y - py) < 240)) return false;
             if ((map.portals || []).some((pt) => Math.hypot(pt.x - px, pt.y - py) < 200)) return false;
@@ -1580,17 +1609,20 @@
         let ps = 9090; const pr = () => ((ps = (ps * 16807) % 2147483647) / 2147483647);
         const COLS = ["#f3e3b5", "#cfe8d6", "#f6d1b8", "#f4f1e6", "#cfe0ee", "#f2c9cf", "#e9e4a6", "#d9cbe8"];
         const PW = 340, PH = 300, WT = 14;
+        // people own these: a plot stays where it was, whatever else on the map changes
+        const FIXED = [[8319,12968,"E"],[13746,21326,"W"],[17314,31342,"N"],[24744,37054,"E"],[30694,45703,"W"],[36054,54028,"W"],[40450,64098,"E"],[46391,72328,"E"],[52539,80755,"W"],[51277,91073,"E"],[53796,101266,"E"],[59486,109975,"W"],[64379,119085,"W"],[65424,129569,"W"],[66296,139906,"E"],[68238,150002,"W"],[73777,158680,"W"],[77210,168779,"W"],[83773,174683,"E"],[65905,118286,"E"],[64589,103136,"W"],[67336,98431,"N"],[73902,93809,"S"],[71221,115944,"S"],[75846,122826,"E"],[76475,130525,"E"],[74755,147248,"E"],[78713,154173,"N"],[83142,161008,"E"],[86258,168268,"W"],[88908,176497,"E"],[49083,72234,"S"],[63084,80492,"N"],[71068,78620,"S"],[76962,84176,"E"],[45005,64789,"E"],[50828,59147,"W"],[55385,52430,"W"],[62208,50113,"S"],[76445,120891,"N"]];
         for (let pi = 0; pi < map.highways && map.plots.length < 40; pi++) {
           const P = map.paths[pi].pts;
           for (let i = 30; i < P.length - 30 && map.plots.length < 40; i += pi === 0 ? 95 : 75) {
             const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = pr() < 0.5 ? -1 : 1;
             const nx = -(b[1] - a[1]) / l * side, ny = (b[0] - a[0]) / l * side;
             const off = map.paths[pi].w / 2 + 340;
-            const spot = placeFree(a[0] + nx * off, a[1] + ny * off, PW + 60, PH + 60, 20, 500);
+            const fx = FIXED[map.plots.length], kept = fx && !map.inAir(fx[0], fx[1], 260) && [fx[0], fx[1]];
+            const spot = kept || placeFree(a[0] + nx * off, a[1] + ny * off, PW + 60, PH + 60, 20, 500);
             if (!spot) continue;
             const [cx, cy] = spot, x = cx - PW / 2, y = cy - PH / 2;
             // the gate faces the road: pick the wall side nearest it
-            const gs = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "W" : "E") : (ny > 0 ? "N" : "S");
+            const gs = kept ? fx[2] : Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "W" : "E") : (ny > 0 ? "N" : "S");
             const wall = (wx, wy, ww, wh) => map.rects.push({ x: Math.round(wx), y: Math.round(wy), w: Math.round(ww), h: Math.round(wh), kind: "cwall" });
             const G = 70;
             if (gs === "N") { wall(x, y, PW / 2 - G / 2, WT); wall(x + PW / 2 + G / 2, y, PW / 2 - G / 2, WT); } else wall(x, y, PW, WT);
@@ -1628,7 +1660,7 @@
         const boxOut = (x0, y0, x1, y1) => { for (let x = x0; x <= x1; x += C / 2) for (let y = y0; y <= y1; y += C / 2) block.add(key(x, y)); };
         for (const r of map.roads) boxOut(r.x - 40, r.y - 40, r.x + r.w + 40, r.y + r.h + 40);
         for (const f of map.floors) if (!f.pts) boxOut(f.x - 30, f.y - 30, f.x + f.w + 30, f.y + f.h + 30);
-        for (const ap of map.airports || []) boxOut(ap.x - 460, ap.y - 1340, ap.x + 560, ap.y + 1340);
+        for (const ap of map.airports || []) boxOut(ap.box.x0 - 60, ap.box.y0 - 60, ap.box.x1 + 60, ap.box.y1 + 60);
         for (const st of map.stations || []) boxOut(st.x - 280, st.y - 540, st.x + 480, st.y + 540);
         for (const pm of map.pumps || []) boxOut(pm.x - 240, pm.y - 240, pm.x + 240, pm.y + 240);
         for (const pt of map.portals || []) boxOut(pt.x - 210, pt.y - 210, pt.x + 210, pt.y + 210);
@@ -2321,7 +2353,41 @@
     return { BOATS, STAGES, beatAt, beatNear, stageOf, quality, LEN: 1000, STROKE: 5.6, DRAG: 0.55, PROCESS_MS: 320, COUNT_MS: 3500, MAX_MS: 95000 };
   })();
 
+  // ---- the airliners: where each one is at a moment, the same on every screen ----
+  // slot 0 and 1 land, taxi to their stand, wait, push back and take off, half a cycle apart
+  const FLIGHT_T = 220, FLIGHT_GAP = 120;      // seconds for a full turn-round; how far ahead slot 1 runs
+  function flightPose(ap, slot, sec) {
+    const t = (((sec + slot * FLIGHT_GAP + ap.L * 0.013 + (ap.code.charCodeAt(0) % 7) * 13) % FLIGHT_T) + FLIGHT_T) % FLIGHT_T;
+    const H = ap.L / 2, E = H - 200, s = ap.stands[slot ? 2 : 0], X = 650, PK = 1540, R = 200, P = Math.PI;
+    const o = { t, x: 0, y: 0, alt: 0, h: P / 2, pitch: 0, roll: 0, on: true, gear: 1, thr: 0.25, dock: 0, phase: "" };
+    const ez = (u) => u * u * (3 - 2 * u), arc = (cx, cy, a0, a1, u) => { const a = a0 + (a1 - a0) * u; o.x = cx + Math.cos(a) * R; o.y = cy + Math.sin(a) * R; };
+    let q = t;
+    const seg = (d, f, name) => { if (q < 0) return true; if (q < d) { f(q / d); o.phase = name; q = -1; return true; } q -= d; return false; };
+    seg(17, (u) => { const g = -H + 520; o.y = g - 8400 * (1 - u); const v = 1 - u; o.alt = 1250 * v * v * 0.55 + 560 * v; if (u > 0.9) o.alt *= 1; o.pitch = 0.045 + 0.05 * ez(Math.max(0, (u - 0.75) / 0.25)); o.thr = 0.5; }, "landing")
+      || seg(15, (u) => { const a = -H + 520, b = E - R; o.y = a + (b - a) * (1 - (1 - u) * (1 - u) * 0.86 - 0.14 * (1 - u)); o.pitch = 0.095 * Math.max(0, 1 - u * 5); o.thr = u < 0.4 ? 0.9 : 0.2; }, "landed")
+      || seg(5, (u) => { arc(R, E - R, P, P / 2, u); o.h = P / 2 * (1 - u); }, "landed")
+      || seg(3, (u) => { o.x = R + (X - 2 * R) * u; o.y = E; o.h = 0; }, "landed")
+      || seg(5, (u) => { arc(X - R, E - R, P / 2, 0, u); o.h = -P / 2 * u; }, "landed")
+      || seg(20, (u) => { o.x = X; o.y = E - R + (s + R - E + R) * ez(u); o.h = -P / 2; }, "taxi")
+      || seg(5, (u) => { arc(X + R, s + R, P, P * 1.5, u); o.h = -P / 2 * (1 - u); }, "taxi")
+      || seg(7, (u) => { o.x = X + R + (PK - X - R) * (1 - (1 - u) * (1 - u)); o.y = s; o.h = 0; }, "taxi")
+      || seg(FLIGHT_T - 152, (u) => { o.x = PK; o.y = s; o.h = 0; o.thr = 0; o.dock = Math.min(1, u * 9, (1 - u) * 9); }, "boarding")
+      || seg(9, (u) => { o.x = PK + (X + R - PK) * ez(u); o.y = s; o.h = 0; }, "pushback")
+      || seg(8, (u) => { arc(X + R, s + R, P * 1.5, P, ez(u)); o.h = -P / 2 * ez(u); }, "pushback")
+      || seg(3, () => { o.x = X; o.y = s + R; o.h = -P / 2; }, "pushback")
+      || seg(17, (u) => { o.x = X; o.y = s + R + (-E + R - s - R) * ez(u); o.h = -P / 2; }, "taxi")
+      || seg(5, (u) => { arc(X - R, -E + R, 0, -P / 2, u); o.h = -P / 2 - P / 2 * u; }, "taxi")
+      || seg(3, (u) => { o.x = X - R - (X - 2 * R) * u; o.y = -E; o.h = -P; }, "taxi")
+      || seg(5, (u) => { arc(R, -E + R, -P / 2, -P, u); o.h = -P - P / 2 * u; }, "taxi")
+      || seg(3, () => { o.y = -E + R; o.thr = 0.8; }, "takeoff")
+      || seg(9, (u) => { o.y = -E + R + (H * 1.15) * u * u; o.thr = 1; o.pitch = 0.17 * ez(Math.max(0, (u - 0.8) / 0.2)); }, "takeoff")
+      || seg(13, (u) => { const y0 = -E + R + H * 1.15, v = 2.3 * H / 9 * 13; o.y = y0 + v * u + 2600 * u * u; o.alt = 2600 * u * u * (1.35 - 0.35 * u); o.pitch = 0.17 + 0.06 * Math.min(1, u * 4); o.gear = Math.max(0, 1 - Math.max(0, u - 0.12) * 5); o.thr = 1; }, "takeoff")
+      || (o.on = false);
+    o.x += ap.rx; o.y += ap.y; return o;
+  }
+
   const SK = {
+    flightPose, FLIGHT_T,
     KUTTI, VALLAM,
     GOTTI,
     MONO,

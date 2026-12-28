@@ -2,37 +2,19 @@
    peck by the roadside and fly off when you come close; white ducks paddle about in the lakes,
    ponds and paddy water. Local to your screen and cheap: a small pool that follows you. */
 import * as THREE from "three";
-import { compactModel } from "./person3d.js";
+import { stillBeast } from "./beast3d.js";
 
-const mats = new Map();
-const lam = (c) => { if (!mats.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c }); m.userData.shared = true; mats.set(c, m); } return mats.get(c); };
-const at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 
-function bird(kind) {
-  const g = new THREE.Group(), crow = kind === "crow";
-  const bodyC = crow ? "#1d1f22" : "#6b4a2e", headC = crow ? "#2b2e33" : "#2a2a2a", beakC = crow ? "#2a2a2a" : "#f2c12e";
-  const body = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), lam(bodyC)); body.scale.set(1.5, 1, 1); body.position.y = 7; g.add(body);
-  const head = at(new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 6), lam(headC)), 6.5, 10.5, 0); g.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(1.2, 4, 5), lam(beakC)); beak.rotation.z = -Math.PI / 2; beak.position.set(10.5, 10.2, 0); g.add(beak);
-  const tail = at(new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 4), lam(bodyC)), -8, 8, 0); tail.rotation.z = 0.3; g.add(tail);
-  for (const z of [-1.6, 1.6]) g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 4, 4), lam("#555")), 0.5, 2, z));
-  const wings = [-1, 1].map((sd) => { const w = new THREE.Mesh(new THREE.BoxGeometry(7, 0.8, 7), lam(bodyC)); w.geometry.translate(0, 0, sd * 3.5); w.position.set(0, 9, sd * 3); g.add(w); return w; });
-  if (!crow) { const eye = at(new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), lam("#f2c12e")), 8, 11.4, 1.8); g.add(eye); }
-  head.userData.keep = true; for (const w of wings) w.userData.keep = true;
-  compactModel(g, (o) => o.userData.keep);          // one mesh for the body, beak, tail and legs
-  g.userData = { head, wings };
-  return g;
+// a feathered wing, root at the body, spread along z
+const wingGeo = (() => { let g = null; return () => { if (g) return g; const N = 9, P = [], I = [], lead = (u) => 3.2 + 1.6 * Math.sin(u * 2.4) - u * u * 5, trail = (u) => -5.2 - 1.2 * Math.sin(u * 3.1) + (u > 0.75 ? (u - 0.75) * 12 : 0); for (let i = 0; i <= N; i++) { const u = i / N, notch = i % 2 && u > 0.35 ? 0.9 : 0; P.push(lead(u), 0.5 * Math.sin(u * 3), u * 23, trail(u) + notch, 0, u * 22); } for (let i = 0; i < N; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.userData.shared = true; return g; }; })();
+const wingMat = new Map(); const wm = (c) => { if (!wingMat.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }); m.userData.shared = true; wingMat.set(c, m); } return wingMat.get(c); };
+const SIZE = { crow: 1.25, egret: 1.1, myna: 0.85 };
+export function bird(kind) {
+  const g = new THREE.Group(), egret = kind === "egret", body = stillBeast(egret ? "egret" : "crow", SIZE[kind] || 1.2); g.add(body);
+  const k = SIZE[kind] || 1.2, y = (egret ? 21 : 9.5) * k, wings = [-1, 1].map((sd) => { const w = new THREE.Mesh(wingGeo(), wm(egret ? "#eeeeea" : "#17181b")); w.scale.set(k * (egret ? 1.35 : 0.85), k, sd * k * (egret ? 1.5 : 0.85)); w.position.set(1, y, sd * 1.6 * k); w.visible = false; w.userData.keep = true; g.add(w); return w; });
+  g.userData = { body, wings, k: 1, keep: true }; return g;
 }
-function duck() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), lam("#f6f4ee")); body.scale.set(1.5, 0.8, 1); body.position.y = 3; g.add(body);
-  const neck = at(new THREE.Mesh(new THREE.CylinderGeometry(2, 2.5, 7, 6), lam("#f6f4ee")), 8, 8, 0); neck.rotation.z = -0.3; g.add(neck);
-  const head = at(new THREE.Mesh(new THREE.SphereGeometry(3.4, 8, 6), lam("#f6f4ee")), 10, 12.5, 0); g.add(head);
-  const beak = at(new THREE.Mesh(new THREE.BoxGeometry(5, 1.4, 3), lam("#e8902b")), 14, 12, 0); g.add(beak);
-  const tail = at(new THREE.Mesh(new THREE.ConeGeometry(3, 6, 5), lam("#f6f4ee")), -11, 5, 0); tail.rotation.z = Math.PI / 2 + 0.5; g.add(tail);
-  compactModel(g, () => false);
-  return g;
-}
+function duck() { return stillBeast("duck", 1); }
 
 export function createBirds(scene, opts) {
   const { isTouch, getMap, groundY } = opts;
@@ -40,7 +22,7 @@ export function createBirds(scene, opts) {
   const N = isTouch ? 8 : 16, ND = isTouch ? 6 : 12;
   const flock = [], ducks = [];
   let rnd = 777; const rr = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < N; i++) { const m = bird(i % 3 === 0 ? "myna" : "crow"); root.add(m); flock.push({ m, x: 0, z: 0, y: 0, a: 0, st: "off", t: 0, vx: 0, vz: 0, vy: 0, ph: rr() * 6 }); }
+  for (let i = 0; i < N; i++) { const m = bird(i % 4 === 0 ? "egret" : i % 4 === 1 ? "myna" : "crow"); root.add(m); flock.push({ m, x: 0, z: 0, y: 0, a: 0, st: "off", t: 0, vx: 0, vz: 0, vy: 0, ph: rr() * 6 }); }
   for (let i = 0; i < ND; i++) { const m = duck(); m.scale.setScalar(1.1); root.add(m); ducks.push({ m, x: 0, z: 0, a: rr() * 6, live: false, cx: 0, cz: 0, r: 0, sp: 0.2 + rr() * 0.2 }); }
   let pondsAt = null, ponds = [];
   const okGround = (map, x, z) => { if (map.onRoad && map.onRoad(x, z)) return false; const zn = window.SK.zoneAt(map, x, z); return !zn || zn.type === "land" || zn.type === "paddy" || zn.type === "tea"; };
@@ -71,12 +53,12 @@ export function createBirds(scene, opts) {
         else {
           if (b.t <= 0) { b.t = 0.4 + rr() * 1.6; if (rr() < 0.5) { b.a += (rr() - 0.5) * 2; b.hop = 0.25; } }
           if (b.hop > 0) { b.hop -= dt; b.x += Math.cos(b.a) * 40 * dt; b.z += Math.sin(b.a) * 40 * dt; b.y = Math.sin((0.25 - b.hop) / 0.25 * Math.PI) * 4; } else b.y = 0;
-          b.m.userData.head.position.y = 10.5 - Math.max(0, Math.sin(b.ph * 7)) * 2.5;      // pecking
-          for (const w of b.m.userData.wings) w.rotation.x = 0;
+          b.m.userData.body.rotation.z = -Math.max(0, Math.sin(b.ph * 5)) * Math.max(0, Math.sin(b.ph * 0.9)) * 0.55;      // pecking
+          for (const w of b.m.userData.wings) w.visible = false;
         }
       } else {
         b.vy -= 20 * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
-        b.m.userData.wings.forEach((w, k) => (w.rotation.x = Math.sin(b.ph * 26) * 0.9 * (k ? -1 : 1)));
+        b.m.userData.wings.forEach((w, k) => { w.visible = true; w.rotation.x = Math.sin(b.ph * 22) * 0.95 * (k ? -1 : 1); }); b.m.userData.body.rotation.z = 0.12;
         if (b.t <= 0 || b.y > 900) { b.st = "off"; b.m.visible = false; continue; }
       }
       b.m.position.set(b.x, gy + b.y, b.z);
