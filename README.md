@@ -101,6 +101,7 @@ Thrown things fly in an arc of fun: the water gun, banana peel, dried fish and k
 | Walk / run (Adventure) | WASD walks, hold Shift to run | Push the stick to walk, right out to run, far up to keep running |
 | Fight with free hands (Adventure) | Click: punch, slap, kick · right-click: slap · Z: kick | 👊 · 🖐️ |
 | Chappal (Adventure) | C: off / on · click: hit · right-click: throw | 🩴 · 🎯 |
+| Phone (Adventure) | O | 📱 |
 | Edit your own screen | H → Edit screen | ☰ → Edit screen |
 | Get in / out of a vehicle (Adventure) | E | 🚗 button |
 | Take a job / open a shop (Adventure) | E at the job sign or shop | The button that shows up |
@@ -240,6 +241,8 @@ Credits: people, animals and their movement from Microsoft Rocketbox (MIT, see `
 - **Rivers and the Western Ghats** (`public/river3d.js`, `public/terrain3d.js`): eleven rivers with bridges for every road and railway line, Athirappilly on the Chalakudy river, forested mountains in the east. Their places are worked out by `node tools/rivers.cjs`; run it again after moving roads, stations, forts or plots.
 - **Download screen** (`public/boot.js`, `public/sw.js`, `server/assets.js`): the first visit downloads everything (about 7 MB on a phone, 17 MB on a computer) and keeps it on the device. Later visits only fetch what changed. Keeping files needs `https`; on plain `http` the browser's own cache is used.
 - **Highways:** NH 66 and NH 544 have six lanes, MC Road and the other national highways four, with a planted median. Flyovers with ramps, service roads below and railway overbridges (`map.flyovers` in `shared/map.js`, models in `public/river3d.js`). You can drive or walk over or under them.
+- **Phone** (`public/phone.js`, `server/phone.js`): voice calls (sound is relayed by this server as small pieces, so no other service is needed), messages, invitations, auto booking (`SK.rideList`, `SK.rideFare`), camera with selfies, gallery in the browser's own storage. **The microphone works only over https** (or on localhost).
+- **Police** (`server/cops.js`): times before a jeep comes, how many per star, top speed and how long it must stand beside you are at the top of the file. The station is `map.jail` in `shared/map.js`, drawn by `public/police3d.js`.
 - **Story mode** "കണക്ക്" (`shared/story.js` script and lines, `server/story.js` rules and goons, `public/story.js` talking scenes and menu): ten missions in four chapters inside Adventure. To add one, add steps to `MISSIONS`: talk, go, drive, fight, deliver, collect, chase, evade. Progress is saved as `story` with the account.
 - **Thrissur Pooram** (`server/pooram.js`, `public/pooram.js`, `public/pooram3d.js`): every second evening of the game (a day is 12 minutes). Gathering, melam (drum on the beat), kudamattam (two teams copy umbrellas), vedikettu. Times and colours are in `SK.POORAM`. To test: `ADV_TOD=0.6` melam, `0.7` kudamattam, `0.85` fireworks.
 - **Festival costumes** (`public/costume3d.js`): pulikali, theyyam and kathakali pieces hung on the bones of the real bodies.

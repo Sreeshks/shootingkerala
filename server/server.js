@@ -57,7 +57,7 @@ function cleanName(raw) {
 }
 
 io.on("connection", (socket) => {
-  let room = null;
+  let room = null; const phone = require("./phone.js").attach(socket, io, () => room);
   let acct = null;            // logged-in account token
   let tries = 0, triesAt = 0;
   const slow = () => { const now = Date.now(); if (now - triesAt > 60000) { tries = 0; triesAt = now; } return ++tries > 8; };
@@ -191,8 +191,8 @@ io.on("connection", (socket) => {
   });
   socket.on("ping2", (t, cb) => { if (typeof cb === "function") cb(t); });
 
-  socket.on("leave", () => leave());
-  socket.on("disconnect", () => leave());
+  socket.on("leave", () => { phone.left(); leave(); });
+  socket.on("disconnect", () => { phone.left(); leave(); });
 
   function leave() {
     if (!room) return;

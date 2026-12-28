@@ -37,7 +37,7 @@ export function pooramGame(d) {
   return {
     W, setMap: (m) => W.setMap(m), drummer,
     get playing() { return !!(mine && pm && (mine.ml || mine.el != null)); },
-    launch: (s) => W.launch(s),
+    go, launch: (s) => W.launch(s),
     key(code) { if (code === "KeyJ" && pm && at() > 1500) { go(); return true; } if (!mine || !pm) return false; if (mine.ml && code === "Space") { beat(); return true; } if (mine.el != null) { const m = /^(?:Digit|Numpad)([1-5])$/.exec(code); if (m) { pick(+m[1] - 1); return true; } if (code === "Space") return true; } return false; },
     tap() { if (mine && mine.ml) beat(); },
     // what the E button does here: returns [text, button, action] or null

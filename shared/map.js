@@ -1392,21 +1392,20 @@
         const [gjx, gjy] = geo(10.015, 76.36);
         const jspot = placeFree(gjx + 60, gjy, 640, 520, 30, 5000) || [gjx + 60, gjy];
         const jx = jspot[0] - 60, jy = jspot[1];
-        map.flat.push({ x: jx - 260, y: jy - 240, w: 560, h: 480 });
-        { const [q] = nearestOn(jx - 240, jy, -1); if (q) map.paths.push({ w: 116, pts: [[jx - 240, jy], [q[0], q[1]]] }); }
-        map.rects.push({ x: jx - 190, y: jy - 190, w: 160, h: 110, kind: "shop", sign: ["Kerala Police", "പോലീസ് സ്റ്റേഷൻ"] });
-        // Jail yard walls (top, right, bottom, and partial left leaving a gate)
-        const J = { x: jx, y: jy - 90, w: 220, h: 200, workX: jx + 110, workY: jy + 10, outX: jx - 100, outY: jy + 10 };
-        map.rects.push({ x: J.x, y: J.y, w: J.w, h: 18, kind: "stone" });
-        map.rects.push({ x: J.x, y: J.y + J.h - 18, w: J.w, h: 18, kind: "stone" });
-        map.rects.push({ x: J.x + J.w - 18, y: J.y, w: 18, h: J.h, kind: "stone" });
-        map.rects.push({ x: J.x, y: J.y, w: 18, h: 65, kind: "stone" });
-        map.rects.push({ x: J.x, y: J.y + J.h - 65, w: 18, h: 65, kind: "stone" });
-        map.floors.push({ x: J.x + 18, y: J.y + 18, w: J.w - 36, h: J.h - 36, kind: "courtyard" });
+        map.flat.push({ x: jx - 260, y: jy - 560, w: 1300, h: 960 });
+        let road = [jx - 700, jy]; { const [q] = nearestOn(jx - 240, jy, -1); if (q) { map.paths.push({ w: 116, pts: [[jx - 240, jy], [q[0], q[1]]] }); const dx = q[0] - jx + 240, dy = q[1] - jy, l = Math.hypot(dx, dy) || 1, k = Math.min(l - 60, 620); road = [jx - 240 + dx / l * k, jy + dy / l * k]; } }
+        // a big compound: headquarters to the north, a courtyard with parked jeeps, the jail yard to the east
+        const kx = jx + 130, HQ = { x: kx - 20, y: jy - 470, w: 470, h: 230 }, W = { x: kx - 190, y: jy - 510, w: 1010, h: 850 }, solid = (x, y, w, h) => map.rects.push({ x, y, w, h, kind: "tsr" });
+        const J = { x: kx + 450, y: jy - 170, w: 320, h: 440, workX: kx + 590, workY: jy + 50, outX: kx + 350, outY: jy + 50, road, hq: HQ, wall: W, gate: [kx - 190, jy] };
+        solid(HQ.x, HQ.y, HQ.w, HQ.h); solid(HQ.x + 165, HQ.y + HQ.h + 62, 12, 12); solid(HQ.x + 293, HQ.y + HQ.h + 62, 12, 12);
+        solid(W.x, W.y, W.w, 14); solid(W.x, W.y + W.h - 14, W.w, 14); solid(W.x + W.w - 14, W.y, 14, W.h); solid(W.x, W.y, 14, jy - 85 - W.y); solid(W.x, jy + 85, 14, W.y + W.h - jy - 85);
+        solid(J.x, J.y, J.w, 18); solid(J.x, J.y + J.h - 18, J.w, 18); solid(J.x + J.w - 18, J.y, 18, J.h); solid(J.x, J.y, 18, 170); solid(J.x, J.y + J.h - 170, 18, 170);
+        solid(kx + 560, jy - 470, 200, 130); solid(kx - 130, jy + 200, 44, 92); solid(kx - 40, jy + 200, 44, 92); solid(kx + 60, jy + 200, 60, 110);
+        map.floors.push({ x: W.x + 14, y: W.y + 14, w: W.w - 28, h: W.h - 28, kind: "courtyard" });
         map.jail = J;
-        map.landmarks.push({ id: "jail", name: "Central Jail", ml: "സെൻട്രൽ ജയിൽ", x: J.workX, y: J.workY, r: 220 });
+        map.landmarks.push({ id: "jail", name: "Central Jail", ml: "സെൻട്രൽ ജയിൽ", x: J.workX, y: J.workY, r: 420 });
         map.labels.push([J.workX, J.y - 40, "🚔 Police & Jail"]);
-        map.trees = map.trees.filter((t) => !(t.x > jx - 240 && t.x < J.x + J.w + 40 && t.y > jy - 220 && t.y < J.y + J.h + 40));
+        map.trees = map.trees.filter((t) => !(t.x > jx - 260 && t.x < jx + 1010 && t.y > jy - 570 && t.y < jy + 400));
       }
       // Game Portals (Kalimuttam Counters): walk into any ring, press E to join with friends inside, and return here after!
       {
@@ -1735,7 +1734,7 @@
         for (const pt of map.portals || []) boxOut(pt.x - 210, pt.y - 210, pt.x + 210, pt.y + 210);
         for (const tw of map.towns) boxOut(tw.ox - 100, tw.oy - 440, tw.ox + 860, tw.oy + 440);
         if (map.zoo) boxOut(map.zoo.x - 440, map.zoo.y - 380, map.zoo.x + 440, map.zoo.y + 380);
-        if (map.jail) boxOut(map.jail.x - 260, map.jail.y - 240, map.jail.x + map.jail.w + 60, map.jail.y + map.jail.h + 60);
+        if (map.jail) boxOut(map.jail.wall.x - 70, map.jail.wall.y - 70, map.jail.wall.x + map.jail.wall.w + 70, map.jail.wall.y + map.jail.wall.h + 70);
         const groves = [];
         const ok = (x, y) => {
           if (x < coastX(y) + 230 || x > eastX(y) - 80 || y < 60 || y > H2 - 60 || block.has(key(x, y))) return false;
@@ -2265,6 +2264,9 @@
     while (t < ms - 1500) { const u = t / ms, fin = u > 0.8, n = fin ? 2 + Math.floor(r() * 2) : r() < 0.25 ? 3 : 1; for (let i = 0; i < n; i++) L.push({ t: Math.round(t + i * 130), x: (r() - 0.5) * 1100, z: (r() - 0.5) * 420, h: 620 + r() * 620, c: Math.floor(r() * 7), k: Math.floor(r() * 4), s: Math.floor(r() * 1e6) }); t += fin ? 420 + r() * 260 : 900 + r() * 1100; }
     return L;
   }
+  // where a booked auto can take you, and what it costs
+  function rideList(map) { if (map._rides) return map._rides; const T = map.thrissur, L = [], add = (icon, name, ml, x, y) => L.push({ icon, name, ml, x: Math.round(x), y: Math.round(y) }); for (const t of map.towns || []) add("🏘️", t.name, "", t.x, t.y); if (T) add("🛕", "Vadakkunnathan (Pooram ground)", "വടക്കുന്നാഥൻ", T.cx, T.cy + 1180); for (const l of map.landmarks || []) if (/^(bekal|angelo|edakkal|palakkadfort|malampuzha|athirappilly|fortkochi|munnar|alappuzha|kovalam|guruvayur|zoo|welcome)$/.test(l.id)) add("📍", l.name, l.ml || "", l.x, l.y + Math.min(l.r || 100, 300)); for (const a of map.airports || []) if (!a.navy) add("✈️", a.name, a.ml || "", a.x + 60, a.y + 60); for (const s of map.stations || []) add("🚆", s.name, s.ml || "", s.x + 760, s.y); return (map._rides = L); }
+  const rideFare = (p, d) => Math.max(8, Math.round(Math.hypot(d.x - p.x, d.y - p.y) / 1400));
   const WALK = 0.4;      // how much of running speed a walk is
   const tiredSpeed = (en) => (en == null ? 1 : en <= 0 ? 0.5 : en < 20 ? 0.72 : 1);
 
@@ -2700,7 +2702,7 @@
     MONO,
     CARROM,
     LUDO,
-    JOBS, FOODS, tiredSpeed, STRIKES, WALK, POORAM, melamBeats, vediShow, SNL,
+    JOBS, FOODS, tiredSpeed, STRIKES, WALK, rideList, rideFare, POORAM, melamBeats, vediShow, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, cleanExtras, parseExtras, botExtras, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };
