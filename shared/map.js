@@ -849,27 +849,48 @@
       map.nhAt = nhAt;
       // ---------- the railway: Manjeshwar to Parassala along the real line, with big stations ----------
       {
-        let rp = hwLine([[12.80, 74.90], [12.71, 74.905], [12.49, 74.995], [12.31, 75.085], [12.10, 75.19], [11.87, 75.375], [11.75, 75.49], [11.60, 75.585], [11.25, 75.785], [11.18, 75.845],
+        let rp = hwLine([[12.80, 74.90], [12.71, 74.905], [12.49, 74.995], [12.31, 75.085], [12.10, 75.19], [11.87, 75.397], [11.75, 75.49], [11.60, 75.585], [11.25, 75.785], [11.18, 75.845],
           [10.91, 75.925], [10.84, 76.03], [10.76, 76.27], [10.515, 76.21], [10.30, 76.335], [10.19, 76.39], [10.11, 76.35], [9.97, 76.29], [9.87, 76.49], [9.59, 76.535], [9.45, 76.555],
           [9.32, 76.61], [9.25, 76.55], [9.17, 76.505], [8.89, 76.595], [8.73, 76.72], [8.49, 76.955], [8.40, 77.08], [8.30, 77.17]], 46, "rail", 0.25, 900).pts;
+        // through Kochi the line keeps to the sea side of the metro and crosses to Kottayam below Thrippunithura
+        { const K = [[66300, 111200], [66550, 113000], [66650, 115200], [66000, 117200], [65250, 118350], [64850, 119150], [64050, 120050], [63850, 121100], [64000, 122400], [64208, 123200], [64208, 124900], [64150, 126500], [64150, 129000], [64250, 131200], [64900, 133000], [66600, 134800], [69300, 136700], [72400, 138300], [74200, 139100]], dense = []; for (let i = 0; i < K.length - 1; i++) for (let t = 0; t < 1; t += 0.05) dense.push([K[i][0] + (K[i + 1][0] - K[i][0]) * t, K[i][1] + (K[i + 1][1] - K[i][1]) * t]);
+          rp = [...rp.filter((q) => q[1] < 110400), ...smooth(dense, 6), ...rp.filter((q) => q[1] > 139700)]; }
+        const offPlots = (x, y) => { for (const [px, py, r] of [[8319, 12968, 420], [13746, 21326, 420], [73777, 158680, 420], [64379, 119085, 400], [65905, 118286, 400], [11050, 17700, 900]]) { const d = Math.hypot(x - px, y - py) || 1; if (d < r) { x = px + (x - px) * r / d; y = py + (y - py) * r / d; } } return [x, y]; };
         // keep the line off the highways (except where it crosses them)
-        const hg = new Map(); map.paths.forEach((P) => P.pts.forEach((q) => { const k = Math.floor(q[0] / 400) * 100000 + Math.floor(q[1] / 400); if (!hg.has(k)) hg.set(k, []); hg.get(k).push([q[0], q[1], P.w]); }));
-        for (let pass = 0; pass < 2; pass++) rp = rp.map(([x, y]) => { const gx = Math.floor(x / 400), gy = Math.floor(y / 400); for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const [qx, qy, w] of hg.get(ax * 100000 + ay) || []) { const d = Math.hypot(qx - x, qy - y), need = w / 2 + 160; if (d < need && d > 1) { const k = need / d; x = qx + (x - qx) * k; y = qy + (y - qy) * k; } } return [x, y]; });
+        const hg = new Map(); map.paths.forEach((P) => P.pts.forEach((q, i) => { const k = Math.floor(q[0] / 400) * 100000 + Math.floor(q[1] / 400), n = P.pts[Math.min(P.pts.length - 1, i + 1)], m = P.pts[Math.max(0, i - 1)]; if (!hg.has(k)) hg.set(k, []); hg.get(k).push([q[0], q[1], P.w, Math.atan2(n[1] - m[1], n[0] - m[0])]); }));
+        for (let pass = 0; pass < 2; pass++) rp = rp.map(([x, y]) => { const gx = Math.floor(x / 400), gy = Math.floor(y / 400); for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const [qx, qy, w] of hg.get(ax * 100000 + ay) || []) { const d = Math.hypot(qx - x, qy - y), need = w / 2 + 170; if (d < need && d > 1) { const k = need / d; x = qx + (x - qx) * k; y = qy + (y - qy) * k; } } return [x, y]; });
+        // round the Thrissur Swaraj Round and its temples
+        rp = rp.map(([x, y]) => { const dx = x - 60950, dy = y - 99682, d = Math.hypot(dx, dy) || 1, w = Math.max(0, Math.min(1, (dy / d - 0.45) / 0.35)), RR = 2440 - 440 * w; return dx < 900 && d < RR ? [60950 + dx * RR / d, 99682 + dy * RR / d] : [x, y]; });
         rp = smooth(rp, 3);
         for (let i = 1; i < rp.length; i++) if (rp[i][1] <= rp[i - 1][1]) rp[i][1] = rp[i - 1][1] + 1;
-        const STN = [["kasaragod_stn", "Kasaragod Station", "കാസർഗോഡ്", 12.49, 74.995], ["kannur_stn", "Kannur Station", "കണ്ണൂർ", 11.87, 75.375], ["kozhikode_stn", "Kozhikode Station", "കോഴിക്കോട്", 11.25, 75.785],
-          ["shoranur_stn", "Shoranur Jn", "ഷൊർണൂർ", 10.76, 76.27], ["thrissur_stn", "Thrissur Station", "തൃശ്ശൂർ", 10.515, 76.21], ["ernakulam_stn", "Ernakulam Jn", "എറണാകുളം", 9.97, 76.29],
-          ["kottayam_stn", "Kottayam Station", "കോട്ടയം", 9.59, 76.535], ["kollam_stn", "Kollam Jn", "കൊല്ലം", 8.89, 76.595], ["tvm_stn", "TVM Central", "തിരുവനന്തപുരം", 8.49, 76.955]];
-        map.stationPlan = STN.map(([id, name, ml, lat, lon]) => {
+        const STN = [["kasaragod_stn", "Kasaragod Station", "കാസർഗോഡ്", 12.49, 74.995, 420], ["kannur_stn", "Kannur Station", "കണ്ണൂർ", 11.87, 75.397], ["kozhikode_stn", "Kozhikode Station", "കോഴിക്കോട്", 11.25, 75.785],
+          ["shoranur_stn", "Shoranur Jn", "ഷൊർണൂർ", 10.76, 76.27], ["thrissur_stn", "Thrissur Station", "തൃശ്ശൂർ", 10.515, 76.21, 102620], ["ernakulam_stn", "Ernakulam Jn", "എറണാകുളം", 9.97, 76.29],
+          ["kottayam_stn", "Kottayam Station", "കോട്ടയം", 9.59, 76.535, -260], ["kollam_stn", "Kollam Jn", "കൊല്ലം", 8.89, 76.595], ["tvm_stn", "TVM Central", "തിരുവനന്തപുരം", 8.49, 76.955]];
+        map.stationPlan = STN.map(([id, name, ml, lat, lon, dy]) => {
           const [gx, gy] = geo(lat, lon); let bi = 0, bd = Infinity; rp.forEach(([x, y], i) => { const d = Math.hypot(x - gx, y - gy); if (d < bd) { bd = d; bi = i; } });
+          if (dy) { const ty = dy > 5000 ? dy : rp[bi][1] + dy; while (dy > 0 ? rp[bi][1] < ty : rp[bi][1] > ty) bi += Math.sign(dy); }
           // straighten the track through the station so the platforms run beside it
           const sx = rp[bi][0], sy = rp[bi][1];
-          for (let i = 0; i < rp.length; i++) { const dy = Math.abs(rp[i][1] - sy); if (dy < 900) { const k = dy < 520 ? 1 : 1 - (dy - 520) / 380; rp[i] = [rp[i][0] + (sx - rp[i][0]) * k, rp[i][1]]; } }
+          for (let i = 0; i < rp.length; i++) { const dy = Math.abs(rp[i][1] - sy); if (dy < 2700) { const q = Math.max(0, (dy - 820) / 1880), k = 1 - q * q * (3 - 2 * q); rp[i] = [rp[i][0] + (sx - rp[i][0]) * k, rp[i][1]]; } }
           return { id, name, ml, x: Math.round(sx), y: Math.round(sy) };
         });
-        map.railway = resample(rp, 150).map(([x, y]) => [Math.round(x), Math.round(y)]);
+        // easy curves: ease every kink out of the line, but leave the yards straight and stay off the highways
+        rp = resample(rp, 150);
+        const inYard = (y) => map.stationPlan.some((st) => Math.abs(st.y - y) < 900);
+        for (let pass = 0; pass < 7; pass++) {
+          for (let it = 0; it < 14; it++) rp = rp.map((q, i) => (i && i < rp.length - 1 && !inYard(q[1]) ? [(rp[i - 1][0] + 2 * q[0] + rp[i + 1][0]) / 4, (rp[i - 1][1] + 2 * q[1] + rp[i + 1][1]) / 4] : q));
+          if (pass < 6) rp = rp.map((q, i) => { if (!i || i === rp.length - 1 || inYard(q[1])) return q; const a = rp[i - 1], b = rp[i + 1], h = Math.atan2(b[1] - a[1], b[0] - a[0]); let [x, y] = q; const gx = Math.floor(x / 400), gy = Math.floor(y / 400);
+            for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const [qx, qy, w, ph] of hg.get(ax * 100000 + ay) || []) { if (Math.abs(Math.sin(ph - h)) > 0.72) continue; const d = Math.hypot(qx - x, qy - y), need = w / 2 + (y > 123000 && y < 131400 ? 300 : 160); if (d < need && d > 1) { const k = 1 + (need / d - 1) * 0.6; x = qx + (x - qx) * k; y = qy + (y - qy) * k; } }
+            const dx = x - 60950, dy = y - 99682, d = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, (dy / d - 0.45) / 0.35)), RR = 2440 - 440 * t; if (dx < 900 && d < RR) { x = 60950 + dx * RR / d; y = 99682 + dy * RR / d; }
+            return offPlots(x, y); });
+          rp = resample(rp, 150);
+        }
+        rp = rp.map(([x, y]) => { for (const st of map.stationPlan) { const dy = Math.abs(y - st.y); const W = st.id === "thrissur_stn" ? 520 : 1110; if (dy < 790 + W) { const q = Math.max(0, (dy - 790) / W); return [st.x + (x - st.x) * q * q * (3 - 2 * q), y]; } } return [x, y]; });
+        rp = resample(rp, 150);
+        rp = rp.map((q, i) => (i && i < rp.length - 1 ? offPlots((rp[i - 1][0] + 2 * q[0] + rp[i + 1][0]) / 4, (rp[i - 1][1] + 2 * q[1] + rp[i + 1][1]) / 4) : q));
+        map.railway = rp.map(([x, y]) => [Math.round(x), Math.round(y)]);
         // the highways bend round the station yards
-        const stOut = map.stationPlan.map((st) => [st.x + 150, st.y, 520]);
+        const stOut = map.stationPlan.map((st) => [st.x + 150, st.y, 880]);
         for (let pi = 0; pi < map.paths.length; pi++) {
           const P = map.paths[pi];
           let pts = P.pts.map(([x, y]) => { for (const [cx, cy, R] of stOut) { const d = Math.hypot(x - cx, y - cy), RR = R + P.w / 2; if (d < RR) { const k = RR / (d || 1); x = cx + (x - cx) * k; y = cy + (y - cy) * k; } } return [x, y]; });
@@ -885,7 +906,7 @@
         const mark = (pts, pad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 50)); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; for (let gx = Math.floor((x - pad) / 25); gx <= Math.floor((x + pad) / 25); gx++) for (let gy = Math.floor((y - pad) / 25); gy <= Math.floor((y + pad) / 25); gy++) if (Math.hypot(gx * 25 + 12.5 - x, gy * 25 + 12.5 - y) <= pad + 12) roadGrid.set(gx * 1000000 + gy, 1); } } };
         for (let i = roadGridN; i < map.paths.length; i++) mark(map.paths[i].pts, map.paths[i].w / 2 + 6);
         roadGridN = map.paths.length;
-        if (map.railway && !roadGridRail) { mark(map.railway, 50); roadGridRail = true; }
+        if (map.railway && !roadGridRail) { mark(map.railway, 105); roadGridRail = true; }
       };
       const onRoad = (x, y) => { if (roadGridN !== map.paths.length || roadGridRef !== map.paths || (map.railway && !roadGridRail)) buildRoadGrid(); return roadGrid.has(Math.floor(x / 25) * 1000000 + Math.floor(y / 25)); };
       map.onRoad = onRoad;
@@ -952,7 +973,7 @@
       // map.thrissur describes it for the client; map.rects carries the solid parts. ----
       {
         const V = map.landmarks.find((l) => l.id === "vadakkunnathan");
-        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1400, RW = 130, WALL = 900, WT = 26;
+        const cx = Math.round(V.x), cy = Math.round(V.y), RR = 1400, RW = 130, WALL = 1200, WT = 34;
         let ts = 4111; const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
         const T = { cx, cy, RR, RW, WALL, WT, shops: [], temples: [], elephants: [], lamps: [] };
         map.thrissur = T;
@@ -988,34 +1009,34 @@
           solid(cx - h2, cy + side * h2 - WT / 2, h2 - gap / 2, WT, "kwall"); solid(cx + gap / 2, cy + side * h2 - WT / 2, h2 - gap / 2, WT, "kwall");
           solid(cx + side * h2 - WT / 2, cy - h2 + WT / 2, WT, h2 - gap / 2 - WT / 2, "kwall"); solid(cx + side * h2 - WT / 2, cy + gap / 2, WT, h2 - gap / 2 - WT / 2, "kwall");
           // gopuram piers either side of each gate (you walk through the middle)
-          solid(cx - gap / 2 - 6, cy + side * h2 - 40, 34, 80); solid(cx + gap / 2 - 28, cy + side * h2 - 40, 34, 80);
-          solid(cx + side * h2 - 40, cy - gap / 2 - 6, 80, 34); solid(cx + side * h2 - 40, cy + gap / 2 - 28, 80, 34);
+          solid(cx - 160, cy + side * h2 - 86, 108, 172); solid(cx + 52, cy + side * h2 - 86, 108, 172);
+          solid(cx + side * h2 - 86, cy - 160, 172, 108); solid(cx + side * h2 - 86, cy + 52, 172, 108);
         }
         // nalambalam (the cloister round the shrines), open on the east and west
-        const NW = 460, NH = 380, NT = 36;
+        const NW = 660, NH = 540, NT = 50;
         solid(cx - NW / 2, cy - NH / 2, NW, NT); solid(cx - NW / 2, cy + NH / 2 - NT, NW, NT);
         solid(cx - NW / 2, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx - NW / 2, cy + 40, NT, NH / 2 - NT - 40);
         solid(cx + NW / 2 - NT, cy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(cx + NW / 2 - NT, cy + 40, NT, NH / 2 - NT - 40);
-        T.parts = { nal: [NW, NH, NT], round: [cx - 30, cy - 85], square: [cx - 30, cy + 85], kooth: [cx - 250, cy + 290, 130, 90], deepa: [cx + h2 - 90, cy], gap };
-        solid(cx - 66, cy - 121, 72, 72); solid(cx - 61, cy + 54, 62, 62);       // the two sreekovils
-        solid(cx - 315, cy + 245, 130, 90);                                   // koothambalam
-        solid(cx + h2 - 90, cy - 7, 14, 14);                                  // deepasthambham at the east gate
-        for (const [tx, ty] of [[-300, -300], [300, -300], [300, 290]]) map.trees.push({ x: cx + tx, y: cy + ty, r: 18, canopy: 120, kind: "mango" });
+        T.parts = { nal: [NW, NH, NT], round: [cx - 40, cy - 118], square: [cx - 40, cy + 118], kooth: [cx - 380, cy + 420, 210, 140], deepa: [cx + h2 - 150, cy], gap };
+        solid(cx - 90, cy - 168, 100, 100); solid(cx - 88, cy + 70, 96, 96);       // the two sreekovils
+        solid(cx - 485, cy + 350, 210, 140);                                   // koothambalam
+        solid(cx + h2 - 157, cy - 7, 14, 14);                                  // deepasthambham at the east gate
+        for (const [tx, ty] of [[-440, -430], [440, -430], [440, 420]]) map.trees.push({ x: cx + tx, y: cy + ty, r: 18, canopy: 120, kind: "mango" });
         // big shade trees on the maidan, leaving the four walkways to the gates clear
         for (let k = 0; k < 40 && map.trees.length; k++) {
-          const a = tr() * Math.PI * 2, r = 500 + tr() * (RR - RW / 2 - 580);
+          const a = tr() * Math.PI * 2, r = 720 + tr() * (RR - RW / 2 - 800);
           const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
           if (Math.abs(x - cx) < 110 || Math.abs(y - cy) < 110) continue;
-          if (y > cy + 380 && y < cy + 960 && Math.abs(x - cx) < 420) continue;    // kudamattam ground
+          if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) < 660 || y > cy + 640 && Math.abs(x - cx) < 460) continue;    // kudamattam ground
           if (map.trees.some((t) => Math.hypot(t.x - x, t.y - y) < 150)) continue;
           map.trees.push({ x: Math.round(x), y: Math.round(y), r: 18, canopy: 110, kind: tr() < 0.6 ? "mango" : "jack" });
         }
         // kudamattam: Thiruvambady (red kudas) faces Paramekkavu (green kudas) across the ground
-        for (const [row, y, face, umb] of [[0, cy + 500, 1, "#e0182a"], [1, cy + 850, -1, "#1f8a4a"]]) {
+        for (const [row, y, face, umb] of [[0, cy + 780, 1, "#e0182a"], [1, cy + 1080, -1, "#1f8a4a"]]) {
           for (let k = -3; k <= 3; k++) {
-            const x = cx + k * 96;
+            const x = cx + k * 84;
             T.elephants.push({ x, y, a: face > 0 ? Math.PI / 2 : -Math.PI / 2, umb, row });
-            solid(x - 34, y - 80, 68, 160);
+            solid(x - 24, y - 54, 48, 108);
           }
         }
         // shops all round the outside of the Round, facing in (gaps where roads leave)
@@ -1036,10 +1057,10 @@
           a += da + (16 + tr() * 18) / inner;
         }
         // Paramekkavu (east) and Thiruvambady (north) temples, each with a wall, a gopuram facing the Round and a shrine
-        for (const [id, ang, dist] of [["paramekkavu", 0, RR + 660], ["thiruvambady", -Math.PI / 2, RR + 700]]) {
-          const tx = Math.round(cx + Math.cos(ang) * dist), ty = Math.round(cy + Math.sin(ang) * dist), S2 = 300, hh = S2 / 2;
+        for (const [id, ang, dist] of [["paramekkavu", 0, RR + 515], ["thiruvambady", Math.PI, RR + 515]]) {
+          const tx = Math.round(cx + Math.cos(ang) * dist), ty = Math.round(cy + Math.sin(ang) * dist), S2 = 400, hh = S2 / 2;
           T.temples.push({ id, x: tx, y: ty, s: S2, face: ang + Math.PI });
-          const g2 = 110;
+          const g2 = 120;
           for (const side of [-1, 1]) {
             const facesX = Math.abs(Math.cos(ang)) > 0.5;
             // the wall side facing the Round gets the gate
@@ -1048,19 +1069,20 @@
             if (!facesX && side === -Math.sign(Math.sin(ang))) { solid(tx - hh, ty + side * hh - WT / 2, hh - g2 / 2, WT, "kwall"); solid(tx + g2 / 2, ty + side * hh - WT / 2, hh - g2 / 2, WT, "kwall"); }
             else solid(tx - hh, ty + side * hh - WT / 2, S2, WT, "kwall");
           }
-          solid(tx - 45, ty - 45, 90, 90);
+          solid(tx - 62, ty - 62, 124, 124);
+          for (const q of [-1, 1]) { const ox = -Math.sign(Math.round(Math.cos(ang))) * hh, oy = -Math.sign(Math.round(Math.sin(ang))) * hh, fxs = Math.abs(Math.cos(ang)) > 0.5; if (fxs) solid(tx + ox - 66, ty + q * 82 - 34, 132, 68); else solid(tx + q * 82 - 34, ty + oy - 66, 68, 132); }
           map.labels.push([tx, ty - hh - 40, id === "paramekkavu" ? "Paramekkavu" : "Thiruvambady"]);
           map.landmarks.push({ id, name: id === "paramekkavu" ? "Paramekkavu Temple" : "Thiruvambady Temple", ml: id === "paramekkavu" ? "പാറമേക്കാവ്" : "തിരുവമ്പാടി", x: tx, y: ty, r: 170 });
         }
         // places to pray (stand at the sreekovil door): the shrine faces east, you face it
         map.shrines = map.shrines || [];
-        map.shrines.push({ id: "vadakkunnathan", name: "Vadakkunnathan", ml: "വടക്കുന്നാഥൻ", x: T.parts.round[0] + 62, y: T.parts.round[1], a: Math.PI });
-        map.shrines.push({ id: "sankaranarayana", name: "Sankaranarayanan", ml: "ശങ്കരനാരായണൻ", x: T.parts.square[0] + 56, y: T.parts.square[1], a: Math.PI });
-        for (const t of T.temples) map.shrines.push({ id: t.id, name: t.id === "paramekkavu" ? "Paramekkavu Bhagavathi" : "Thiruvambady Krishnan", ml: t.id === "paramekkavu" ? "പാറമേക്കാവിലമ്മ" : "തിരുവമ്പാടി കണ്ണൻ", x: Math.round(t.x + Math.cos(t.face) * 70), y: Math.round(t.y + Math.sin(t.face) * 70), a: t.face + Math.PI });
+        map.shrines.push({ id: "vadakkunnathan", name: "Vadakkunnathan", ml: "വടക്കുന്നാഥൻ", x: T.parts.round[0] + 92, y: T.parts.round[1], a: Math.PI });
+        map.shrines.push({ id: "sankaranarayana", name: "Sankaranarayanan", ml: "ശങ്കരനാരായണൻ", x: T.parts.square[0] + 84, y: T.parts.square[1], a: Math.PI });
+        for (const t of T.temples) map.shrines.push({ id: t.id, name: t.id === "paramekkavu" ? "Paramekkavu Bhagavathi" : "Thiruvambady Krishnan", ml: t.id === "paramekkavu" ? "പാറമേക്കാവിലമ്മ" : "തിരുവമ്പാടി കണ്ണൻ", x: Math.round(t.x + Math.cos(t.face) * 96), y: Math.round(t.y + Math.sin(t.face) * 96), a: t.face + Math.PI });
         // Thrissur Round's own label moves to the road
         const rl = map.landmarks.find((l) => l.id === "round"); if (rl) { rl.y = cy - RR; rl.x = cx; }
         const lb = map.labels.find((l) => l[2] === "Thrissur Round"); if (lb) { lb[0] = cx; lb[1] = cy - RR - 60; }
-        const tk = map.landmarks.find((l) => l.id === "thekkinkadu"); if (tk) { tk.x = cx + 560; tk.y = cy + 560; tk.r = 160; }
+        const tk = map.landmarks.find((l) => l.id === "thekkinkadu"); if (tk) { tk.x = cx + 780; tk.y = cy + 780; tk.r = 160; }
         const tkl = map.labels.find((l) => l[2] === "Thekkinkadu Maidanam"); if (tkl) { tkl[0] = cx + 560; tkl[1] = cy + 480; }
       }
       // ---- famous places rebuilt properly: Palakkad Fort, Bekal Fort, St. Angelo Fort and the
@@ -1117,32 +1139,32 @@
         };
         // ---- Palakkad Fort (Tipu's fort): granite, moat all round, Hanuman temple inside ----
         {
-          const f = squareFort("palakkadfort", 900, { wallT: 36, bast: 80, gate: "w", moat: 90, stone: "granite", wallH: 120 });
+          const f = squareFort("palakkadfort", 1500, { wallT: 72, bast: 130, gate: "w", moat: 170, stone: "granite", wallH: 300 });
           if (f) {
             const { cx, cy } = f;
-            f.inner = [{ kind: "shrine", x: cx + 200, y: cy - 220, s: 90, face: Math.PI }, { kind: "office", x: cx - 150, y: cy + 230, w: 220, d: 110 }, { kind: "office", x: cx + 170, y: cy + 230, w: 180, d: 110 }];
-            solid(cx + 155, cy - 265, 90, 90); solid(cx - 260, cy + 175, 220, 110); solid(cx + 80, cy + 175, 180, 110);
-            map.shrines.push({ id: "palakkad_hanuman", name: "Hanuman Temple, Palakkad Fort", ml: "കോട്ടയിലെ ഹനുമാൻ ക്ഷേത്രം", x: cx + 200 - 85, y: cy - 220, a: 0 });
-            f.cannons = [[cx - 300, cy - 300, -2.4], [cx + 300, cy - 300, -0.8], [cx - 300, cy + 300, 2.4], [cx + 300, cy + 300, 0.8]];
-            for (let k = 0; k < 10; k++) map.trees.push({ x: cx - 330 + (k % 5) * 160, y: cy + (k < 5 ? -90 : 60) + (k % 2) * 30, r: 16, canopy: 100, kind: k % 3 ? "mango" : "jack" });
+            f.inner = [{ kind: "shrine", x: cx + 330, y: cy - 360, s: 90, face: Math.PI }, { kind: "office", x: cx - 260, y: cy + 400, w: 360, d: 170 }, { kind: "office", x: cx + 300, y: cy + 400, w: 300, d: 170 }];
+            solid(cx + 268, cy - 422, 124, 124); solid(cx - 440, cy + 315, 360, 170); solid(cx + 150, cy + 315, 300, 170);
+            map.shrines.push({ id: "palakkad_hanuman", name: "Hanuman Temple, Palakkad Fort", ml: "കോട്ടയിലെ ഹനുമാൻ ക്ഷേത്രം", x: cx + 330 - 96, y: cy - 360, a: 0 });
+            f.cannons = [[cx - 520, cy - 520, -2.4], [cx + 520, cy - 520, -0.8], [cx - 520, cy + 520, 2.4], [cx + 520, cy + 520, 0.8]];
+            for (let k = 0; k < 10; k++) map.trees.push({ x: cx - 520 + (k % 5) * 250, y: cy + (k < 5 ? -150 : 110) + (k % 2) * 50, r: 16, canopy: 100, kind: k % 3 ? "mango" : "jack" });
           }
         }
         // ---- St. Angelo Fort, Kannur: laterite, bastions and cannons facing the sea (west) ----
         {
-          const f = squareFort("angelo", 700, { wallT: 34, bast: 70, gate: "e", moat: 70, stone: "laterite", wallH: 100 });
+          { const L = map.landmarks.find((l) => l.id === "angelo"); if (L) { clear(L.x, L.y, 620); L.x = Math.round(coastX(L.y) + 330); } }      // on its headland, clear of the railway
+          const f = squareFort("angelo", 600, { wallT: 50, bast: 74, gate: "s", moat: 0, stone: "laterite", wallH: 280 });
           if (f) {
             const { cx, cy } = f;
-            f.cannons = []; for (let k = -2; k <= 2; k++) f.cannons.push([cx - 300, cy + k * 110, Math.PI]);
-            f.cannons.push([cx - 260, cy - 260, -2.4], [cx - 260, cy + 260, 2.4]);
-            f.inner = [{ kind: "office", x: cx + 120, y: cy - 180, w: 200, d: 100 }, { kind: "lighthouse", x: cx - 200, y: cy - 220 }];
-            solid(cx + 20, cy - 230, 200, 100); solid(cx - 228, cy - 248, 56, 56);
+            f.cannons = []; for (let k = -2; k <= 2; k++) f.cannons.push([cx - 225, cy + k * 90, Math.PI]);
+            f.inner = [{ kind: "office", x: cx + 90, y: cy - 150, w: 230, d: 120 }, { kind: "lighthouse", x: cx - 130, y: cy - 190 }];
+            solid(cx - 25, cy - 210, 230, 120); solid(cx - 164, cy - 224, 68, 68);
           }
         }
         // ---- Bekal Fort: a big round laterite fort with bastions all round and the tall observation tower ----
         {
           const L = map.landmarks.find((l) => l.id === "bekal");
           if (L) {
-            const cx = Math.round(L.x), cy = Math.round(L.y), R = 520, N = 14, T = 34;
+            const cx = Math.round(L.x), cy = Math.round(L.y), R = 640, N = 14, T = 64;
             clear(cx, cy, R + 200);
             const pts = []; for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
             for (let i = 0; i < N; i++) {
@@ -1153,10 +1175,10 @@
                 wallLine(x1, y1, mx, my - 60, T, "fwall"); wallLine(mx, my + 60, x2, y2, T, "fwall");
               } else wallLine(x1, y1, x2, y2, T, "fwall");
             }
-            for (const [bx, by] of pts) solid(bx - 46, by - 46, 92, 92);
-            solid(cx - 60, cy - 60, 120, 120);   // observation tower
+            for (const [bx, by] of pts) solid(bx - 70, by - 70, 140, 140);
+            solid(cx - 105, cy - 105, 210, 210);   // observation tower
             L.r = Math.max(L.r, R + 30);
-            map.sites.push({ type: "roundfort", id: "bekal", cx, cy, R, N, T, stone: "laterite", h: 100, gateA: Math.PI / N });
+            map.sites.push({ type: "roundfort", id: "bekal", cx, cy, R, N, T, stone: "laterite", h: 280, gateA: Math.PI / N });
             map.shrines.push({ id: "bekal_mukhyaprana", name: "Mukhyaprana Temple, Bekal", ml: "ബേക്കൽ മുഖ്യപ്രാണ ക്ഷേത്രം", x: cx + R + 230 - 75, y: cy - 190, a: 0 });
             map.sites.push({ type: "smalltemple", id: "bekal_temple", x: cx + R + 230, y: cy - 190, s: 90, face: Math.PI });
             solid(cx + R + 185, cy - 235, 90, 90);
@@ -1167,23 +1189,24 @@
         {
           const L = map.landmarks.find((l) => l.id === "gopuram");
           if (L) {
-            const cx = Math.round(L.x), cy = Math.round(L.y), W = 760, H = 640, T = 30, gap = 110;
-            clear(cx, cy, 700);
+            clear(L.x, L.y, 700); L.x -= 393;       // between the highway and the railway
+            const cx = Math.round(L.x), cy = Math.round(L.y), W = 760, H = 640, T = 40, gap = 140;
+            clear(cx, cy, 640);
             const hw = W / 2, hh = H / 2;
             wallLine(cx - hw, cy - hh, cx + hw, cy - hh, T, "fwall"); wallLine(cx - hw, cy + hh, cx + hw, cy + hh, T, "fwall");
             wallLine(cx - hw, cy - hh, cx - hw, cy + hh, T, "fwall");
             wallLine(cx + hw, cy - hh, cx + hw, cy - gap / 2, T, "fwall"); wallLine(cx + hw, cy + gap / 2, cx + hw, cy + hh, T, "fwall");
             // gopuram piers at the east gate
-            solid(cx + hw - 50, cy - gap / 2 - 70, 100, 70); solid(cx + hw - 50, cy + gap / 2, 100, 70);
+            solid(cx + hw - 130, cy - 253, 260, 176); solid(cx + hw - 130, cy + 77, 260, 176);
             // corridor (sheeveli pura) round the sreekovil, open on the east
             const CW = 420, CH = 340, CT = 34;
             solid(cx - CW / 2, cy - CH / 2, CW, CT); solid(cx - CW / 2, cy + CH / 2 - CT, CW, CT); solid(cx - CW / 2, cy - CH / 2, CT, CH);
             solid(cx + CW / 2 - CT, cy - CH / 2, CT, CH / 2 - 50); solid(cx + CW / 2 - CT, cy + 50, CT, CH / 2 - 50);
             solid(cx - 120, cy - 60, 150, 120);   // the sreekovil (long, for the reclining Padmanabha)
             // Padmatheertham tank in front of the gopuram
-            map.zones.push({ type: "water", shape: "rect", x: cx + hw + 160, y: cy - 150, w: 300, h: 300 });
-            L.x = cx + hw; L.y = cy; L.r = 260;
-            map.sites.push({ type: "padmanabha", id: "padmanabha", cx, cy, W, H, T, gap, CW, CH, CT, tank: [cx + hw + 160, cy - 150, 300, 300] });
+            map.zones.push({ type: "water", shape: "rect", x: cx + hw + 160, y: cy - 160, w: 225, h: 320 });
+            L.x = cx + hw + 200; L.y = cy; L.r = 300;
+            map.sites.push({ type: "padmanabha", id: "padmanabha", cx, cy, W, H, T, gap, CW, CH, CT, tank: [cx + hw + 160, cy - 160, 225, 320], h: 170 });
             map.shrines.push({ id: "padmanabha", name: "Sree Padmanabhaswamy", ml: "ശ്രീ പത്മനാഭസ്വാമി", x: cx + 75, y: cy, a: Math.PI });
           }
         }
@@ -1211,42 +1234,42 @@
             relabel("Fort Kochi", fx, y0 - 470);
             L.x = fx; L.y = y0; L.r = 460;
             for (let k = 0; k < 5; k++) map.props.push({ kind: "cheenavala", x: cxs + 46, y: y0 - 380 + k * 190 });
-            map.sites.push({ type: "church", id: "stfrancis", x: fx + 60, y: y0 - 230, w: 170, d: 96, face: Math.PI });
-            solid(fx + 60 - 85, y0 - 230 - 48, 170, 96);
-            map.labels.push([fx + 60, y0 - 320, "St. Francis Church"]);
+            map.sites.push({ type: "church", id: "stfrancis", x: fx + 60, y: y0 - 270, w: 330, d: 180, face: Math.PI });
+            solid(fx + 60 - 172, y0 - 270 - 96, 344, 192);
+            map.labels.push([fx + 60, y0 - 400, "St. Francis Church"]);
             [[fx - 60, y0 - 20], [fx - 60, y0 + 150], [fx + 170, y0 + 10], [fx + 170, y0 + 190], [fx - 60, y0 + 320], [fx + 170, y0 + 360]].forEach(([x, y], i) => solid(x - 60, y - 55, 120, 110, "home", { face: -1, fl: 2, roof: "tile", col: COLS[i % COLS.length] }));
             // Mattancherry Palace (the Dutch Palace): a nalukettu round a courtyard, entrance on the west
-            const px = fx + 640, py = y0 + 120, S = 280, T = 54;
+            const px = fx + 760, py = y0 + 120, S = 520, T = 100;
             map.sites.push({ type: "palace", id: "mattancherry", x: px, y: py, s: S, t: T });
             solid(px - S / 2, py - S / 2, S, T); solid(px - S / 2, py + S / 2 - T, S, T); solid(px + S / 2 - T, py - S / 2 + T, T, S - 2 * T);
             solid(px - S / 2, py - S / 2 + T, T, S / 2 - T - 40); solid(px - S / 2, py + 40, T, S / 2 - T - 40);
             map.landmarks.push({ id: "mattancherry", name: "Mattancherry Palace", ml: "മട്ടാഞ്ചേരി കൊട്ടാരം", x: px, y: py, r: 200 });
             map.labels.push([px, py - S / 2 - 40, "Mattancherry Palace"]);
-            map.shrines.push({ id: "pazhayannur", name: "Pazhayannur Bhagavathi (palace temple)", ml: "പഴയന്നൂർ ഭഗവതി", x: px + 40, y: py, a: Math.PI });
+            map.shrines.push({ id: "pazhayannur", name: "Pazhayannur Bhagavathi (palace temple)", ml: "പഴയന്നൂർ ഭഗവതി", x: px + 60, y: py, a: Math.PI });
           }
         }
         // -- Guruvayur: north-west of Thrissur --
         {
-          const T0 = map.thrissur, gx = map.guruvayurAt[0], gy = map.guruvayurAt[1], W = 620, WT = 26, gap = 130, h2 = W / 2;
-          clear(gx, gy, 760);
+          const T0 = map.thrissur, gx = map.guruvayurAt[0], gy = map.guruvayurAt[1], W = 1000, WT = 34, gap = 130, h2 = W / 2;
+          clear(gx, gy, 960);
           for (const side of [-1, 1]) {
             solid(gx - h2, gy + side * h2 - WT / 2, W, WT, "kwall");
             solid(gx + side * h2 - WT / 2, gy - h2 + WT / 2, WT, h2 - gap / 2 - WT / 2, "kwall"); solid(gx + side * h2 - WT / 2, gy + gap / 2, WT, h2 - gap / 2 - WT / 2, "kwall");
-            solid(gx + side * h2 - 40, gy - gap / 2 - 6, 80, 34); solid(gx + side * h2 - 40, gy + gap / 2 - 28, 80, 34);
+            solid(gx + side * h2 - 86, gy - 160, 172, 108); solid(gx + side * h2 - 86, gy + 52, 172, 108);
           }
-          const NW = 360, NH = 300, NT = 36;
+          const NW = 540, NH = 460, NT = 50;
           solid(gx - NW / 2, gy - NH / 2, NW, NT); solid(gx - NW / 2, gy + NH / 2 - NT, NW, NT);
           for (const sx of [-1, 1]) { solid(gx + sx * (NW / 2 - NT / 2) - NT / 2, gy - NH / 2 + NT, NT, NH / 2 - NT - 40); solid(gx + sx * (NW / 2 - NT / 2) - NT / 2, gy + 40, NT, NH / 2 - NT - 40); }
-          solid(gx - 45, gy - 45, 90, 90);                    // sreekovil
-          solid(gx + h2 - 110, gy - 8, 16, 16);               // golden flagstaff
-          solid(gx + h2 - 70, gy - 8, 16, 16);                // deepasthambham
+          solid(gx - 76, gy - 76, 152, 152);                    // sreekovil
+          solid(gx + h2 - 180, gy - 10, 20, 20);               // golden flagstaff
+          solid(gx + h2 - 120, gy - 8, 16, 16);                // deepasthambham
           map.zones.push({ type: "water", shape: "rect", x: gx - 220, y: gy - h2 - 330, w: 440, h: 260 });   // Rudratheertham
-          const elephants = []; for (let k = 0; k < 5; k++) { const ex = gx + h2 + 170 + k * 130, ey = gy + 230; elephants.push({ x: ex, y: ey, a: -Math.PI / 2 }); solid(ex - 34, ey - 80, 68, 160); }
+          const elephants = []; for (let k = 0; k < 5; k++) { const ex = gx + h2 + 180 + k * 110, ey = gy + 230; elephants.push({ x: ex, y: ey, a: -Math.PI / 2 }); solid(ex - 24, ey - 54, 48, 108); }
           map.sites.push({ type: "guruvayur", id: "guruvayur", cx: gx, cy: gy, W, WT, gap, nal: [NW, NH, NT], elephants, tank: [gx - 220, gy - h2 - 330, 440, 260] });
           { const [q] = nearestOn(gx + h2 + 60, gy, -1); if (q) map.paths.push({ w: 64, pts: [[gx + h2 + 40, gy], [Math.round((gx + h2 + 40 + q[0]) / 2), Math.round((gy + q[1]) / 2 + 120)], [q[0], q[1]]] }); }
           map.landmarks.push({ id: "guruvayur", name: "Guruvayur Temple", ml: "ഗുരുവായൂർ ക്ഷേത്രം", x: gx, y: gy, r: 340 });
           map.labels.push([gx, gy - h2 - 380, "Guruvayur"]);
-          map.shrines.push({ id: "guruvayurappan", name: "Guruvayurappan", ml: "ഗുരുവായൂരപ്പൻ", x: gx + 85, y: gy, a: Math.PI });
+          map.shrines.push({ id: "guruvayurappan", name: "Guruvayurappan", ml: "ഗുരുവായൂരപ്പൻ", x: gx + 100, y: gy, a: Math.PI });
         }
         // -- Kovalam: the crescent beach with the lighthouse on its rocks --
         {
@@ -1257,9 +1280,9 @@
             clear(kx, y0, 620);
             relabel("Kovalam Beach", kx, y0 - 480);
             L.x = kx; L.y = y0; L.r = 420;
-            const lh = [cxs + 70, y0 - 360];
-            solid(lh[0] - 36, lh[1] - 36, 72, 72);
-            for (const [ox, oy, w, h] of [[-70, 30, 70, 60], [40, -60, 90, 70], [-30, -90, 60, 50], [60, 50, 70, 60]]) solid(lh[0] + ox - w / 2, lh[1] + oy - h / 2, w, h, "rock");
+            const lh = [cxs + 130, y0 - 420];
+            solid(lh[0] - 84, lh[1] - 84, 168, 168);
+            for (const [ox, oy, w, h] of [[-120, 60, 90, 80], [70, -120, 120, 80], [-60, -130, 90, 70], [120, 80, 90, 70]]) solid(lh[0] + ox - w / 2, lh[1] + oy - h / 2, w, h, "rock");
             const shacks = []; for (let k = 0; k < 6; k++) { const sy = y0 - 230 + k * 110, sx = cxs + 330; shacks.push([sx, sy]); solid(sx - 36, sy - 30, 72, 60); }
             const umbrellas = []; for (let k = 0; k < 9; k++) umbrellas.push([cxs + 80 + (k % 2) * 46, y0 - 220 + k * 60, k]);
             const boats = [[cxs + 40, y0 + 330, 0.3], [cxs + 60, y0 + 420, -0.2], [cxs + 30, y0 + 250, 0.1]];
@@ -1275,7 +1298,7 @@
             clear(mx, my, 900);
             const DW = 1300, dy = my - 120;
             map.zones.push({ type: "water", shape: "rect", x: mx - DW / 2 - 50, y: dy - 760, w: DW + 100, h: 740 });
-            solid(mx - DW / 2, dy - 24, DW, 48);
+            solid(mx - DW / 2, dy - 60, DW, 120);
             for (const s2 of [-1, 1]) solid(mx + s2 * (DW / 2 + 40) - 40, dy - 60, 80, 120, "rock");
             const beds = [], fountains = [[mx, my + 230], [mx - 300, my + 330], [mx + 300, my + 330]];
             for (let k = 0; k < 10; k++) beds.push([mx - 450 + (k % 5) * 225, my + 120 + Math.floor(k / 5) * 330]);
@@ -1289,7 +1312,7 @@
       // tag each fort wall with its stone and height for the client
       for (const st of map.sites || []) {
         const c = [st.cx ?? st.x, st.cy ?? st.y], R = (st.S || st.R * 2 || st.W || 400) + 200;
-        for (const r of map.rects) if (r.kind === "fwall" && !r.st && Math.hypot(r.x + r.w / 2 - c[0], r.y + r.h / 2 - c[1]) < R) { r.st = st.stone || "granite"; r.h = st.h || 100; }
+        for (const r of map.rects) if (r.kind === "fwall" && !r.st && Math.hypot(r.x + r.w / 2 - c[0], r.y + r.h / 2 - c[1]) < R) { r.st = st.stone || "granite"; r.ht = st.h || 100; }
       }
       // keep town squares clear of trees
       map.trees = map.trees.filter((t) => !map.towns.some((tw) => t.x > tw.x - 520 && t.x < tw.x + 520 && t.y > tw.y - 480 && t.y < tw.y + 480));
@@ -1427,12 +1450,24 @@
       // Kerala Railway Line + Stations, Highway Petrol Pumps, and Buyable Tharavadu Houses
       {
         // (the line itself was laid with the highways)
+        // smaller roads that ran through a yard go round it
+        for (let pi = map.highways; pi < map.paths.length; pi++) { const P = map.paths[pi]; let hit = false; let pts = P.pts.map(([x, y]) => { for (const st of map.stationPlan) { const cx = st.x + 150, d = Math.hypot(x - cx, y - st.y), RR = 850 + P.w / 2; if (d < RR) { hit = true; let k = Math.sqrt(Math.max(0, RR * RR - (y - st.y) ** 2)); return [cx + (x < cx - 460 ? -k : k), y]; } } return [x, y]; }); if (hit) P.pts = resample(smooth(pts, 2), 110).map(([x, y]) => [Math.round(x), Math.round(y)]); }
+        roadGridRef = null;
+        const BIGSTN = new Set(["kozhikode_stn", "shoranur_stn", "ernakulam_stn", "thrissur_stn"]);
         map.stations = map.stationPlan.map(({ id, name, ml, x, y }) => {
-          map.flat.push({ x: x - 220, y: y - 480, w: 620, h: 960 });
-          map.rects.push({ x: x + 158, y: y - 180, w: 200, h: 360, kind: "tsr", stn: id });
-          map.labels.push([x + 100, y - 520, `🚆 ${name}`]);
-          return { id, name, ml, x, y };
+          map.flat.push({ x: x - 620, y: y - 860, w: 1420, h: 1720 });
+          const big = BIGSTN.has(id), W0 = big ? 520 : 276, wall = (a, b, w, h) => map.rects.push({ x: Math.round(x + a), y: Math.round(y + b), w, h, kind: "tsr", stn: id });
+          wall(290, -470, 250, 318); wall(290, 152, 250, 318);                             // the two wings of the building, the booking hall between them
+          wall(280, -760, 14, 300); wall(280, 460, 14, 300); wall(-W0 - 14, -760, 14, 1520);     // fences
+          for (const v of [-760, 746]) { wall(-W0 - 14, v, W0 - 90, 14); wall(108, v, 172, 14); }
+          wall(200, -480, 60, 310); wall(-260, -480, 60, 310);                                     // under the foot bridge stairs
+          if (big) wall(-440, -700, 100, 1400);                                                  // the rake standing on the third line
+          map.stores.push({ id: map.stores.length, kind: "station", sk: map.stationPlan.findIndex((q) => q.id === id), name, ml, x: Math.round(x + 455), y: Math.round(y + 96) });
+          map.labels.push([x + 100, y - 820, `🚆 ${name}`]);
+          return { id, name, ml, x, y, big };
         });
+        // the approach road from each forecourt to the nearest road on that side
+        for (const st of map.stations) { let b = null, bd = 9e6; map.paths.forEach((P) => P.pts.forEach((q) => { if (q[0] < st.x + 830) return; const d = (q[0] - st.x - 795) ** 2 + (q[1] - st.y) ** 2; if (d < bd) { bd = d; b = q; } })); if (b) map.paths.push({ w: 84, pts: resample([[st.x + 720, st.y], [st.x + 795, st.y], [Math.round((st.x + 795 + b[0]) / 2), Math.round(st.y + (b[1] - st.y) * 0.35)], [b[0], b[1]]], 110).map(([x, y]) => [Math.round(x), Math.round(y)]) }); }
         const pumpAt = [];
         for (let pi = 0; pi < map.highways; pi++) { const P = map.paths[pi].pts, every = pi === 0 ? 260 : 170; for (let i = Math.floor(every / 2); i < P.length - 20; i += every) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, off = map.paths[pi].w / 2 + 110; pumpAt.push([Math.round(a[0] - (b[1] - a[1]) / l * off), Math.round(a[1] + (b[0] - a[0]) / l * off)]); } }
         map.pumps = pumpAt.filter(([x, y]) => !blocked2(x, y, 10) || true).map(([x, y], i) => {
@@ -1459,7 +1494,7 @@
           for (let px = x; px <= x + w; px += Math.max(20, w / 4)) for (let py = y; py <= y + h; py += Math.max(20, h / 4)) {
             if (blocked2(px, py, 26) || lmBlock(px, py) || heightAt(map, px, py) > 25) return false;
             if (map.inAir && map.inAir(px, py, 60)) return false;
-            if ((map.stations || []).some((st) => px > st.x - 260 && px < st.x + 460 && Math.abs(st.y - py) < 520)) return false;
+            if ((map.stations || []).some((st) => px > st.x - 580 && px < st.x + 800 && Math.abs(st.y - py) < 860)) return false;
             if ((map.pumps || []).some((pm) => Math.hypot(pm.x - px, pm.y - py) < 240)) return false;
             if ((map.portals || []).some((pt) => Math.hypot(pt.x - px, pt.y - py) < 200)) return false;
             if (map.zoo && Math.abs(map.zoo.x - px) < 430 && Math.abs(map.zoo.y - py) < 370) return false;
@@ -1509,6 +1544,29 @@
         map.trees = map.trees.filter((tr) => !added.some((r) => tr.x > r.x - 40 && tr.x < r.x + r.w + 40 && tr.y > r.y - 40 && tr.y < r.y + r.h + 40));
         map.signs = SHOPS;
       }
+      // ---- Kochi Metro: a viaduct over the highway from Aluva by Edappally to Thrippunithura, with
+      // elevated stations. Stairs and escalators climb from the pavement on both sides. ----
+      {
+        const A = map.paths[1].pts, B = map.paths[0].pts, jn = A[0]; let bi = 0, bd = 1e18; B.forEach((q, i) => { const d = (q[0] - jn[0]) ** 2 + (q[1] - jn[1]) ** 2; if (d < bd) { bd = d; bi = i; } });
+        let raw = [...A.slice(1, 84).reverse(), ...B.slice(bi + 1, bi + 92)]; for (let k = 0; k < 3; k++) raw = raw.map((q, i) => (i && i < raw.length - 1 ? [(raw[i - 1][0] + q[0] * 2 + raw[i + 1][0]) / 4, (raw[i - 1][1] + q[1] * 2 + raw[i + 1][1]) / 4] : q));
+        const pts = resample(raw, 40), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        const M = { pts, cum, L: cum[cum.length - 1], H: 330, stations: [] }; map.metro = M;
+        const NM = [["Aluva", "ആലുവ"], ["Kalamassery", "കളമശ്ശേരി"], ["CUSAT", "കുസാറ്റ്"], ["Edappally", "ഇടപ്പള്ളി"], ["Palarivattom", "പാലാരിവട്ടം"], ["Kaloor", "കലൂർ"], ["MG Road", "എം.ജി. റോഡ്"], ["Ernakulam South", "എറണാകുളം സൗത്ത്"], ["Vyttila", "വൈറ്റില"], ["Thrippunithura", "തൃപ്പൂണിത്തുറ"]];
+        const railNear = [...map.railway.filter(([, y]) => y > 112000 && y < 132000), ...map.stations.filter((q) => q.id === "ernakulam_stn").flatMap((q) => [[q.x + 1000, q.y], [q.x + 1100, q.y], [q.x + 1200, q.y]])], clash = (at) => { const p = metroAt(M, at), a = metroAt(M, at - 380), b = metroAt(M, at + 380), h = Math.atan2(b.y - a.y, b.x - a.x), c = Math.cos(h), n = Math.sin(h); return railNear.some(([x, y]) => Math.abs((x - p.x) * c + (y - p.y) * n) < 740 && Math.abs((x - p.x) * n - (y - p.y) * c) < 345); };
+        NM.forEach(([name, ml], k) => { const at0 = 700 + (M.L - 1400) * k / (NM.length - 1); let at = at0; for (let o = 0; o < 900; o += 50) { const c = [at0 + o, at0 - o].find((v) => v > 660 && v < M.L - 660 && !clash(v)); if (c != null) { at = c; break; } } const q = metroAt(M, at), q1 = metroAt(M, at - 380), q2 = metroAt(M, at + 380); M.stations.push({ id: "metro" + k, k, name, ml, s: at, x: Math.round(q.x), y: Math.round(q.y), h: Math.atan2(q2.y - q1.y, q2.x - q1.x) }); });
+        for (const S of M.stations) {
+          const c = Math.cos(S.h), n = Math.sin(S.h), loc = (x, y) => [(x - S.x) * c + (y - S.y) * n, (x - S.x) * n - (y - S.y) * c], wld = (u, v) => [S.x + u * c + v * n, S.y + u * n - v * c]; S.c = c; S.n = n;
+          map.rects = map.rects.filter((r) => { if (!["bldg", "home", "house", "tsr", "cwall"].includes(r.kind)) return true; const [u, v] = loc(r.x + r.w / 2, r.y + r.h / 2), e = Math.max(r.w, r.h) * 0.6; return Math.abs(u) > 660 + e || Math.abs(v) > 262 + e; });
+          map.trees = map.trees.filter((t) => { const [u, v] = loc(t.x, t.y); return Math.abs(u) > 700 || Math.abs(v) > 290; });
+          for (const sv of [-1, 1]) for (const su of [-1, 1]) for (let u = 40; u <= 520; u += 40) { const [x, y] = wld(su * u, sv * 202); map.rects.push({ x: Math.round(x - 26), y: Math.round(y - 26), w: 52, h: 52, kind: "tsr" }); }
+          for (const su of [-300, 0, 300]) for (const sv of [-1, 1]) { const [x, y] = wld(su, sv * 124); map.rects.push({ x: Math.round(x - 13), y: Math.round(y - 13), w: 26, h: 26, kind: "tsr" }); }      // columns of the station
+          for (const su of [-1, 1]) for (const sv of [-1, 1]) { const [x, y] = wld(su * 650, sv * 268); map.rects.push({ x: Math.round(x - 26), y: Math.round(y - 26), w: 52, h: 52, kind: "tsr" }); }   // ticket kiosks
+          for (const sv of [-1, 1]) { const [x, y] = wld(636, sv * 214); map.stores.push({ id: map.stores.length, kind: "metro", mk: S.k, name: S.name + " Metro", ml: S.ml, x: Math.round(x), y: Math.round(y) }); const [x2, y2] = wld(-636, sv * 214); map.stores.push({ id: map.stores.length, kind: "metro", mk: S.k, name: S.name + " Metro", ml: S.ml, x: Math.round(x2), y: Math.round(y2) }); }
+          map.labels.push([S.x, S.y - 60, `Ⓜ️ ${name(S)}`]); map.flat.push({ x: S.x - 760, y: S.y - 760, w: 1520, h: 1520 });
+        }
+        for (let q = 0; q < M.L; q += 300) { const p = metroAt(M, q); map.flat.push({ x: p.x - 150, y: p.y - 150, w: 300, h: 300 }); if (!M.stations.some((S) => Math.abs(S.s - q) < 470)) map.rects.push({ x: Math.round(p.x - 10), y: Math.round(p.y - 10), w: 20, h: 20, kind: "tsr", pillar: 1 }); }
+        function name(S) { return S.name + " Metro"; }
+      }
       // ---- the countryside off the highways: village churches, mosques and temples, wide paddy
       // fields with a few palms on the bunds, and rubber plantations in the eastern midlands ----
       {
@@ -1521,12 +1579,12 @@
             const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sd = cr() < 0.5 ? -1 : 1;
             const nx = -(b[1] - a[1]) / l * sd, ny = (b[0] - a[0]) / l * sd;
             const type = TYPES[n % 3];
-            const spot = placeFree(a[0] + nx * 520, a[1] + ny * 520, 300, 300, 30, 600);
+            const spot = placeFree(a[0] + nx * 520, a[1] + ny * 520, 330, 330, 30, 600);
             if (!spot) continue;
             n++;
             const [x, y] = spot, face = Math.atan2(-ny, -nx);      // facing the road
-            if (type === "smalltemple") { map.sites.push({ type, id: "vt" + n, x, y, s: 70, face }); map.rects.push({ x: x - 40, y: y - 40, w: 80, h: 80, kind: "tsr" }); }
-            else { map.sites.push({ type, id: type + n, x, y, face }); map.rects.push({ x: x - 70, y: y - 55, w: 140, h: 110, kind: "tsr" }); }
+            if (type === "smalltemple") { map.sites.push({ type, id: "vt" + n, x, y, s: 70, face }); map.rects.push({ x: x - 56, y: y - 56, w: 112, h: 112, kind: "tsr" }); }
+            else { map.sites.push({ type, id: type + n, x, y, face }); const t = Math.abs(Math.cos(face)) * 125 + Math.abs(Math.sin(face)) * 105, u = Math.abs(Math.sin(face)) * 125 + Math.abs(Math.cos(face)) * 105; map.rects.push({ x: Math.round(x - t), y: Math.round(y - u), w: Math.round(t * 2), h: Math.round(u * 2), kind: "tsr" }); }
             map.flat.push({ x: x - 170, y: y - 170, w: 340, h: 340 });
             map.trees = map.trees.filter((t) => Math.hypot(t.x - x, t.y - y) > 180);
           }
@@ -1623,6 +1681,10 @@
             const [cx, cy] = spot, x = cx - PW / 2, y = cy - PH / 2;
             // the gate faces the road: pick the wall side nearest it
             const gs = kept ? fx[2] : Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "W" : "E") : (ny > 0 ? "N" : "S");
+            // whatever stood on this land makes way
+            const onPlot = (r) => r.x < x + PW + 8 && r.x + r.w > x - 8 && r.y < y + PH + 8 && r.y + r.h > y - 8;
+            map.sites = map.sites.filter((q) => !(["vchurch", "mosque", "smalltemple"].includes(q.type) && map.rects.some((r) => r.kind === "tsr" && onPlot(r) && q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h)));
+            map.rects = map.rects.filter((r) => !(onPlot(r) && ["bldg", "home", "house", "tsr"].includes(r.kind)));
             const wall = (wx, wy, ww, wh) => map.rects.push({ x: Math.round(wx), y: Math.round(wy), w: Math.round(ww), h: Math.round(wh), kind: "cwall" });
             const G = 70;
             if (gs === "N") { wall(x, y, PW / 2 - G / 2, WT); wall(x + PW / 2 + G / 2, y, PW / 2 - G / 2, WT); } else wall(x, y, PW, WT);
@@ -1661,7 +1723,8 @@
         for (const r of map.roads) boxOut(r.x - 40, r.y - 40, r.x + r.w + 40, r.y + r.h + 40);
         for (const f of map.floors) if (!f.pts) boxOut(f.x - 30, f.y - 30, f.x + f.w + 30, f.y + f.h + 30);
         for (const ap of map.airports || []) boxOut(ap.box.x0 - 60, ap.box.y0 - 60, ap.box.x1 + 60, ap.box.y1 + 60);
-        for (const st of map.stations || []) boxOut(st.x - 280, st.y - 540, st.x + 480, st.y + 540);
+        for (const st of map.stations || []) boxOut(st.x - 640, st.y - 880, st.x + 820, st.y + 880);
+        if (map.metro) { markLine(map.metro.pts, 90); for (const S of map.metro.stations) boxOut(S.x - 640, S.y - 640, S.x + 640, S.y + 640); }
         for (const pm of map.pumps || []) boxOut(pm.x - 240, pm.y - 240, pm.x + 240, pm.y + 240);
         for (const pt of map.portals || []) boxOut(pt.x - 210, pt.y - 210, pt.x + 210, pt.y + 210);
         for (const tw of map.towns) boxOut(tw.ox - 100, tw.oy - 440, tw.ox + 860, tw.oy + 440);
@@ -1979,7 +2042,7 @@
   function step(map, x, y, mx, my, dt, speedMul = 1) {
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
-    let sp = C.SPEED * speedFactor(map, x, y) * speedMul;
+    let sp = C.SPEED * (map.adventure ? 0.86 : 1) * speedFactor(map, x, y) * speedMul;
     if (map.hills && (mx || my)) {
       // slower climbing uphill, a little quicker going down
       const h0 = heightAt(map, x, y), h1 = heightAt(map, x + mx * 12, y + my * 12);
@@ -2056,9 +2119,11 @@
       st.y = clamp(ny, v.r, map.world.h - v.r);
       return false;
     }
-    const pos = resolveCircle(map, nx, ny, v.r);
+    const VR = map.adventure && !v.air ? v.r * 0.72 : v.r, VL = map.adventure ? (v.len || 0) * 0.66 : 0;
+    const pos = resolveCircle(map, nx, ny, VR);
     // the nose and tail of a long vehicle don't go through walls either
-    if (map.adventure && v.len) for (const e of [v.len, -v.len]) { const ex = pos.x + fx * e, ey = pos.y + fy * e, q = resolveCircle(map, ex, ey, v.r * 0.85); pos.x += q.x - ex; pos.y += q.y - ey; }
+    if (VL) for (const e of [VL, -VL]) { const ex = pos.x + fx * e, ey = pos.y + fy * e, q = resolveCircle(map, ex, ey, VR * 0.85); pos.x += q.x - ex; pos.y += q.y - ey; }
+    if (map.metro && !v.air) { const k = yardAt(map, pos.x, pos.y); if (k >= 0) { const S = map.stations[k]; if (inYard(S, pos.x - S.x, pos.y - S.y) && !inYard(S, st.x - S.x, st.y - S.y)) { pos.x = st.x; pos.y = st.y; } } }   // no driving onto the platforms
     const hit = Math.hypot(pos.x - nx, pos.y - ny) > 0.5;
     if (hit) { st.s *= 0.55; st.vx *= 0.55; st.vy *= 0.55; }
     st.x = pos.x; st.y = pos.y;
@@ -2386,7 +2451,116 @@
     o.x += ap.rx; o.y += ap.y; return o;
   }
 
+  // ---- Kochi Metro: positions, the timetable and walking on the upper level ----
+  function metroAt(M, s) {
+    const C = M.cum; s = Math.max(0, Math.min(M.L, s)); let lo = 0, hi = C.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (C[m] <= s) lo = m; else hi = m; }
+    const a = M.pts[lo], b = M.pts[hi], t = (s - C[lo]) / (C[hi] - C[lo] || 1); return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  }
+  const METRO = { N: 5, DWELL: 15, TURN: 12, SPEED: 480, ACC: 110, CAR: 250, CARS: 3, OUT: 460 };
+  // the Kerala Express: stops at all stations, runs out past the last one to turn round
+  const RAIL = { N: 8, DWELL: 22, TURN: 14, SPEED: 1000, ACC: 85, OUT: 0, TR: 60, SC: 1.25, LEN: 1540, P1: 106, P2: 276, PH: 38, HALF: 760, GATE: 330, DECK: 236 };
+  const hop = (D, v, a) => (D > v * v / a ? D / v + v / a : 2 * Math.sqrt(D / a));
+  const hopAt = (D, v, a, t) => { const T = hop(D, v, a), tu = Math.min(v / a, T / 2); t = Math.max(0, Math.min(T, t)); if (t < tu) return a * t * t / 2; if (t > T - tu) return D - a * (T - t) * (T - t) / 2; return a * tu * tu / 2 + a * tu * (t - tu); };
+  // M: { stations: [{ s }] }; O: METRO or RAIL. The whole timetable of one round trip
+  function linePlan(M, O) {
+    if (M.plan) return M.plan;
+    const S = M.stations, seg = []; let t = 0; const put = (d, o) => { seg.push({ t0: t, d, ...o }); t += d; };
+    for (const dir of [1, -1]) {
+      const ks = S.map((_, k) => k); if (dir < 0) ks.reverse();
+      ks.forEach((k, i) => { if (S[k].stop !== false) put(O.DWELL, { a: k, b: k, dir, at: k }); else put(O.TURN / 2, { a: k, b: k, dir, turn: 1 }); if (i < ks.length - 1) put(hop(Math.abs(S[ks[i + 1]].s - S[k].s), O.SPEED, O.ACC), { a: k, b: ks[i + 1], dir }); });
+      const e = ks[ks.length - 1]; put(O.TURN, { a: e, b: e, dir, turn: 1, out: O.OUT });
+    }
+    Object.defineProperty(M, "plan", { value: { seg, T: t }, enumerable: false }); return M.plan;
+  }
+  // train i at a moment: the middle of the train along the line (s), its direction, the station it stands at
+  function linePose(M, O, i, sec) {
+    const P = linePlan(M, O), t = (((sec + i * P.T / O.N) % P.T) + P.T) % P.T; let lo = 0, hi = P.seg.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P.seg[m].t0 <= t) lo = m; else hi = m - 1; }
+    const g = P.seg[lo], S = M.stations, q = t - g.t0, u = q / g.d;
+    if (g.at != null) return { s: S[g.a].s, dir: g.dir, at: g.at, left: g.d - q, next: g.at, side: g.dir, v: 0 };
+    if (g.turn) return { s: S[g.a].s + g.dir * (g.out || 0) * Math.sin(u * Math.PI), dir: g.dir, at: -1, left: 0, next: g.a, side: g.out ? g.dir * Math.cos(u * Math.PI) : g.dir * (u < 0.5 || !g.d ? 1 : -1), v: g.out ? 120 : 0, turn: 1 };
+    const D = Math.abs(S[g.b].s - S[g.a].s), x = hopAt(D, O.SPEED, O.ACC, q), v = Math.min(O.SPEED, O.ACC * q, O.ACC * Math.max(0, g.d - q)); let nx = g.b; if (S[nx].stop === false) nx = -1;
+    return { s: S[g.a].s + g.dir * x, dir: g.dir, at: -1, left: g.d - q, next: nx, side: g.dir, v };
+  }
+  function lineEta(M, O, k, dir, sec) {
+    const P = linePlan(M, O), g = P.seg.find((q) => q.at === k && q.dir === dir); let best = 1e9; if (!g) return best;
+    for (let i = 0; i < O.N; i++) { const t = (((sec + i * P.T / O.N) % P.T) + P.T) % P.T; let w = g.t0 - t; if (w <= 0 && w > -g.d + 1) return 0; if (w <= 0) w += P.T; best = Math.min(best, w); } return best;
+  }
+  const metroPose = (M, i, sec) => linePose(M, METRO, i, sec), metroEta = (M, k, dir, sec) => lineEta(M, METRO, k, dir, sec);
+  // the railway as such a line: pts/cum from map.railway, stations by nearest point, and the turning places
+  function railLine(map) {
+    if (map._rail) return map._rail;
+    const pts = map.railway, cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const sAt = (st) => { let b = 0, bd = 1e18; for (let i = 0; i < pts.length - 1; i++) { const ax = pts[i][0], ay = pts[i][1], bx = pts[i + 1][0] - ax, by = pts[i + 1][1] - ay, L2 = bx * bx + by * by || 1, t = Math.max(0, Math.min(1, ((st.x - ax) * bx + (st.y - ay) * by) / L2)), d = (ax + bx * t - st.x) ** 2 + (ay + by * t - st.y) ** 2; if (d < bd) { bd = d; b = cum[i] + Math.sqrt(L2) * t; } } return b; };
+    const L = cum[cum.length - 1], S = map.stations.map((st) => ({ s: sAt(st) })), n = S.length;
+    const M = { pts, cum, L, stations: [{ s: Math.max(900, S[0].s - 7000), stop: false }, ...S, { s: Math.min(L - 900, S[n - 1].s + 7000), stop: false }] };
+    Object.defineProperty(map, "_rail", { value: M, enumerable: false }); return M;
+  }
+  // station numbers here count from 0 as in map.stations
+  const railPose = (map, i, sec) => { const p = linePose(railLine(map), RAIL, i, sec); if (p.at >= 0) p.at--; p.next = Math.max(0, Math.min(map.stations.length - 1, p.next - 1)); return p; };
+  const railEta = (map, k, dir, sec) => lineEta(railLine(map), RAIL, k + 1, dir, sec);
+  // where a point of a train is: s along the line, on the left-hand track of its direction
+  function railAt(map, s, side) { const p = metroAt(railLine(map), s); return { x: p.x + Math.sin(p.h) * RAIL.TR * side, y: p.y - Math.cos(p.h) * RAIL.TR * side, h: p.h }; }
+  const mLoc = (S, x, y) => [(x - S.x) * S.c + (y - S.y) * S.n, (x - S.x) * S.n - (y - S.y) * S.c], mWld = (S, u, v) => ({ x: S.x + u * S.c + v * S.n, y: S.y + u * S.n - v * S.c });
+  const RAMP = { top: 70, bot: 560, in: 178, out: 226, edge: 90, wall: 160 };
+  // standing at the foot of the stairs or escalator? lv = 1 + station * 2 + (left platform ? 1 : 0)
+  function metroGate(map, x, y) {
+    for (const S of map.metro.stations) { if (Math.abs(x - S.x) > 700 || Math.abs(y - S.y) > 700) continue; const [u, v] = mLoc(S, x, y), au = Math.abs(u), av = Math.abs(v); if (au > 528 && au < 590 && av > RAMP.in - 6 && av < RAMP.out + 6) return { S, u, v, lv: 1 + S.k * 2 + (v > 0 ? 0 : 1) }; } return null;
+  }
+  const okUp = (u, av) => { const au = Math.abs(u); return (au < 366 && av > RAMP.edge && av < RAMP.wall) || (au < RAMP.top + 2 && au > 6 && av >= RAMP.wall - 1 && av < RAMP.out) || (au >= RAMP.top && au < 600 && av > RAMP.in && av < RAMP.out); };
+  // ---- railway stations: the yard is closed; you go in with a ticket and out past the ticket examiner ----
+  const yardAt = (map, x, y) => { for (let k = 0; k < map.stations.length; k++) { const S = map.stations[k]; if (Math.abs(y - S.y) < 900 && Math.abs(x - S.x) < 720) return k; } return -1; };
+  const inYard = (S, u, v) => Math.abs(v) < 750 && u > (S.big ? -520 : -276) && u < (Math.abs(v) < 152 ? RAIL.GATE : 284);
+  const okFob = (u, v) => { const au = Math.abs(u); return (au > 202 && au < 258 && v > -478 && v < -112) || (au < 258 && v > -478 && v < -416); };
+  // like step(), but knows the upper levels and the gates. o: { x, y, lv }; pass: { m: metro token, r: rail ticket, o: may leave the station }
+  // lv 0 ground, 1.. metro platforms (1 + station * 2 + right-hand side), 101.. the foot bridge of a railway station
+  function stepLv(map, o, mx, my, dt, mul, pass) {
+    if (!map.metro) return Object.assign(step(map, o.x, o.y, mx, my, dt, mul), { lv: 0 });
+    const len = Math.hypot(mx, my), sp = C.SPEED * 0.86 * (mul || 1) * dt; let ux = mx, uy = my; if (len > 1) { ux /= len; uy /= len; }
+    if (!o.lv) {
+      const p = step(map, o.x, o.y, mx, my, dt, mul), k = yardAt(map, p.x, p.y);
+      if (k >= 0) {
+        const S = map.stations[k], a = inYard(S, o.x - S.x, o.y - S.y), b = inYard(S, p.x - S.x, p.y - S.y);
+        if (a !== b && !(b ? pass.r : pass.o)) { const q = inYard(S, o.x - S.x, p.y - S.y) === a ? { x: o.x, y: p.y } : { x: o.x, y: o.y }; return { ...q, lv: 0, stop: b ? "rail" : "tte", k }; }
+        const u = p.x - S.x, v = p.y - S.y; if (Math.abs(u) > 202 && Math.abs(u) < 258 && v < -140 && v > -168) return { x: p.x, y: p.y, lv: 101 + k };
+        return { x: p.x, y: p.y, lv: 0, k, inn: a && !b ? 1 : 0, out: a && !b };
+      }
+      if (!pass.f) for (const A of map.airports) if (p.y > A.ty && p.y < A.ty + A.th && o.x >= A.tx + 140 && p.x < A.tx + 140 && p.x > A.tx - 60) return { x: o.x, y: p.y, lv: 0, stop: "air" };      // airport security
+      const g = metroGate(map, p.x, p.y); if (!g) return { x: p.x, y: p.y, lv: 0 }; if (pass.m) return { x: p.x, y: p.y, lv: g.lv };
+      const q = mWld(g.S, Math.sign(g.u) * 594, g.v); return { x: q.x, y: q.y, lv: 0, stop: "metro", k: g.S.k };
+    }
+    if (o.lv > 100) {
+      const S = map.stations[o.lv - 101]; let u = o.x - S.x, v = o.y - S.y; const du = ux * sp, dv = uy * sp * (Math.abs(u) > 202 && v > -416 ? 0.8 : 1);
+      if (okFob(u + du, v + dv)) { u += du; v += dv; } else if (okFob(u, v + dv)) v += dv; else if (okFob(u + du, v)) u += du; else if (!okFob(u, v)) { u = Math.max(-250, Math.min(250, u)); v = -450; }
+      if (v > -137) return { x: S.x + u, y: S.y - 128, lv: 0, k: o.lv - 101 };
+      return { x: S.x + u, y: S.y + v, lv: o.lv };
+    }
+    const S = map.metro.stations[(o.lv - 1) >> 1], sv = (o.lv - 1) & 1 ? -1 : 1;
+    let [u, v] = mLoc(S, o.x, o.y); const du = (ux * S.c + uy * S.n) * sp, dv = (ux * S.n - uy * S.c) * sp;
+    // the escalator (on the +u side) carries you up, or down if you face that way
+    let e = 0; if (Math.abs(v) > RAMP.in && u > RAMP.top && u < RAMP.bot) e = (du > 0.01 ? 1 : -1) * 70 * dt;
+    if (okUp(u + du + e, sv * (v + dv))) { u += du + e; v += dv; } else if (okUp(u + du + e, sv * v)) u += du + e; else if (okUp(u, sv * (v + dv))) v += dv; else if (!okUp(u, sv * v)) { v = sv * 130; u = Math.max(-340, Math.min(340, u)); }
+    const p = mWld(S, u, v); if (Math.abs(u) > 591) return { ...mWld(S, Math.sign(u) * 612, v), lv: 0, left: 1 }; return { x: p.x, y: p.y, lv: o.lv };
+  }
+  // fares in coins, by distance
+  const fare = (kind, a, b) => (kind === "metro" ? 5 + 2 * Math.ceil(Math.abs(a - b) / 2) : 10 + 5 * Math.abs(a - b));
+  const ramp = (t) => Math.max(0, Math.min(1, t));
+  function floorAt(map, p) {
+    const g = heightAt(map, p.x, p.y); if (!map.metro) return g;
+    if (!p.lv) {
+      const k = yardAt(map, p.x, p.y); if (k < 0) return g; const S = map.stations[k], u = p.x - S.x, v = Math.abs(p.y - S.y), au = Math.abs(u);
+      if (v < 152 && u > RAIL.P1) return g + RAIL.PH * ramp((u - RAIL.P1 + 8) / 8) * ramp((640 - u) / 80);
+      if (v < RAIL.HALF && au < RAIL.P2 + 8) return g + RAIL.PH * ramp((au - RAIL.P1 + 8) / 8) * ramp((RAIL.HALF - v) / 90);
+      return g;
+    }
+    if (p.lv > 100) { const S = map.stations[p.lv - 101], v = p.y - S.y; return heightAt(map, S.x, S.y) + RAIL.PH + (RAIL.DECK - RAIL.PH) * ramp((-138 - v) / 276); }
+    const S = map.metro.stations[(p.lv - 1) >> 1], [u, v] = mLoc(S, p.x, p.y), au = Math.abs(u), b = heightAt(map, S.x, S.y); return Math.abs(v) < RAMP.wall + 8 ? b + map.metro.H : b + map.metro.H * ramp((RAMP.bot - au) / (RAMP.bot - RAMP.top));
+  }
+
+  // In the open world everything is built at 32 units to the metre; people, vehicles and animals
+  // are modelled larger (51.5 to the metre), so there they are drawn at this size.
+  const PEOPLE = 0.62;
   const SK = {
+    PEOPLE, METRO, RAIL, metroAt, metroPose, metroEta, metroGate, railLine, railPose, railEta, railAt, yardAt, inYard, fare, stepLv, floorAt, mLoc, mWld, RAMP,
     flightPose, FLIGHT_T,
     KUTTI, VALLAM,
     GOTTI,

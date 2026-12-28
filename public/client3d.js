@@ -2,11 +2,14 @@
    World mapping: server (x, y) on the ground  ->  three.js (x, height, z=y) */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildVehicle, TOWN_SIZE, buildTrainCars, seatRiders } from "./vehicles3d.js";
+import { buildVehicle, TOWN_SIZE, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose, seatPerson } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
-import { buildStation } from "./station3d.js";
+import { buildStation, tickStations } from "./station3d.js";
+import { buildMetro, tickMetro } from "./metro3d.js";
+import { buildRailTrain } from "./train3d.js";
+import { createTrains } from "./rail3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { createBirds } from "./birds3d.js";
@@ -385,7 +388,7 @@ function toggleMap() {
     me: { x: me.x, y: me.y, a: view.yaw },
     pickups: latest.pickups,
     landmarks: MAP.landmarks ? MAP.landmarks.map((l) => ({ x: l.x, y: l.y, name: l.name, found: (latest.found || []).includes(l.id) })) : null,
-    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : []), ...(latest.trs || []).map(([x, y]) => [x, y, "🚆"])] : null,
+    icons: MAP.adventure ? [...MAP.towns.map((t) => [t.x, t.y, "🏘️"]), ...(MAP.airports || []).map((a) => [a.x, a.y, "✈️"]), ...(MAP.portals || []).map((pt) => [pt.x, pt.y, pt.emoji]), ...MAP.leds.map((l) => [l.x + 90, l.y, "📺"]), ...(latest.job ? [[latest.job.x, latest.job.y, "🎯"]] : []), ...(latest.mission ? [[...(latest.mission.dest || latest.mission.P), "🎯"]] : []), ...(MAP.metro ? MAP.metro.stations.map((q) => [q.x, q.y, "Ⓜ️"]) : []), ...(world.rail ? Array.from({ length: SK.RAIL.N }, (_, i) => { const q = SK.railPose(MAP, i, world.rail.sec), p = SK.railAt(MAP, q.s, q.side); return [p.x, p.y, "🚆"]; }) : [])] : null,
     others: curMode === "race" ? latest.players.filter((p) => p.id !== myId).map((p) => ({ x: p.x, y: p.y, c: p.c, label: ordinal(p.pl) })) : [],
     leader: (() => { const l = latest.players.find((p) => p.id === latest.leaderId && p.al && p.id !== myId); return l && { x: l.x, y: l.y, name: l.n }; })(),
   });
@@ -535,8 +538,8 @@ function handleEvents(s) {
       case "house_bought":
         if (e.id === myId) { queueAnnounce(`🏡 Bought ${esc(e.name)}!`, `${esc(e.ml)} · Home saved!`); sfx("kill"); }
         break;
-      case "train_go":
-        if (e.id === myId) { queueAnnounce(`🚆 Arrived at ${esc(e.name)}!`, esc(e.ml)); sfx("bell", null, null, 0.25); }
+      case "train_off":
+        if (e.id === myId) { me.lv = 0; queueAnnounce(`📍 ${esc(e.st)}`, esc(e.ml)); }
         break;
       case "taxi_start":
         if (e.id === myId) { queueAnnounce(`🚕 Taxi Fare: ${e.name}`, `Drop off for +${e.pay} 🪙 · Follow the cyan GPS beam!`); sfx("coin"); }
@@ -866,8 +869,9 @@ function buildGrassHash(map) {
   const line = (pts, rad) => { for (let i = 0; i < pts.length - 1; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]; put({ s: [x1, y1, x2, y2, rad] }, Math.min(x1, x2) - rad, Math.min(y1, y2) - rad, Math.max(x1, x2) + rad, Math.max(y1, y2) + rad); } };
   for (const p of map.paths || []) line(p.pts, p.w / 2 + 10);
   for (const G of map.grounds || []) rect({ x: G.x - G.w / 2, y: G.y - G.h / 2, w: G.w, h: G.h }, 0);
-  if (map.railway) line(map.railway, 46);
-  for (const st of map.stations || []) rect({ x: st.x - 40, y: st.y - 230, w: 200, h: 460 }, 0);
+  if (map.railway) line(map.railway, 110);
+  if (map.metro) for (const S of map.metro.stations) for (const e of [-1, 1]) for (const v of [-1, 1]) { const w = SK.mWld(S, e * 610, v * 214); rect({ x: w.x - 90, y: w.y - 90, w: 180, h: 180 }, 0); }
+  for (const st of map.stations || []) rect({ x: st.x - (st.big ? 520 : 290), y: st.y - 770, w: st.big ? 1330 : 1100, h: 1540 }, 0);
   return h;
 }
 function grassOn() { return !!(MAP && MAP.adventure && !night && grassHash); }
@@ -1106,7 +1110,7 @@ function buildWorld(map, decoys = false) {
     for (const a of map.zoo.animals || []) {
       const m = buildZooAnimal(a.kind);
       m.position.set(a.x, 0, a.y); m.rotation.y = Math.random() * Math.PI * 2; m.userData.keep = true; m.traverse((o) => { o.userData.keep = true; });
-      add(m); world.beasts.push(m);
+      m.scale.setScalar(SK.PEOPLE); add(m); world.beasts.push(m);
     }
   }
   if (map.adventure) {
@@ -1128,7 +1132,7 @@ function buildWorld(map, decoys = false) {
     }
     if (p.kind === "falls") {
       // Athirappilly: a wide, dark rock face with several white streams pouring into a pool, mist and forest on top
-      const W = Math.max(p.w || 200, 260) * 1.6, HH = 260;
+      const W = Math.max(p.w || 200, 260) * 2.1, HH = 640;       // twenty metres and more of water
       { const c = add(cliff(W, HH)); c.position.set(p.x, 0, p.y); c.userData.keep = true; }
       for (let k = 0; k < 9; k++) { const t = add(buildMango({ x: p.x - W / 2 + (k / 8) * W + (srand() - 0.5) * 40, y: p.y - 150 - srand() * 60 }, 900 + k)); t.position.y = HH - 4; t.position.z = p.y - 130 - (k % 3) * 40; }
       if (!world.fallTex) {
@@ -1142,7 +1146,7 @@ function buildWorld(map, decoys = false) {
       for (const [ox, sw] of [[-W * 0.32, W * 0.2], [-W * 0.05, W * 0.26], [W * 0.27, W * 0.18]]) {
         const geo = stream(ox, sw, W, HH);
         const mtl = new THREE.MeshBasicMaterial({ map: world.fallTex.clone(), transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
-        mtl.map.needsUpdate = true; mtl.map.repeat.set(1, 1.5);
+        mtl.map.needsUpdate = true; mtl.map.repeat.set(1, 2.2);
         const st = add(new THREE.Mesh(geo, mtl)); st.position.set(p.x, 0, p.y); st.userData.keep = true; streams.push(st);
       }
       {
@@ -1155,7 +1159,7 @@ function buildWorld(map, decoys = false) {
     if (p.kind === "cheenavala") add(buildNet(p));
     if (p.kind === "npc") {
       const n = add(buildPerson(p.o, p.c, false));
-      n.position.set(p.x, 0, p.y); n.rotation.y = -p.a;
+      n.position.set(p.x, 0, p.y); n.rotation.y = -p.a; if (map.adventure) n.scale.setScalar(SK.PEOPLE);
       if (p.role) { n.userData.keep = true; world.npcs.push({ mesh: n, role: p.role, x: p.x, y: p.y, a: p.a }); }
     }
     if (p.kind === "steps") for (let i = 0; i < 4; i++) { const st = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(p.w - i * 14, 6, 12), latMat))); st.position.set(p.x, 3 + (3 - i) * 4, p.y - 12 + i * 11); }
@@ -1184,14 +1188,14 @@ function buildWorld(map, decoys = false) {
   // the airports, full size, with airliners coming and going
   world.airports = (map.airports || []).map((ap) => buildAirport(ap, add, { dyn: (m) => { m.userData.keep = true; return add(m); }, car: (c) => buildVehicle("car", c, true), palm: () => buildCoconut({ x: 0, y: 0, r: 12 }, 5, false) }));
   // adventure: job signs, airport banners and the giant LED leaderboards
-  for (const j of map.jobs || []) { const sg = add(buildJobSign(j)); sg.position.set(j.x, 0, j.y - 34); }
+  for (const j of map.jobs || []) { const sg = add(buildJobSign(j)); if (map.adventure) sg.scale.setScalar(0.74); sg.position.set(j.x, 0, j.y - 34); }
   for (const pm of map.pumps || []) {
     const roof = add(shadow(new THREE.Mesh(new THREE.BoxGeometry(110, 12, 80), lambert("#d62839")))); roof.position.set(pm.x, 76, pm.y);
     const band = add(new THREE.Mesh(new THREE.BoxGeometry(112, 5, 82), lambert("#f2c12e"))); band.position.set(pm.x, 72, pm.y);
     for (const [ox, oz] of [[-42, -30], [42, -30], [-42, 30], [42, 30]]) { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 72, 8), lambert("#eee"))); p.position.set(pm.x + ox, 36, pm.y + oz); }
     for (const ox of [-20, 20]) { const d = add(new THREE.Mesh(new THREE.BoxGeometry(14, 34, 14), lambert("#2a4fa8"))); d.position.set(pm.x + ox, 17, pm.y); }
   }
-  world.trains = [];
+  world.rail = null; world.stations = world.metro = null; map.floorAt = map.adventure ? (p) => SK.floorAt(map, p) : null;
   if (map.railway && map.railway.length > 1) {
     // the track: gravel bed, two steel rails and sleepers. Built straight into a few merged meshes
     // (one per ~20 segments) so the 600-odd segments cost a handful of draw calls and stay cullable.
@@ -1210,26 +1214,17 @@ function buildWorld(map, decoys = false) {
     for (let i = 0; i < map.railway.length - 1; i++) {
       const [x0, y0] = map.railway[i], [x1, y1] = map.railway[i + 1];
       const L = Math.hypot(x1 - x0, y1 - y0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, ang = -Math.atan2(y1 - y0, x1 - x0);
-      const nx = -(y1 - y0) / L, ny = (x1 - x0) / L, gy = SK.heightAt(map, mx, my);
-      parts.bed.push(geoAt(new THREE.BoxGeometry(L + 4, 6, 64), mx, gy + 2, my, ang));
-      for (const off of [-18, 18]) parts.rail.push(geoAt(new THREE.BoxGeometry(L + 4, 5, 4), mx + nx * off, gy + 9, my + ny * off, ang));
-      for (let k = 0; k < 5; k++) { const t = (k + 0.5) / 5; parts.sl.push(geoAt(new THREE.BoxGeometry(10, 3, 54), x0 + (x1 - x0) * t, gy + 6, y0 + (y1 - y0) * t, ang)); }
+      const nx = -(y1 - y0) / L, ny = (x1 - x0) / L, gy = SK.heightAt(map, mx, my), TR = SK.RAIL.TR;
+      parts.bed.push(geoAt(new THREE.BoxGeometry(L + 6, 6, 206), mx, gy + 2, my, ang));
+      for (const t of [-TR, TR]) for (const off of [-23, 23]) parts.rail.push(geoAt(new THREE.BoxGeometry(L + 4, 5, 3.4), mx + nx * (t + off), gy + 9, my + ny * (t + off), ang));
+      for (const t of [-TR, TR]) for (let k = 0; k < (isTouch ? 4 : 7); k++) { const u = (k + 0.5) / (isTouch ? 4 : 7); parts.sl.push(geoAt(new THREE.BoxGeometry(9, 3, 78), x0 + (x1 - x0) * u + nx * t, gy + 5.6, y0 + (y1 - y0) * u + ny * t, ang)); }
       if (i % 20 === 19) flush();
     }
     flush();
-    // big stations: two platforms, shelters, the station building, name boards and a foot over-bridge
-    for (const st of map.stations || []) add(buildStation(st, { tileMat, gy: SK.heightAt(map, st.x, st.y) }));
-    // the trains: blue-and-cream engine + four coaches (they move, so they stay out of the bake)
-    const mkTrain = () => {
-      const tg = new THREE.Group(); tg.userData.cars = buildTrainCars(isTouch ? 4 : 5); let at0 = 0;
-      for (const c of tg.userData.cars) { c.userData.back = at0; c.position.x = -at0; at0 += c.userData.len; tg.add(c); }
-      // every part must be marked "keep", or the static-scenery bake would weld it to the ground
-      tg.traverse((o) => { if (o.isMesh) { o.castShadow = !isTouch; o.userData.keep = true; } });
-      tg.userData.keep = true; add(tg);
-      return tg;
-    };
-    for (let k = 0; k < 4; k++) world.trains.push(mkTrain());
-    world.train = world.trains[0];
+    const dyn = (m) => { m.userData.keep = true; return add(m); };
+    world.stations = (map.stations || []).map((st, k) => buildStation(st, k, { add, dyn, SK, tileMat, gy: SK.heightAt(map, st.x, st.y), rake: (q) => buildRailTrain(q, true), vehicle: (v, q) => buildVehicle(v, ["#e8c21c", "#1f7a45", "#e8c21c", "#e8c21c", "#d9dde0"][q % 5], true) }));
+    world.metro = map.metro ? buildMetro(map, { add, dyn, SK }) : null;
+    world.rail = createTrains(map, SK, worldGroup);
   }
   world.welcome = null;
   if (map.welcome) { const wb = buildWelcome(map.welcome, { laterite: sharedMat.laterite, tileMat, gy: SK.heightAt(map, map.welcome.x, map.welcome.y) }); wb.group.traverse((o) => { o.userData.keep = true; }); add(wb.group); world.welcome = wb; }
@@ -1773,7 +1768,7 @@ function buildMango(t, i) {
   // mangoes hang on short stalks at the edge of the canopy: green, blushing yellow and orange-red when ripe
   for (let k = 0; k < 8; k++) {
     const a = srand() * Math.PI * 2, d = 46 + srand() * 46, y = 132 + srand() * 46;
-    const m = new THREE.Mesh(mangoGeo, mangoMats[Math.floor(srand() * mangoMats.length)]);
+    const m = new THREE.Mesh(mangoGeo, mangoMats[Math.floor(srand() * mangoMats.length)]); m.scale.setScalar(0.62);
     m.position.set(Math.cos(a) * d, y, Math.sin(a) * d); m.rotation.set(0.25, a, 0.2); g.add(m);
     const st = new THREE.Mesh(stalkGeo, F.bark); st.position.set(Math.cos(a) * d, y + 11, Math.sin(a) * d); g.add(st);
   }
@@ -1877,6 +1872,7 @@ const avatars = new Map();
 const matCache = new Map();
 const cachedMat = (c) => { if (!matCache.has(c)) matCache.set(c, lambert(c)); return matCache.get(c); };
 
+const PS = () => (MAP && MAP.adventure ? SK.PEOPLE : 1);     // how big people are drawn on this map
 class Avatar {
   constructor(p) {
     this.id = p.id;
@@ -1956,11 +1952,12 @@ class Avatar {
     if (this.bubble) this.bubble.visible = performance.now() < this.bubbleUntil;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
-    this.root.position.set(p.x, swim ? -46 : SK.heightAt(MAP, p.x, p.y) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
+    const ps = PS(); if (this.ps !== ps) { this.ps = ps; this.root.scale.setScalar(ps); this.label.scale.set(105 / Math.sqrt(ps), 46 / Math.sqrt(ps), 1); }
+    this.root.position.set(p.x, swim ? -46 * ps : (MAP.floorAt ? MAP.floorAt(p) : SK.heightAt(MAP, p.x, p.y)) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
     this.root.rotation.y = -p.a;
     const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
     this.lastX = p.x; this.lastY = p.y;
-    this.walk += moved * 0.085;
+    this.walk += moved * 0.085 / ps;
     const walking = moved > 0.3 && moved < 60;
     // a gentle up-down twice per stride, plus the legs and arms of the walk cycle
     this.body.position.y = walking ? Math.abs(Math.sin(this.walk)) * 1.6 : 0;
@@ -2185,6 +2182,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR") wantReload = true;
   if (e.code === "KeyQ") { if (curMode === "police") wantAbility = true; else wantSwap = true; }
   if (e.code === "KeyE") pressE();
+  if (e.code === "KeyV" && rideView.on) rideView.out = !rideView.out;
   if (e.code === "KeyX" && curMode === "adventure") { audioInit(); sfx("horn"); }
   if (e.code === "KeyB" && curMode === "adventure") socket.emit("taxi", (r) => { if (r && r.ok && r.cancelled) pushFeed("🚕 Taxi ride cancelled", "info"); });
   if (e.code === "KeyK" && curMode === "adventure") socket.emit("fish", (r) => { if (r && !r.ok && r.why === "water") pushFeed("🎣 Go near the sea, lake, or a boat to fish!", "info"); });
@@ -2282,7 +2280,41 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
 $("#reloadBtn").onclick = () => (wantReload = true);
 $("#swapBtn").onclick = () => (wantSwap = true);
 $("#carBtn").onclick = () => pressE();
+$("#rideCam").onclick = () => { rideView.out = !rideView.out; };
 let wantAbility = false, lastFireDown = false;
+// blocked at a gate: say why, not more than once every few seconds
+let gateAt = 0;
+function gateStop(w) { const n = performance.now(); if (n - gateAt < 3500) return; gateAt = n; sfx("bell", null, null, 0.12); pushFeed({ rail: "🎫 Ticket holders only. Buy a ticket at the counter in the hall", metro: "Ⓜ️ Buy a ticket at the kiosk beside the gates first", tte: "🧑‍✈️ Show your ticket to the examiner (TTE) first", air: "✈️ Passengers only. Buy a ticket at the counter" }[w] || "", "info"); }
+// tickets, platforms, trains and flights: what the button does where you stand
+function ticketPrompt(m, k) {
+  const tip = (html, btn, act) => { actKind = act || "none"; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = html; $("#carBtn").classList.toggle("hidden", !btn); if (btn) $("#carBtn").textContent = btn; return true; };
+  const sec = world.rail ? world.rail.sec : Date.now() / 1000, mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`, nm = (s) => `<b>${esc(s.name)}</b> <span lang="ml">${esc(s.ml)}</span>`;
+  $("#rideCam").classList.toggle("hidden", !(m.tn != null || m.fl));
+  if (m.fl) { const q = SK.flightPose(MAP.airports[m.fl[0]], m.fl[1], sec), to = MAP.airports[m.fk ? m.fk[1] : 0]; return tip(`✈️ ${q.phase === "boarding" ? "Boarding. The door closes soon" : q.phase === "takeoff" ? "Take-off!" : "Taxiing to the runway"} · to <b>${esc(to.name)}</b>`, "⏩ Skip to landing", "flyskip"); }
+  if (m.tn != null) {
+    const metro = !!m.mtr, q = metro ? SK.metroPose(MAP.metro, m.tn, sec) : SK.railPose(MAP, m.tn, sec), S = metro ? MAP.metro.stations : MAP.stations, t = metro ? m.mt : m.tk, dest = t && S[t[1]];
+    if (q.at >= 0) { const mine = t && t[1] === q.at; return tip(`${metro ? "🚇" : "🚆"} ${nm(S[q.at])} · ${mine ? "<b>your station!</b> " : ""}${k("E")} to get off (${Math.ceil(q.left)}s)`, mine ? "🚶 Get off here" : "🚶 Get off", "trainoff"); }
+    if (q.turn) return tip(`${metro ? "🚇" : "🚆"} The train is turning round for its way back`, "", "none");
+    return tip(`${metro ? "🚇 Next" : "🚆 Next stop"}: ${nm(S[Math.max(0, q.next)])} · ${mmss(q.left)}${dest ? ` · 🎫 ${esc(dest.name)}` : ""}`, "", "none");
+  }
+  const side = (S, dir, here, t, metro) => {      // standing on a platform
+    if (!t) return tip("🎫 You need a ticket to travel", "", "none"); const want = Math.sign(t[1] - here); if (!want) return metro ? tip("🚇 Take the escalator or the stairs down to the street", "", "none") : null;
+    if (want !== dir) return tip(metro ? `↔️ Trains to ${nm(S[t[1]])} leave from the platform opposite. Go down and come up on the other side` : `↔️ Trains to ${nm(S[t[1]])} leave from <b>platform ${want > 0 ? 1 : 2}</b>. Cross by the foot bridge`, "", "none");
+    const e = metro ? SK.metroEta(MAP.metro, here, dir, sec) : SK.railEta(MAP, here, dir, sec);
+    return e <= 0 ? tip(`${metro ? "🚇 The metro" : "🚆 The Kerala Express"} is here! ${k("E")} to get in · to ${nm(S[t[1]])}`, "🚪 Get in", "board") : tip(`⏳ ${metro ? "Metro" : "Kerala Express"} to ${nm(S[t[1]])} in <b>${mmss(e)}</b>. Wait on the platform`, "", "none"); };
+  if (me.lv > 0 && me.lv < 100) { const h = (me.lv - 1) >> 1, dir = (me.lv - 1) & 1 ? -1 : 1, S = MAP.metro.stations[h], [u, v] = SK.mLoc(S, me.x, me.y); if (Math.abs(v) > 165) return tip(`Ⓜ️ ${nm(S)} · ${u > 0 ? "escalator" : "stairs"} ${dir > 0 ? "to platform 1" : "to platform 2"}`, "", "none"); return side(MAP.metro.stations, dir, h, m.mt, true); }
+  if (me.lv > 100) return tip("🌉 Foot bridge", "", "none");
+  const s = SK.yardAt(MAP, me.x, me.y);
+  if (s >= 0) { const S = MAP.stations[s], u = me.x - S.x, v = me.y - S.y; if (SK.inYard(S, u, v)) {
+    if (m.ro) return tip("✅ Ticket checked. You can go out", "", "none");
+    if (Math.hypot(u - 300, v - 60) < 110 && !(m.tk && m.tk[0] === s && !m.tk[2] && u < 0)) return tip(`🧑‍✈️ TTE at the exit · ${k("E")} to show your ticket${m.tk ? "" : " (you have none)"}`, "🎫 Show ticket", "tte");
+    if (m.tk && m.tk[2] && m.tk[1] === s) return tip(`📍 You have arrived at ${nm(S)}. Show your ticket to the TTE at the exit${u < 0 ? " (cross the foot bridge)" : ""}`, "", "none");
+    return side(MAP.stations, u > 0 ? 1 : -1, s, m.tk, false) || false; } }
+  if (m.fk) { const A = MAP.airports[m.fk[0]]; if (A && me.x > A.tx && me.x < A.tx + 135 && me.y > A.ty && me.y < A.ty + A.th) {
+    let best = null; for (const slot of [0, 1]) { const q = SK.flightPose(A, slot, sec), g = slot ? 2 : 0; for (let t = 0; t < 230; t += 2) { const z = t ? SK.flightPose(A, slot, sec + t) : q; if (z.phase === "boarding" && z.dock > 0.95) { if (!best || t < best.t) best = { t, g, slot, y: A.y + A.stands[g] - 170 }; break; } } }
+    if (best) { const near = Math.abs(me.y - best.y) < 260; return best.t < 1 ? near ? tip(`🛫 Gate ${best.g + 1} · boarding to <b>${esc(MAP.airports[m.fk[1]].name)}</b> · ${k("E")} to board`, "🛫 Board", "flyboard") : tip(`🛫 Boarding now at <b>Gate ${best.g + 1}</b>. Walk ${best.y < me.y ? "north" : "south"} along the glass`, "", "none") : tip(`⏳ Flight to <b>${esc(MAP.airports[m.fk[1]].name)}</b> boards at Gate ${best.g + 1} in <b>${mmss(best.t)}</b>`, "", "none"); } } }
+  return false;
+}
 function pressE() {
   if (curMode === "adventure" && latest && latest.portal) { socket.emit("portal_join", false, () => {}); return; }
   if (curMode === "adventure" && actKind === "garage" && actStore) {
@@ -2315,12 +2347,22 @@ function pressE() {
     if (id) { const ow = store.get("owned-w", ["pistol"]); if (!ow.includes(id)) { ow.push(id); store.set("owned-w", ow); } equipGun(id); sfx("coin"); pushFeed(`${WEAPONS[id].emoji} You picked up the ${esc(WEAPONS[id].name)}`, "me"); lastGtaKey = ""; }
     return;
   }
+  if (curMode === "adventure" && actKind === "none") return;
   if (curMode === "adventure" && actKind === "board") {
-    wallet = store.get("wallet", 0);
-    if (wallet < 10) { pushFeed("Need 10 🪙 for a train ticket", "info"); return; }
-    socket.emit("train_board", (r) => { if (r && r.ok) { store.set("wallet", wallet - 10); sfx("horn"); pushFeed(`🚆 Boarded at ${esc(r.st)}. Enjoy the ride!`, "me"); } else pushFeed(r && r.why === "none" ? "The train just left. Wait for the next one" : "Stand on the platform to board", "info"); });
+    socket.emit("train_board", (r) => { if (r && r.ok) { sfx("bell", null, null, 0.2); rideView.out = false; pushFeed(r.line === "metro" ? `🚇 On the metro to ${esc(r.to)}` : `🚆 On the Kerala Express to ${esc(r.to)}. Get off when it stops there!`, "me"); } else pushFeed({ none: "The train has just left. Wait for the next one", dir: "This platform is for the other direction. Take the stairs across", ticket: "Buy a ticket first 🎫" }[r && r.why] || "Go closer to the train", "info"); });
     return;
   }
+  if (curMode === "adventure" && actKind === "tte") {
+    socket.emit("show_ticket", (r) => {
+      if (!r || !r.ok) { pushFeed("Go to the examiner at the exit gate", "info"); return; }
+      const pay = (n) => { wallet = Math.max(0, store.get("wallet", 0) - n); store.set("wallet", wallet); };
+      if (r.res === "good") { sfx("coin"); queueAnnounce("🎫 Ticket checked", "നന്ദി! പുറത്തേക്ക് പോകാം"); speakMl("ടിക്കറ്റ് ശരിയാണ്. നന്ദി"); }
+      else if (r.res === "back") pushFeed("🎫 The examiner took back your unused ticket. You may leave", "me");
+      else { pay(r.fine); speakMl("ടിക്കറ്റ് എവിടെ? ഫൈൻ അടയ്ക്കണം"); pushFeed(r.res === "none" ? `🧑‍✈️ TTE: "ടിക്കറ്റ് എവിടെ?" Fine ${r.fine} 🪙. You may leave` : `🧑‍✈️ This isn't the station on your ticket. Excess fare ${r.fine} 🪙. You may leave`, "info"); }
+    }); return;
+  }
+  if (curMode === "adventure" && actKind === "flyboard") { socket.emit("fly_board", (r) => { if (r && r.ok) { rideView.out = false; sfx("bell", null, null, 0.2); queueAnnounce("✈️ Welcome aboard", "സീറ്റ് ബെൽറ്റ് ധരിക്കുക"); } else pushFeed("The doors have closed. Wait for the next flight", "info"); }); return; }
+  if (curMode === "adventure" && actKind === "flyskip") { socket.emit("fly_skip"); return; }
   if (curMode === "adventure" && actKind === "pray" && actStore) {
     const shr = actStore;
     view.yaw = shr.a;                                   // turn to face the sreekovil
@@ -2392,22 +2434,25 @@ function aimTargets() {
 // ---------------- camera ----------------
 const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(), camRay = new THREE.Raycaster();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), lookDir = new THREE.Vector3();
+const meFloor = () => (MAP.floorAt ? MAP.floorAt({ x: me.x, y: me.y, lv: me.lv }) : null);
 function updateCamera(dt) {
+  if (curMode === "adventure" && rideCamera(latest && latest.players.find((p) => p.id === myId))) return;
   const swim = SK.inWater(MAP, me.x, me.y);
   const cyw = Math.cos(view.yaw), syw = Math.sin(view.yaw);
   fwd.set(cyw, 0, syw); right.set(-syw, 0, cyw);
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   lookDir.set(cyw * cp, -sp, syw * cp);
   const vx = me.x + visOff.x, vy = me.y + visOff.y;
-  camTarget.set(vx, (swim ? 44 : 90) + SK.heightAt(MAP, vx, vy) + jumpY(performance.now() - myJumpAt) * 0.5, vy).addScaledVector(right, 34);
-  let dist = 190;
+  const ps = PS(), base = MAP.floorAt && meFloor() != null ? meFloor() : SK.heightAt(MAP, vx, vy);
+  camTarget.set(vx, (swim ? 44 : 90) * ps + base + jumpY(performance.now() - myJumpAt) * 0.5, vy).addScaledVector(right, 34 * ps);
+  let dist = 205 * ps;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
   const hit = camRay.intersectObjects(solidsNear(me.x, me.y), false)[0];
-  if (hit) dist = Math.max(30, hit.distance - 10);
+  if (hit) dist = Math.max(30 * ps, hit.distance - 10 * ps);
   camPos.copy(camTarget).addScaledVector(lookDir, -dist);
   const groundY = SK.heightAt(MAP, camPos.x, camPos.z);
-  if (camPos.y < groundY + 14) camPos.y = groundY + 14;
+  if (camPos.y < groundY + 14 * ps) camPos.y = groundY + 14 * ps;
   camera.position.lerp(camPos, Math.min(1, dt * 18));
   if (shake > 0.2) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake *= 0.85; }
   camera.lookAt(camTarget.clone().addScaledVector(lookDir, 300));
@@ -2554,7 +2599,7 @@ function renderCars(dt, myCarId) {
     if (!o || o.used !== !!c.used) {
       if (o) scene.remove(o.mesh);
       const col = c.team === "p" ? "#2a4fa8" : c.team || curMode === "police" ? "#e63946" : ["#a81c22", "#d9dde0", "#24486e", "#6d747a", "#e7e3da", "#1f5f56", "#8a2f1c", "#23262a"][c.id % 8];
-      o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 }; o.mesh.scale.setScalar(TOWN_SIZE[c.veh] || 1);
+      o = { mesh: buildVehicle(c.veh, col, !c.used), used: !!c.used, n: -1 }; o.mesh.scale.setScalar((TOWN_SIZE[c.veh] || 1) * PS());
       scene.add(o.mesh); advCars.set(c.id, o);
     }
     if (o.n !== c.n) { o.n = c.n; seatRiders(o.mesh, c.n, c.team ? Array(7).fill(c.team === "p" ? "#2a4fa8" : "#e63946") : ["#2a9d8f", "#f4a261", "#8338ec", "#e9c46a", "#457b9d", "#ff006e", "#06d6a0"], c.veh); }
@@ -2576,6 +2621,7 @@ function renderCars(dt, myCarId) {
 let actKind = null, actStore = null;
 function nearest(list, r, pos) { let best = null, bd = r; for (const o of list || []) { const q = pos ? pos(o) : o, d = Math.hypot(q.x - me.x, q.y - me.y); if (d < bd) { bd = d; best = o; } } return best; }
 function carPrompt() {
+  $("#carTip").classList.remove("travel");
   actKind = null; actStore = null;
   if (curMode === "police") { policePrompt(); return; }
   if (MAP.adventure) {
@@ -2598,14 +2644,7 @@ function carPrompt() {
       return;
     }
     const mineT = latest && latest.players.find((p) => p.id === myId);
-    if (mineT && mineT.tn != null) {
-      const T = latest.trs && latest.trs[mineT.tn], stopped = T && T[3], here = T && T[4] >= 0 ? MAP.stations[T[4]] : null;
-      actKind = "trainoff";
-      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.toggle("hidden", !stopped);
-      $("#carTip").innerHTML = stopped && here ? `🚆 Stopped at <b>${esc(here.name)}</b> · <span lang="ml">${esc(here.ml)}</span> · ${k("E")} to get off (${T[6]}s)` : `🚆 On the Kerala Express… get off at the next station`;
-      $("#carBtn").textContent = "🚶 Get off";
-      return;
-    }
+    if (mineT && ticketPrompt(mineT, k)) return;
     if (mineT && mineT.si) { $("#carTip").classList.remove("hidden"); $("#carBtn").classList.add("hidden"); $("#carTip").innerHTML = "🏖️ Relaxing on the beach chair… walk to get up"; return; }
     const chair = nearest(MAP.chairs, 70);
     if (chair) {
@@ -2641,21 +2680,6 @@ function carPrompt() {
       $("#carBtn").textContent = "🤲 Pick up";
       return;
     }
-    const rsn = nearest(MAP.stations, 330, (st) => ({ x: st.x + 90, y: st.y }));
-    if (rsn) {
-      const si = MAP.stations.indexOf(rsn), tr = (latest.trs || []).find((t) => t[3] && t[4] === si);
-      $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
-      if (tr) {
-        actKind = "board"; actStore = rsn;
-        $("#carTip").innerHTML = `🚆 The Kerala Express is at the platform! ${k("E")} to get on (10 🪙) · leaves in ${tr[6]}s`;
-        $("#carBtn").textContent = "🚆 Board";
-      } else {
-        actKind = "store"; actStore = { ...rsn, kind: "station" };
-        $("#carTip").innerHTML = `Wait on the platform for the next train, or press ${k("E")} for the ticket counter 🎫`;
-        $("#carBtn").textContent = "🎫 Tickets";
-      }
-      return;
-    }
     const st = nearest(MAP.jobs, 80), sto = !st && nearest(MAP.stores, 130);
     if (st) {
       const J = SK.JOBS[st.kind];
@@ -2668,9 +2692,9 @@ function carPrompt() {
     if (sto) {
       actKind = "store"; actStore = sto;
       $("#carTip").classList.remove("hidden"); $("#carBtn").classList.remove("hidden");
-      const label = sto.kind === "kada" ? "Kada 🛒" : sto.kind === "guns" ? "the Gun Shop 🔫" : sto.kind === "airport" ? `${sto.name} Ticket Counter ✈️` : "Chayakkada ☕";
+      const label = sto.kind === "kada" ? "Kada 🛒" : sto.kind === "guns" ? "the Gun Shop 🔫" : sto.kind === "airport" ? `${sto.name} Ticket Counter ✈️` : sto.kind === "station" ? `the ticket counter 🎫 · ${sto.name}` : sto.kind === "metro" ? `the ticket kiosk Ⓜ️ · ${sto.name}` : "Chayakkada ☕";
       $("#carTip").innerHTML = `Press ${k("E")} to open ${label}`;
-      $("#carBtn").textContent = sto.kind === "kada" ? "🛒 Kada" : sto.kind === "guns" ? "🔫 Guns" : sto.kind === "airport" ? "✈️ Tickets" : "☕ Chaya";
+      $("#carBtn").textContent = sto.kind === "kada" ? "🛒 Kada" : sto.kind === "guns" ? "🔫 Guns" : sto.kind === "airport" ? "✈️ Tickets" : sto.kind === "station" || sto.kind === "metro" ? "🎫 Tickets" : "☕ Chaya";
       return;
     }
   }
@@ -2736,7 +2760,7 @@ function driveFrame(nowP, dt, mine) {
   // chase camera
   let dy = myDrive.h - race.camYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
   race.camYaw += dy * Math.min(1, dt * 4);
-  const big = myDrive.veh === "bus" ? 1.75 : myDrive.veh === "plane" ? 1.85 : myDrive.veh === "heli" ? 1.55 : myDrive.veh === "boat" ? 1.25 : 1.12, cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
+  const big = (myDrive.veh === "bus" ? 1.75 : myDrive.veh === "plane" ? 1.85 : myDrive.veh === "heli" ? 1.6 : myDrive.veh === "houseboat" ? 1.7 : myDrive.veh === "boat" ? 1.25 : 1.12) * (MAP.adventure ? 0.72 : 1), cx = Math.cos(race.camYaw), cz = Math.sin(race.camYaw);
   const gy = SK.heightAt(MAP, myDrive.x, myDrive.y) + (myDrive.alt || 0);
   chasePos.set(myDrive.x - cx * 240 * big, gy + 115 * big, myDrive.y - cz * 240 * big);
   const camGround = SK.heightAt(MAP, chasePos.x, chasePos.z);
@@ -2883,7 +2907,7 @@ function reconcile(mine) {
   if (!h || h.q !== mine.sq) return;
   const ex = mine.x - h.x, ey = mine.y - h.y, err = Math.hypot(ex, ey);
   if (err < 3) return;
-  if (err > 160) { me.x += ex; me.y += ey; inputHist = []; visOff.x = visOff.y = 0; return; }
+  if (err > 160) { me.x += ex; me.y += ey; me.lv = mine.lv || 0; inputHist = []; visOff.x = visOff.y = 0; return; }
   // move the logical position now, but hide the jump by easing the drawn position
   me.x += ex; me.y += ey; visOff.x -= ex; visOff.y -= ey;
   for (const k of inputHist) { k.x += ex; k.y += ey; }
@@ -2919,14 +2943,18 @@ function frame(nowP) {
   if (mine) {
     const frozen = curMode === "hide" && (latest.phase === "results" || (latest.phase === "hiding" && mine.r === "s") || mine.stn);
     const live = curMode === "hide" ? !frozen : mine.al && latest.phase === "playing";
-    const tg = mine.tn != null && world.trains && world.trains[mine.tn];
-    if (tg) { const h = -tg.rotation.y; me.x = tg.position.x - Math.cos(h) * 120; me.y = tg.position.z - Math.sin(h) * 120; inputHist = []; visOff.x = visOff.y = 0; }
-    else if (!live) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
+    const riding = curMode === "adventure" && world.rail && ((mine.tn != null && world.rail.ride && world.rail.pose) || mine.fl);
+    if (riding) { if (mine.fl) { const q = flyNow(mine); me.x = q.x; me.y = q.y; } else { world.rail.centre(camTarget); me.x = camTarget.x; me.y = camTarget.z; } me.lv = 0; inputHist = []; visOff.x = visOff.y = 0; }
+    else if (!live) { me.x = mine.x; me.y = mine.y; me.lv = mine.lv || 0; inputHist = []; visOff.x = visOff.y = 0; }
     else {
-      if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
+      if (!lastMyAlive) { me.x = mine.x; me.y = mine.y; me.lv = mine.lv || 0; inputHist = []; visOff.x = visOff.y = 0; }
       reconcile(mine);
-      const pos = curMode === "police" && mine.st != null ? { x: me.x, y: me.y } : SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : curMode === "police" ? policeSpeed(mine) : mine.sl ? 0.6 : 1);
-      me.x = pos.x; me.y = pos.y;
+      if (curMode === "adventure") {
+        // which floor we're on is the server's word; ours may run a moment ahead of it
+        if ((mine.lv || 0) !== (me.lv || 0)) { me.lvOff = (me.lvOff || 0) + dt; if (me.lvOff > 0.6) { me.lv = mine.lv || 0; me.lvOff = 0; } } else me.lvOff = 0;
+      }
+      const pos = curMode === "adventure" ? SK.stepLv(MAP, me, inp.mx, inp.my, dt, SK.tiredSpeed(mine.en) * (chatOpen ? 0 : 1), { m: !!mine.mt, r: !!mine.tk, o: !!mine.ro, f: !!mine.fk }) : curMode === "police" && mine.st != null ? { x: me.x, y: me.y } : SK.step(MAP, me.x, me.y, inp.mx, inp.my, dt, curMode === "hide" && mine.r === "s" ? 1.08 : curMode === "adventure" ? SK.tiredSpeed(mine.en) : curMode === "police" ? policeSpeed(mine) : mine.sl ? 0.6 : 1);
+      me.x = pos.x; me.y = pos.y; if (curMode === "adventure") { me.lv = pos.lv || 0; if (pos.stop) gateStop(pos.stop); }
       if (curMode === "police" && mine.jl) { const j = MAP.jail; me.x = Math.max(j.x + 18, Math.min(j.x + j.w - 18, me.x)); me.y = Math.max(j.y + 18, Math.min(j.y + j.h - 18, me.y)); }
     }
     easeVis(dt);
@@ -2954,10 +2982,10 @@ function frame(nowP) {
   const players = interpPlayers();
   const seen = new Set();
   for (const p0 of players) {
-    const p = p0.id === myId ? { ...p0, x: me.x + visOff.x, y: me.y + visOff.y, a: inp.a } : p0;
+    const p = p0.id === myId ? { ...p0, x: me.x + visOff.x, y: me.y + visOff.y, a: inp.a, lv: me.lv } : p0;
     seen.add(p.id);
     let av = avatars.get(p.id);
-    if (p.cr) p.al = 0; // inside a vehicle
+    if (p.cr || p.tn != null || p.fl) p.al = 0; // inside a vehicle, a train or a plane
     if (av && (av.outfit !== (p.o || "mundu") || av.gl !== (p.gl || 0) || av.oc !== (p.oc || ""))) { av.dispose(); av = null; }
     if (!av) { av = new Avatar(p); avatars.set(p.id, av); }
     av.update(p, dt, p.id === myId, latest.leaderId === p.id, nowP);
@@ -3105,7 +3133,7 @@ function openStore(sto) {
   if (document.pointerLockElement) document.exitPointerLock();
   keys.clear(); mouseDown = false;
   bankCoins();
-  $("#stTitle").innerHTML = sto.kind === "guns" ? `Gun Shop <span lang="ml">തോക്ക് കട</span>` : sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : sto.kind === "station" ? `${esc(sto.name)} <span lang="ml">തീവണ്ടി</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
+  $("#stTitle").innerHTML = sto.kind === "guns" ? `Gun Shop <span lang="ml">തോക്ക് കട</span>` : sto.kind === "kada" ? `Kada <span lang="ml">കട</span>` : sto.kind === "airport" ? `${esc(sto.name)} <span lang="ml">വിമാന ടിക്കറ്റ്</span>` : sto.kind === "station" || sto.kind === "metro" ? `${esc(sto.name)} <span lang="ml">ടിക്കറ്റ്</span>` : `Chayakkada <span lang="ml">ചായക്കട</span>`;
   $("#stDressRow").classList.toggle("hidden", sto.kind !== "kada");
   $("#stMsg").textContent = "";
   renderStore();
@@ -3119,14 +3147,15 @@ function renderStore() {
   const en = mine ? mine.en ?? 100 : 100;
   $("#stWallet").textContent = wallet;
   $("#stEn").style.width = `${en}%`; $("#stEnTxt").textContent = Math.round(en);
-  if (storeAt.kind === "station") {
-    const FARE = 10;
-    $("#stFoods").innerHTML = (MAP.stations || []).filter((s) => s.id !== storeAt.id).map((s) => `
-      <button class="food" data-train="${s.id}" ${wallet < FARE ? "data-poor" : ""}>
-        <span class="fem">🚆</span><b>${esc(s.name)}</b><span lang="ml">${esc(s.ml)}</span>
-        <small>Kerala Express</small><em>${FARE} 🪙</em>
-      </button>`).join("");
-    $("#stMine").innerHTML = `<span class="mine on">🚆 Kerala Railway · ${wallet >= FARE ? "Ready to board" : `Need ${FARE} 🪙`}</span>`;
+  const head = $("#storeUi .st-eat"); if (head) head.textContent = storeAt.kind === "station" || storeAt.kind === "metro" || storeAt.kind === "airport" ? "Where to?" : storeAt.kind === "guns" ? "Guns" : "Eat & drink";
+  if (storeAt.kind === "station" || storeAt.kind === "metro") {
+    const metro = storeAt.kind === "metro", S = metro ? MAP.metro.stations : MAP.stations, here = metro ? storeAt.mk : storeAt.sk, cur = mine && (metro ? mine.mt : mine.tk);
+    $("#stFoods").innerHTML = S.map((s, i) => { if (i === here) return ""; const f = SK.fare(metro ? "metro" : "rail", here, i); return `
+      <button class="food" data-ticket="${i}" data-line="${metro ? "metro" : "rail"}" data-fare="${f}" ${wallet < f ? "data-poor" : ""}>
+        <span class="fem">${metro ? "🚇" : "🚆"}</span><b>${esc(s.name)}</b><span lang="ml">${esc(s.ml)}</span>
+        <small>Platform ${i > here ? 1 : 2}</small><em>${f} 🪙</em>
+      </button>`; }).join("");
+    $("#stMine").innerHTML = `<span class="mine on">${cur ? `🎫 Your ticket: ${esc(S[cur[0]].name)} → ${esc(S[cur[1]].name)}` : metro ? "Ⓜ️ Kochi Metro · buy, go up by escalator, get in" : "🚆 Buy a ticket, go in through the gate, wait on the platform"}</span>`;
     return;
   }
   if (storeAt.kind === "guns") {
@@ -3141,12 +3170,12 @@ function renderStore() {
   }
   if (storeAt.kind === "airport") {
     const TICKET = 80;
-    $("#stFoods").innerHTML = (MAP.airports || []).filter((a) => a.id !== storeAt.airportId).map((a) => `
+    $("#stFoods").innerHTML = (MAP.airports || []).filter((a) => a.id !== storeAt.airportId && !a.navy).map((a) => `
       <button class="food" data-fly="${a.id}" ${wallet < TICKET ? "data-poor" : ""}>
         <span class="fem">✈️</span><b>${esc(a.name)} (${a.code})</b><span lang="ml">${esc(a.ml)}</span>
-        <small>Instant Flight</small><em>${TICKET} 🪙</em>
+        <small>Next flight</small><em>${TICKET} 🪙</em>
       </button>`).join("");
-    $("#stMine").innerHTML = `<span class="mine on">🎫 Kerala Airlines · ${wallet >= TICKET ? "Ready to board" : `Need ${TICKET} 🪙 for ticket`}</span>`;
+    $("#stMine").innerHTML = `<span class="mine on">🎫 Kerala Airlines · ${wallet >= TICKET ? "Buy a ticket, go past security to the gate" : `Need ${TICKET} 🪙 for ticket`}</span>`;
     return;
   }
   const washBtn = storeAt.kind === "chaya" ? `
@@ -3182,15 +3211,14 @@ document.addEventListener("click", (e) => {
     }, 2000);
     return;
   }
-  const tBtn = e.target.closest("[data-train]");
+  const tBtn = e.target.closest("[data-ticket]");
   if (tBtn) {
-    const FARE = 10;
-    wallet = store.get("wallet", 0);
-    if (wallet < FARE) { $("#stMsg").textContent = `Need ${FARE} 🪙 for a train ticket!`; return; }
-    socket.emit("train_go", tBtn.dataset.train, (res) => {
-      if (!res || !res.ok) { $("#stMsg").textContent = "Come closer to the railway station."; return; }
-      wallet = store.get("wallet", 0) - FARE; store.set("wallet", wallet);
-      closeStore();
+    const f = +tBtn.dataset.fare; wallet = store.get("wallet", 0);
+    if (wallet < f) { $("#stMsg").textContent = `Need ${f} 🪙 for this ticket`; return; }
+    socket.emit("ticket", tBtn.dataset.line, +tBtn.dataset.ticket, (r) => {
+      if (!r || !r.ok) { $("#stMsg").textContent = "Come closer to the counter."; return; }
+      wallet = store.get("wallet", 0) - f; store.set("wallet", wallet); sfx("coin"); closeStore();
+      queueAnnounce(`🎫 ${esc(r.name)}`, tBtn.dataset.line === "metro" ? "ഗേറ്റ് കടന്ന് മുകളിലേക്ക് പോകൂ" : `പ്ലാറ്റ്ഫോം ${r.to > r.from ? 1 : 2}-ൽ കാത്തുനിൽക്കൂ`);
     });
     return;
   }
@@ -3201,8 +3229,8 @@ document.addEventListener("click", (e) => {
     if (wallet < TICKET) { $("#stMsg").textContent = `Need ${TICKET} 🪙 for a flight ticket!`; return; }
     socket.emit("fly", fBtn.dataset.fly, (res) => {
       if (!res || !res.ok) { $("#stMsg").textContent = "Come closer to the airport counter."; return; }
-      wallet = store.get("wallet", 0) - TICKET; store.set("wallet", wallet);
-      closeStore();
+      wallet = store.get("wallet", 0) - TICKET; store.set("wallet", wallet); sfx("coin");
+      closeStore(); if (res.ticket) queueAnnounce(`✈️ ${esc(res.name)} (${esc(res.code)})`, "സെക്യൂരിറ്റി കടന്ന് ഗേറ്റിലേക്ക് പോകൂ");
     });
     return;
   }
@@ -3262,7 +3290,7 @@ function buildZooAnimal(kind) {
   return buildAana();
 }
 function buildBird(kind) {
-  const g = birdModel(kind); g.userData.wings.forEach((w, i) => { w.visible = true; w.userData.wing = i ? -1 : 1; }); return g;
+  const g = birdModel(kind); g.scale.setScalar(SK.PEOPLE * 1.2); g.userData.wings.forEach((w, i) => { w.visible = true; w.userData.wing = i ? -1 : 1; }); return g;
 }
 const critterMeshes = new Map();
 function renderCritters(nowP) {
@@ -3270,9 +3298,9 @@ function renderCritters(nowP) {
   for (const [id, kind, x, y, a, scared] of (latest && latest.critters) || []) {
     live.add(id);
     let m = critterMeshes.get(id);
-    if (!m) { m = compactModel(buildAnimal(kind, id)); m.userData.px = x; m.userData.py = y; m.userData.ph = 0; scene.add(m); critterMeshes.set(id, m); }
+    if (!m) { m = compactModel(buildAnimal(kind, id)); m.scale.setScalar(PS()); m.userData.px = x; m.userData.py = y; m.userData.ph = 0; scene.add(m); critterMeshes.set(id, m); }
     const mv = Math.hypot(x - m.userData.px, y - m.userData.py); m.userData.px = x; m.userData.py = y;
-    m.userData.ph += mv * (m.userData.beast ? m.userData.beast.rate : kind === "dog" ? 0.22 : 0.09);
+    m.userData.ph += mv / PS() * (m.userData.beast ? m.userData.beast.rate : kind === "dog" ? 0.22 : 0.09);
     animateAnimal(m, m.userData.ph + nowP / 1000 * (mv > 0.2 ? 0 : 1), mv > 0.2, 1);
     m.position.set(x, SK.heightAt(MAP, x, y) + (scared ? Math.abs(Math.sin(nowP / 70)) * 6 : 0), y);
     m.rotation.y = -a;
@@ -3388,17 +3416,25 @@ function flightCam(dt) {
   camera.position.set(q.x + 620 + 500 * side, q.alt + 190 + 160 * side, q.y + 760 - 420 * side); camera.lookAt(q.x, q.alt + 90, q.y); camera.updateMatrixWorld();
 }
 const flightAt = (ap, t) => SK.flightPose(ap, 0, t - ap.L * 0.013 - (ap.code.charCodeAt(0) % 7) * 13);
-// every coach follows the rails round the bends
-let railLen = null;
-function bendTrain(tg, x, z, h) {
-  const R = MAP.railway; if (!R || !tg.userData.cars || Math.hypot(x - me.x, z - me.y) > 6000) return;
-  if (!railLen || railLen.R !== R) { const c = [0]; for (let i = 1; i < R.length; i++) c.push(c[i - 1] + Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1])); railLen = { R, c }; }
-  const C = railLen.c; let bi = 0, bd = 1e18; const g0 = tg.userData.ri, lo = g0 == null ? 0 : Math.max(0, g0 - 8), hi = g0 == null ? R.length - 1 : Math.min(R.length - 1, g0 + 8);
-  const near = (a, b) => { for (let i = a; i < b; i++) { const d = (R[i][0] - x) ** 2 + (R[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } } }; near(lo, hi); if (bd > 90000) near(0, R.length - 1); tg.userData.ri = bi;
-  const i0 = Math.min(bi, R.length - 2), ux = R[i0 + 1][0] - R[i0][0], uz = R[i0 + 1][1] - R[i0][1], ul = Math.hypot(ux, uz) || 1, s0 = C[i0] + ((x - R[i0][0]) * ux + (z - R[i0][1]) * uz) / ul, dir = Math.cos(h) * ux + Math.sin(h) * uz >= 0 ? 1 : -1;
-  const at = (s) => { let i = i0; while (i > 0 && C[i] > s) i--; while (i < R.length - 2 && C[i + 1] < s) i++; const t = (s - C[i]) / (C[i + 1] - C[i] || 1); return [R[i][0] + (R[i + 1][0] - R[i][0]) * t, R[i][1] + (R[i + 1][1] - R[i][1]) * t]; };
-  const c = Math.cos(h), s = Math.sin(h), y0 = tg.position.y;
-  for (const car of tg.userData.cars) { const b = s0 - dir * car.userData.back, f = at(b + dir * 74), r = at(b - dir * 74), wx = (f[0] + r[0]) / 2 - x, wz = (f[1] + r[1]) / 2 - z, a = Math.atan2(f[1] - r[1], f[0] - r[0]), yf = SK.heightAt(MAP, f[0], f[1]), yr = SK.heightAt(MAP, r[0], r[1]); car.position.set(wx * c + wz * s, (yf + yr) / 2 + 6 - y0, -wx * s + wz * c); car.rotation.set(0, h - a, Math.atan2(yf - yr, 148)); car.rotation.order = "YZX"; }
+// what trains sound like: a rumble on the rails, the horn, the bell and the announcement
+let rumble = null;
+function trainSound(what, a, st, mine, p) {
+  if (what === "hum") { if (!actx || muted) a = 0; if (!rumble) { if (!actx || a < 0.02) return; const n = actx.sampleRate * 2, buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < n; i++) { b = b * 0.985 + (Math.random() * 2 - 1) * 0.02; const t = i / actx.sampleRate, k = (t * 2.0) % 1; d[i] = b * 4 + (Math.exp(-k * 26) + Math.exp(-Math.abs(k - 0.13) * 30)) * (Math.random() - 0.5) * 0.35; } const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420; const g = actx.createGain(); g.gain.value = 0; src.connect(f).connect(g).connect(actx.destination); src.start(); rumble = { g, src }; } rumble.g.gain.setTargetAtTime(Math.min(0.4, a * 0.42), actx.currentTime, 0.3); rumble.src.playbackRate.setTargetAtTime(0.5 + Math.min(1, a) * 0.9, actx.currentTime, 0.4); return; }
+  if (!st) return;
+  if (what === "leave") { if (a === "rail" && Math.hypot(p.x - me.x, p.y - me.y) < 1500) sfx("horn"); return; }
+  if (mine || Math.hypot(p.x - me.x, p.y - me.y) < 800) { sfx("bell", null, null, 0.2); setTimeout(() => sfx("bell", null, null, 0.14), 350); speakMl(mine ? `അടുത്ത സ്റ്റേഷൻ ${st.ml}` : `യാത്രക്കാരുടെ ശ്രദ്ധയ്ക്ക്, ${a === "metro" ? "മെട്രോ" : "കേരള എക്സ്പ്രസ്"} പ്ലാറ്റ്ഫോമിൽ എത്തിയിരിക്കുന്നു`); }
+}
+// sitting in a coach or a plane: the camera is your eyes, and turns with the vehicle
+let rideView = { on: false, out: false, h: 0 };
+const flyNow = (mine) => (mine && mine.fl ? SK.flightPose(MAP.airports[mine.fl[0]], mine.fl[1], world.rail ? world.rail.sec : Date.now() / 1000) : null);
+function rideCamera(mine) {
+  const fl = flyNow(mine), on = !!(world.rail && (fl || (world.rail.ride && mine && mine.tn != null))); if (!on) { if (rideView.on) { rideView.on = false; world.rail && world.rail.cabinOff(); camera.near = rideView.near; camera.updateProjectionMatrix(); } return false; }
+  let h; if (fl) { h = world.rail.cabin(fl, camPos); if (rideView.out) world.rail.cabinOff(); } else h = world.rail.seat(camPos);
+  if (!rideView.on) { rideView.on = true; rideView.near = camera.near; camera.near = 1.2; camera.updateProjectionMatrix(); view.yaw = h + (fl ? 0.9 : world.rail.ride.kind === "rail" ? 0.65 : -Math.PI / 2 + 0.5); view.pitch = 0.05; }
+  else { let d = h - rideView.h; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; view.yaw += d; }
+  rideView.h = h; const cp = Math.cos(view.pitch); lookDir.set(Math.cos(view.yaw) * cp, -Math.sin(view.pitch), Math.sin(view.yaw) * cp);
+  if (rideView.out) { if (fl) camTarget.set(fl.x, fl.alt + 90, fl.y); else { world.rail.centre(camTarget); camTarget.y += 80; } camPos.copy(camTarget).addScaledVector(lookDir, fl ? -1100 : -620); camPos.y = Math.max(camPos.y, SK.heightAt(MAP, camPos.x, camPos.z) + 20); }
+  camera.position.copy(camPos); camera.lookAt(camTarget.copy(camPos).addScaledVector(lookDir, 300)); placeSun(me.x, me.y); return true;
 }
 // the roar of a jet, louder as it opens up and comes near
 let jet = null;
@@ -3415,17 +3451,9 @@ function updateWeatherFx(dt) {
   // small detailed things are only drawn when you're close enough to see them
   for (const gs of world.gunshops || []) { const near = Math.hypot(gs.x - me.x, gs.y - me.y) < (isTouch ? 900 : 1500); gs.st.g.visible = near; if (near) tickGunShop(gs.st, dt); }
   if (world.plotBoards) for (const b of world.plotBoards.values()) b.g.visible = Math.hypot(b.g.position.x - me.x, b.g.position.z - me.y) < 1600;
-  if (world.trains && world.trains.length && latest && latest.trs) {
-    latest.trs.forEach(([tx, ty, th], k) => {
-      const tg = world.trains[k]; if (!tg) return;
-      // glide between server updates instead of jumping
-      const near = Math.hypot(tg.position.x - tx, tg.position.z - ty) < 600;
-      const nx = near ? tg.position.x + (tx - tg.position.x) * Math.min(1, dt * 8) : tx;
-      const nz = near ? tg.position.z + (ty - tg.position.z) * Math.min(1, dt * 8) : ty;
-      tg.position.set(nx, SK.heightAt(MAP, nx, nz) + 6, nz);
-      tg.rotation.y = -th; bendTrain(tg, nx, nz, th);
-      tg.visible = Math.hypot(nx - me.x, nz - me.y) < 9000;
-    });
+  if (world.rail) {
+    const sec = world.rail.clock(Date.now() + (clockOffset || 0)), mn = latest && latest.players.find((p) => p.id === myId), ride = mn && mn.tn != null ? { kind: mn.mtr ? "metro" : "rail", i: mn.tn } : null;
+    world.rail.tick(sec, me, ride, trainSound); tickStations(world.stations, MAP, SK, sec, me, dt); tickMetro(world.metro, MAP, SK, sec, me);
   }
   if (world.gpsBeam) {
     const wp = (latest && latest.tx) ? { x: latest.tx[0], y: latest.tx[1] } : window.advWaypoint;
@@ -3856,7 +3884,7 @@ function drawLocalMinimap() {
   mmx.font = "10px serif"; mmx.textAlign = "center";
   for (const l of MAP.landmarks || []) { const lx = (l.x - x0) * k, ly = (l.y - y0) * k; if (lx > -10 && lx < 190 && ly > -10 && ly < 130) mmx.fillText(found.has(l.id) ? "✅" : "📍", lx, ly + 4); }
   const icon = (x, y, t) => { const lx = (x - x0) * k, ly = (y - y0) * k; if (lx > -10 && lx < 190 && ly > -10 && ly < 130) mmx.fillText(t, lx, ly + 4); };
-  for (const s of MAP.stores || []) icon(s.x, s.y, s.kind === "kada" ? "🛒" : "☕");
+  for (const s of MAP.stores || []) icon(s.x, s.y, { kada: "🛒", station: "🚆", metro: "Ⓜ️", airport: "✈️", guns: "🔫" }[s.kind] || "☕");
   for (const j of MAP.jobs || []) icon(j.x, j.y, SK.JOBS[j.kind].emoji);
   if (latest.job) {
     const j = latest.job, lx = (j.x - x0) * k, ly = (j.y - y0) * k;
@@ -4131,14 +4159,6 @@ function msBuild(M) {
   fx.items = new Map();
   msFx = fx;
 }
-function cowMesh() {
-  const c = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(56, 28, 26), lambert("#f2efe6")); body.position.y = 34; c.add(body);
-  const spot = new THREE.Mesh(new THREE.BoxGeometry(20, 29, 27), lambert("#3a2a1a")); spot.position.set(-8, 34, 0); c.add(spot);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(18, 18, 16), lambert("#f2efe6")); head.position.set(34, 44, 0); c.add(head);
-  for (const [x, z] of [[-20, -9], [-20, 9], [20, -9], [20, 9]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 6), lambert("#d8d2c4")); l.position.set(x, 11, z); c.add(l); }
-  return c;
-}
 // where the arrow should point right now
 function msTarget(M, mine) {
   const d = (x, y) => Math.hypot(x - me.x, y - me.y);
@@ -4190,10 +4210,11 @@ function updateMission(nowP) {
     for (const [id, x, y, a, penned] of M.cows) {
       seen.add(id);
       let c = fx.cows.get(id);
-      if (!c) { c = cowMesh(); fx.g.add(c); fx.cows.set(id, c); c.position.set(x, gh(x, y), y); }
+      if (!c) { c = compactModel(buildAnimal("cow", id % 3 === 0 ? 0 : id % 3 === 1 ? 1 : 4)); c.traverse((o) => { o.userData.keep = true; }); fx.g.add(c); fx.cows.set(id, c); c.position.set(x, gh(x, y), y); }
       c.position.x += (x - c.position.x) * 0.3; c.position.z += (y - c.position.z) * 0.3; c.position.y = gh(c.position.x, c.position.z);
       c.rotation.y = -a;
-      c.scale.setScalar(penned ? 0.95 : 1);
+      { const mv = Math.hypot(x - (c.userData.lx ?? x), y - (c.userData.ly ?? y)); c.userData.lx = x; c.userData.ly = y; c.userData.ph = (c.userData.ph || 0) + mv / PS() * (c.userData.beast ? c.userData.beast.rate : 0.09); animateAnimal(c, c.userData.ph, mv > 0.15); }
+      c.scale.setScalar(PS());
     }
   }
   if (fx.drums) fx.drums.forEach((d, j) => d.material.color.set((M.at || [])[j] ? "#e0683f" : "#8a3a24"));

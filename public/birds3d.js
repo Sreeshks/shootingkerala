@@ -8,13 +8,13 @@ import { stillBeast } from "./beast3d.js";
 // a feathered wing, root at the body, spread along z
 const wingGeo = (() => { let g = null; return () => { if (g) return g; const N = 9, P = [], I = [], lead = (u) => 3.2 + 1.6 * Math.sin(u * 2.4) - u * u * 5, trail = (u) => -5.2 - 1.2 * Math.sin(u * 3.1) + (u > 0.75 ? (u - 0.75) * 12 : 0); for (let i = 0; i <= N; i++) { const u = i / N, notch = i % 2 && u > 0.35 ? 0.9 : 0; P.push(lead(u), 0.5 * Math.sin(u * 3), u * 23, trail(u) + notch, 0, u * 22); } for (let i = 0; i < N; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.userData.shared = true; return g; }; })();
 const wingMat = new Map(); const wm = (c) => { if (!wingMat.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }); m.userData.shared = true; wingMat.set(c, m); } return wingMat.get(c); };
-const SIZE = { crow: 1.25, egret: 1.1, myna: 0.85 };
+const SIZE = { crow: 0.85, egret: 0.72, myna: 0.6 };
 export function bird(kind) {
   const g = new THREE.Group(), egret = kind === "egret", body = stillBeast(egret ? "egret" : "crow", SIZE[kind] || 1.2); g.add(body);
   const k = SIZE[kind] || 1.2, y = (egret ? 21 : 9.5) * k, wings = [-1, 1].map((sd) => { const w = new THREE.Mesh(wingGeo(), wm(egret ? "#eeeeea" : "#17181b")); w.scale.set(k * (egret ? 1.35 : 0.85), k, sd * k * (egret ? 1.5 : 0.85)); w.position.set(1, y, sd * 1.6 * k); w.visible = false; w.userData.keep = true; g.add(w); return w; });
   g.userData = { body, wings, k: 1, keep: true }; return g;
 }
-function duck() { return stillBeast("duck", 1); }
+function duck() { return stillBeast("duck", 0.62); }
 
 export function createBirds(scene, opts) {
   const { isTouch, getMap, groundY } = opts;
@@ -23,7 +23,7 @@ export function createBirds(scene, opts) {
   const flock = [], ducks = [];
   let rnd = 777; const rr = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < N; i++) { const m = bird(i % 4 === 0 ? "egret" : i % 4 === 1 ? "myna" : "crow"); root.add(m); flock.push({ m, x: 0, z: 0, y: 0, a: 0, st: "off", t: 0, vx: 0, vz: 0, vy: 0, ph: rr() * 6 }); }
-  for (let i = 0; i < ND; i++) { const m = duck(); m.scale.setScalar(1.1); root.add(m); ducks.push({ m, x: 0, z: 0, a: rr() * 6, live: false, cx: 0, cz: 0, r: 0, sp: 0.2 + rr() * 0.2 }); }
+  for (let i = 0; i < ND; i++) { const m = duck(); root.add(m); ducks.push({ m, x: 0, z: 0, a: rr() * 6, live: false, cx: 0, cz: 0, r: 0, sp: 0.2 + rr() * 0.2 }); }
   let pondsAt = null, ponds = [];
   const okGround = (map, x, z) => { if (map.onRoad && map.onRoad(x, z)) return false; const zn = window.SK.zoneAt(map, x, z); return !zn || zn.type === "land" || zn.type === "paddy" || zn.type === "tea"; };
   function place(b, me, map) {

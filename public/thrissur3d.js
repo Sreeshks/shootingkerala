@@ -46,7 +46,7 @@ export function kalasham(y) {
 // the temple wall: laterite with a white band and tiled coping on top
 export function buildTempleWall(b, ctx) {
   const g = new THREE.Group(), L = Math.max(b.w, b.h), T = Math.min(b.w, b.h), horiz = b.w >= b.h;
-  const H = 120;
+  const H = 135;
   const body = SH(new THREE.Mesh(new THREE.BoxGeometry(L, H, T), ctx.laterite)); body.position.y = H / 2;
   const band = SH(new THREE.Mesh(new THREE.BoxGeometry(L, 12, T + 2), lam("#f1ead8")), false); band.position.y = H - 6;
   const roof = ridge(L + 6, T + 22, 16, ctx.tileMat); roof.position.y = H;
@@ -131,7 +131,7 @@ export function buildThrissur(T, add, ctx) {
   SOLIDS = ctx.solids || null;
   const P = T.parts, h2 = T.WALL / 2;
   // Vadakkunnathan: four gopurams on the wall, facing out
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) add(tall(gopuram(T.cx + dx * h2, T.cy + dz * h2, Math.atan2(dz, dx), 170, 96, P.gap - 30, ctx), 1.35));
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const G = gopuram(T.cx + dx * h2, T.cy + dz * h2, Math.atan2(dz, dx), 178, 96, 58, ctx); G.scale.multiplyScalar(1.8); add(tall(G, 1.05)); }      // about 15 metres to the kalasham
   // nalambalam: four long wings with low walls, wooden pillars and a big sloping roof
   const [NW, NH, NT] = P.nal;
   const wing = (x, z, L, along) => {
@@ -146,8 +146,7 @@ export function buildThrissur(T, add, ctx) {
   };
   wing(T.cx, T.cy - NH / 2 + NT / 2, NW, true); wing(T.cx, T.cy + NH / 2 - NT / 2, NW, true);
   for (const s of [-1, 1]) { const L = NH / 2 - NT - 40; wing(T.cx + s * (NW / 2 - NT / 2), T.cy - NH / 2 + NT + L / 2, L, false); wing(T.cx + s * (NW / 2 - NT / 2), T.cy + 40 + L / 2, L, false); }
-  add(tall(roundShrine(P.round[0], P.round[1], ctx)));
-  add(tall(squareShrine(P.square[0], P.square[1], 54, ctx)));
+  for (const q of [roundShrine(P.round[0], P.round[1], ctx), squareShrine(P.square[0], P.square[1], 60, ctx)]) { q.scale.multiplyScalar(1.45); add(tall(q, 1.35)); }
   // koothambalam: the temple theatre, a pillared hall under a steep, tall roof
   {
     const [kx, kz, kw, kd] = P.kooth, g = new THREE.Group();
@@ -156,13 +155,13 @@ export function buildThrissur(T, add, ctx) {
     g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(kw - 30, 50, kd - 30), latticeMat())), 0, 43, 0));
     const r = hip(kw + 40, kd + 40, 100, ctx.tileMat); r.position.y = 78 + 50; g.add(r);
     g.add(kalasham(178));
-    g.position.set(kx, 0, kz); add(tall(g, 1.5));
+    g.position.set(kx, 0, kz); add(tall(g, 1.9));
   }
   add(deepasthambham(P.deepa[0], P.deepa[1]));
   // brass nilavilakku lamps, lit, on both sides of every sreekovil door
   for (const sh of ctx.shrines || []) {
     const fx = Math.cos(sh.a), fz = Math.sin(sh.a), sx = -fz, sz = fx;
-    for (const side of [-1, 1]) add(nilavilakku(sh.x + fx * 26 + sx * side * 22, sh.y + fz * 26 + sz * side * 22));
+    for (const side of [-1, 1]) add(nilavilakku(sh.x + fx * 18 + sx * side * 26, sh.y + fz * 18 + sz * side * 26));
   }
   // shops round the outside, facing the maidan
   for (const s of T.shops) {
@@ -174,16 +173,16 @@ export function buildThrissur(T, add, ctx) {
   // Paramekkavu and Thiruvambady: a gopuram facing the Round, a two-tier shrine and a lamp
   for (const t of T.temples) {
     const out = t.face, gx = t.x + Math.cos(out) * t.s / 2, gz = t.y + Math.sin(out) * t.s / 2;
-    add(tall(gopuram(gx, gz, out, 140, 80, 80, ctx), 1.35));
-    add(tall(squareShrine(t.x, t.y, 80, ctx)));
-    add(deepasthambham(t.x + Math.cos(out) * 90, t.y + Math.sin(out) * 90));
+    { const G = gopuram(gx, gz, out, 160, 92, 66, ctx); G.scale.multiplyScalar(1.4); add(tall(G, 1.1)); }
+    { const q = squareShrine(t.x, t.y, 80, ctx); q.scale.multiplyScalar(1.35); add(tall(q, 1.4)); }
+    add(deepasthambham(t.x + Math.cos(out) * 140, t.y + Math.sin(out) * 140));
   }
   // kudamattam elephants
   // phones get a shorter line-up with one rider each (the kuda holder), to stay smooth
   for (const e of T.elephants) {
     if (ctx.lite && Math.abs((e.x - T.cx) / 96) > 1.6) continue;
     const el = buildElephant({ dressed: true, umbrella: e.umb, riders: ctx.lite ? 1 : 3 });
-    compactModel(el);
+    compactModel(el); el.scale.setScalar(window.SK.PEOPLE);
     el.rotation.y = -e.a;
     el.position.set(e.x, 0, e.y); el.userData.keep = true; el.traverse((o) => { o.userData.keep = true; });
     add(el); if (ctx.beasts) ctx.beasts.push(el);

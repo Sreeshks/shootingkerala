@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { buildPerson, animatePerson, STREET_LOOKS } from "./person3d.js";
 import { buildVehicle, TOWN_SIZE } from "./vehicles3d.js";
+const PSZ = window.SK.PEOPLE;
 
 const TOWEL = ["#d6362b", "#2f7fd0", "#3fae4a", "#f2c12e", "#9b59b6", "#e67e22", "#1abc9c", "#ffffff"];
 const VEH = [["auto", 0.3, 300], ["car", 0.22, 360], ["bus", 0.14, 250], ["bike", 0.14, 380], ["scooty", 0.1, 320], ["jeep", 0.1, 340]];
@@ -101,9 +102,9 @@ export function createStreetLife(scene, opts) {
   function newPed() {
     const look = STREET_LOOKS[Math.floor(rr() * STREET_LOOKS.length)];
     const mesh = buildPerson(look, TOWEL[Math.floor(rr() * TOWEL.length)], "");
-    mesh.scale.setScalar(0.94 + rr() * 0.1);
+    mesh.scale.setScalar((0.94 + rr() * 0.1) * PSZ);
     root.add(mesh);
-    return { mesh, phase: rr() * 6, x: 0, z: 0, ux: 0, uz: 1, lx: 0, lz: 0, speed: 55 + rr() * 30, idle: 0, live: false, state: "walk", t: 0, vx: 0, vz: 0, angryAt: null };
+    return { mesh, phase: rr() * 6, x: 0, z: 0, ux: 0, uz: 1, lx: 0, lz: 0, speed: 42 + rr() * 22, idle: 0, live: false, state: "walk", t: 0, vx: 0, vz: 0, angryAt: null };
   }
   function placePed(p, me) {
     const near = fronts.filter((f) => { const cx = (f.x0 + f.x1) / 2, cz = (f.z0 + f.z1) / 2; const d = Math.hypot(cx - me.x, cz - me.y); return d < 1500 && d > 350; });
@@ -137,7 +138,7 @@ export function createStreetLife(scene, opts) {
     let k = rr(), pickV = VEH[0];
     for (const v of VEH) { if (k < v[1]) { pickV = v; break; } k -= v[1]; }
     const mesh = buildVehicle(pickV[0], VCOL[Math.floor(rr() * VCOL.length)]);
-    mesh.scale.setScalar(TOWN_SIZE[pickV[0]] || 1); root.add(mesh);
+    mesh.scale.setScalar((TOWN_SIZE[pickV[0]] || 1) * PSZ); root.add(mesh);
     return { mesh, kind: pickV[0], max: pickV[2] * (0.85 + rr() * 0.3), v: 0, s: 0, dir: 1, live: false, honkAt: 0, off: 0, spin: 0, yaw: 0, stunned: 0, x: 0, z: 0 };
   }
   function placeCar(c, meS, others) {
@@ -198,8 +199,8 @@ export function createStreetLife(scene, opts) {
         p.mesh.rotation.x = 0;
         if (p.t <= 0) { p.state = "walk"; p.mesh.rotation.z = 0; }
       } else if (p.state === "flee") {
-        const L = Math.hypot(p.fx, p.fz) || 1, sp = 210;
-        p.x += (p.fx / L) * sp * dt; p.z += (p.fz / L) * sp * dt; moving = true; p.phase += sp * dt * 0.085;
+        const L = Math.hypot(p.fx, p.fz) || 1, sp = 170;
+        p.x += (p.fx / L) * sp * dt; p.z += (p.fz / L) * sp * dt; moving = true; p.phase += sp * dt * 0.085 / PSZ;
         p.mesh.rotation.y = -Math.atan2(p.fz, p.fx);
         if (p.t <= 0) { p.state = "walk"; p.lx = p.x; p.lz = p.z; }
       } else {
@@ -210,7 +211,7 @@ export function createStreetLife(scene, opts) {
         const offx = p.x - p.lx, offz = p.z - p.lz, along = offx * p.ux + offz * p.uz;
         const cx = p.lx + p.ux * along - p.x, cz = p.lz + p.uz * along - p.z;
         p.x += cx * Math.min(1, dt * 0.8); p.z += cz * Math.min(1, dt * 0.8);
-        if (moving) { p.x += p.ux * p.speed * dt; p.z += p.uz * p.speed * dt; p.phase += p.speed * dt * 0.085; }
+        if (moving) { p.x += p.ux * p.speed * dt; p.z += p.uz * p.speed * dt; p.phase += p.speed * dt * 0.085 / PSZ; }
         if (rr() < dt * 0.02) { p.ux = -p.ux; p.uz = -p.uz; }
         p.mesh.rotation.y = -Math.atan2(p.uz, p.ux);
         // step round other walkers and you
@@ -219,7 +220,7 @@ export function createStreetLife(scene, opts) {
       if (p.state !== "dead") {
         // bodies: nobody walks through you; walk fast into someone and they stagger and complain
         if (!drive) {
-          const dx = p.x - me.x, dz = p.z - me.y, d = Math.hypot(dx, dz), R = 34;
+          const dx = p.x - me.x, dz = p.z - me.y, d = Math.hypot(dx, dz), R = 26;
           if (d < R && d > 0.01) {
             p.x = me.x + (dx / d) * R; p.z = me.y + (dz / d) * R;
             const mv = me.vx != null ? Math.hypot(me.vx, me.vy) : 0;

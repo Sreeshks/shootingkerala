@@ -82,6 +82,7 @@
       trace(map.railway); g.strokeStyle = "#5c4a38"; g.lineWidth = Math.max(22, 2.6 * px); g.stroke();
       g.setLineDash([Math.max(12, 4 * px), Math.max(16, 5 * px)]); g.strokeStyle = "#f0f0ea"; g.lineWidth = Math.max(10, 1.2 * px); g.stroke(); g.setLineDash([]);
     }
+    if (map.metro) { trace(map.metro.pts); g.strokeStyle = "#0f9c92"; g.lineWidth = Math.max(60, 4.2 * px); g.stroke(); }
     // far out, highways show as bright lines you can follow; close up they're tarmac
     const far = px > 14;
     for (const pth of [...(map.paths || [])].reverse()) {

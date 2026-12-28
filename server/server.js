@@ -140,7 +140,10 @@ io.on("connection", (socket) => {
   socket.on("fly", (apId, cb) => { if (typeof cb !== "function") return; cb(room && room.flyTo ? room.flyTo(socket.id, apId) : { ok: false }); });
   socket.on("buy_house", (hId, cb) => { if (typeof cb !== "function") return; cb(room && room.buyHouse ? room.buyHouse(socket.id, hId) : { ok: false }); });
   socket.on("garage", (veh, cb) => { if (typeof cb !== "function") return; cb(room && room.garageSpawn ? room.garageSpawn(socket.id, veh) : { ok: false }); });
-  socket.on("train_go", (stId, cb) => { if (typeof cb !== "function") return; cb(room && room.trainTravel ? room.trainTravel(socket.id, stId) : { ok: false }); });
+  socket.on("ticket", (kind, to, cb) => { if (typeof cb !== "function") return; cb(room && room.buyTicket ? room.buyTicket(socket.id, kind === "metro" ? "metro" : "rail", Number(to)) : { ok: false }); });
+  socket.on("show_ticket", (cb) => { if (typeof cb !== "function") return; cb(room && room.showTicket ? room.showTicket(socket.id) : { ok: false }); });
+  socket.on("fly_board", (cb) => { if (typeof cb !== "function") return; cb(room && room.flyBoard ? room.flyBoard(socket.id) : { ok: false }); });
+  socket.on("fly_skip", () => { if (room && room.flySkip) room.flySkip(socket.id); });
   socket.on("taxi", (cb) => { if (typeof cb !== "function") return; cb(room && room.startTaxi ? room.startTaxi(socket.id) : { ok: false }); });
   socket.on("train_board", (cb) => { if (typeof cb !== "function") return; cb(room && room.trainBoard ? room.trainBoard(socket.id) : { ok: false }); });
   socket.on("sit", (i, cb) => { const r = room && room.sit ? room.sit(socket.id, i) : { ok: false }; if (typeof cb === "function") cb(r); });

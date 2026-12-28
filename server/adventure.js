@@ -53,15 +53,6 @@ class AdventureRoom extends Room {
     this.weather = "clear";
     this.weatherAt = 0; this.dayCount = 0;
     this.tod = process.env.ADV_TOD ? +process.env.ADV_TOD : 0.28; // 0..1 time of day (0.25 morning, 0.75 sunset, 0.95..0.15 night); ADV_TOD for testing
-    // three Kerala Express trains run the coastal line, stopping at every station
-    const rwN = (this.map.railway || []).length;
-    this.trains = [0.05, 0.3, 0.55, 0.8].map((f, k) => ({ u: f * Math.max(0, rwN - 1), dir: k % 2 ? -1 : 1, waitUntil: 0, x: 0, y: 0, h: Math.PI / 2, lastStop: -1 }));
-    this.train = this.trains[0];
-    this.stationU = (this.map.stations || []).map((st) => {
-      let best = 0, bd = Infinity;
-      (this.map.railway || []).forEach(([x, y], i) => { const d = Math.hypot(x - st.x, y - st.y); if (d < bd) { bd = d; best = i; } });
-      return best;
-    });
     this.portalReady = new Map();
     this.savedAdventurers = new Map();
     this.critters = [];
@@ -107,7 +98,7 @@ class AdventureRoom extends Room {
       }
     }
     for (const z of this.map.zones || []) {
-      if (z.type !== "water" || z.shape === "poly") continue;
+      if (z.type !== "water" || z.shape === "poly" || Math.min(z.w || z.rx * 2, z.h || z.ry * 2) < 700) continue;      // no boats in temple tanks and moats
       const bx = z.shape === "ellipse" ? z.cx : z.x + z.w / 2;
       const by = z.shape === "ellipse" ? z.cy : z.y + z.h / 2;
       this.cars.push({ id: this.nextId++, veh: by > this.map.world.h * 0.55 ? "houseboat" : "boat", x: bx, y: by, h: 0, vx: 0, vy: 0, s: 0, alt: 0, driver: null, pax: [] });
@@ -181,7 +172,9 @@ class AdventureRoom extends Room {
     if (p.arrested) return;
     if (p.onTrain != null) { this.trainLeave(p.id); return; }
     if (p.jailUntil > Date.now()) { this.jailAction(p.id, "work"); return; }
+    if (p.fly) return;
     if (p.car) return this.toggleCar(p);
+    if (p.lv) return;
     if (this.portalAt(p)) return; // handled by portal_join on client
     const st = this.stationNear(p);
     if (st) return this.takeJob(p, st);
@@ -304,8 +297,26 @@ class AdventureRoom extends Room {
     if (!at) return { ok: false, why: "far" };
     const ap = (this.map.airports || []).find((a) => a.id === airportId);
     if (!ap) return { ok: false, why: "bad" };
+    const from = this.map.airports.reduce((b, a) => (Math.hypot(a.x - p.x, a.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? a : b));
+    if (ap.navy) return { ok: false, why: "bad" };
+    if (from.stands.length) { p.fk = [this.map.airports.indexOf(from), this.map.airports.indexOf(ap)]; return { ok: true, ticket: 1, name: ap.name, code: ap.code }; }
+    return this.landAt(p, ap);
+  }
+  // through the gate and into the aeroplane that is boarding now
+  flyBoard(id) {
+    const p = this.players.get(id); if (!p || !p.fk || p.fly || p.car || p.arrested || p.jailUntil > Date.now()) return { ok: false };
+    const A = this.map.airports[p.fk[0]]; if (!(p.x > A.tx && p.x < A.tx + 140)) return { ok: false, why: "far" };
+    for (const slot of [0, 1]) { const q = SK.flightPose(A, slot, this.railNow()); if (q.phase !== "boarding" || q.dock < 0.9 || Math.abs(p.y - (A.y + A.stands[slot ? 2 : 0] - 170)) > 300) continue; if (p.job) this.quitJob(p); p.fly = [p.fk[0], slot]; p.flyEnd = Date.now() + (SK.FLIGHT_T - q.t - 0.6) * 1000; return { ok: true }; }
+    return { ok: false, why: "none" };
+  }
+  flySkip(id) { const p = this.players.get(id); if (p && p.fly) p.flyEnd = 0; }
+  flyTick(p, now) {
+    if (now >= p.flyEnd) { const ap = this.map.airports[p.fk[1]]; p.fly = p.fk = null; this.landAt(p, ap); return; }
+    const q = SK.flightPose(this.map.airports[p.fly[0]], p.fly[1], now / 1000); p.x = q.x; p.y = q.y; p.a = q.h;
+  }
+  landAt(p, ap) {
     if (p.car) this.toggleCar(p);
-    p.x = ap.x + 60; p.y = ap.y + 40; p.a = 0;
+    p.x = ap.x + 60; p.y = ap.y + 40; p.a = 0; p.lv = 0;
     this.unlockAch(p, "first_flight", "✈️ Sky Traveller", "Flew across Kerala Airlines!");
     this.emit({ type: "flew", id: p.id, name: ap.name, code: ap.code, ml: ap.ml });
     return { ok: true, name: ap.name, code: ap.code };
@@ -317,7 +328,6 @@ class AdventureRoom extends Room {
     const now = Date.now();
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
     if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
-    this.updateTrain(dt, now);
     // dynamic Kerala climate: clear -> rain (mazha) -> mist (thanupp)
     // weather follows the day like Kerala's: each day is planned once (some days dry, some with an
     // afternoon or evening shower, early-morning mist now and then), so the sky changes only a few times a day
@@ -342,6 +352,7 @@ class AdventureRoom extends Room {
       if (p.input.e) { p.input.e = false; if (this.phase !== "results") this.useE(p); }
       if (p.jailUntil > 0 && now >= p.jailUntil) this.releaseJail(p, "time");
       const c = p.car && this.cars.find((q) => q.id === p.car);
+      if (p.fly) { p.input.fire = false; this.flyTick(p, now); continue; }
       if (p.onTrain != null) { p.input.mx = 0; p.input.my = 0; p.input.fire = false; continue; }
       if (p.sitChair != null) { if (p.input.mx || p.input.my) p.sitChair = null; else { const ch = this.map.chairs[p.sitChair]; p.x = ch.x; p.y = ch.y; p.a = ch.a; p.input.fire = false; continue; } }
       if (c && c.driver !== p.id) { p.input.cs = null; p.x = c.x; p.y = c.y; p.a = c.h; p.input.mx = 0; p.input.my = 0; continue; }
@@ -405,7 +416,7 @@ class AdventureRoom extends Room {
     // bodies: players and bots push each other apart instead of walking through (not in team
     // missions, where the team has to stand together on stones and pass things hand to hand)
     if (!this.missions && this.constructor.name !== "MissionRoom") {
-      const list = [...this.players.values()].filter((q) => q.alive && !q.car && q.onTrain == null && !(q.jailUntil > now));
+      const list = [...this.players.values()].filter((q) => q.alive && !q.car && q.onTrain == null && !q.fly && !q.lv && !(q.jailUntil > now));
       const R = C.PLAYER_R * 2 - 2;
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const a = list[i], b = list[j], dx = b.x - a.x, dy = b.y - a.y;
@@ -423,7 +434,8 @@ class AdventureRoom extends Room {
       }
       const c = p.car && this.cars.find((q) => q.id === p.car);
       if (c) { p.x = c.x; p.y = c.y; }
-      if (p.onTrain != null) { const T = this.trains[p.onTrain]; if (T) { p.x = T.x - Math.cos(T.h) * 120; p.y = T.y - Math.sin(T.h) * 120; p.a = T.h; } }
+      if (p.onTrain != null) this.rideAt(p);
+      if (p.fly) this.flyTick(p, now);
       const moved = Math.hypot(p.x - p._px, p.y - p._py);
       p.moving = moved > 0.4;
       if (this.phase === "results") continue;
@@ -451,45 +463,72 @@ class AdventureRoom extends Room {
     this.updateCritters(dt, now);
   }
 
-  updateTrain(dt, now) {
-    const rw = this.map.railway;
-    if (!rw || rw.length < 2) return;
-    const end = rw.length - 1;
-    for (const T of this.trains) {
-      if (now >= T.waitUntil) {
-        const before = T.u;
-        T.u += T.dir * dt * 4.4;                     // about 660 units a second
-        if (T.u >= end) { T.u = end; T.dir = -1; T.waitUntil = now + 6000; T.lastStop = -1; }
-        else if (T.u <= 0) { T.u = 0; T.dir = 1; T.waitUntil = now + 6000; T.lastStop = -1; }
-        else {
-          // stop at a station we just reached (not the one we're leaving)
-          for (let k = 0; k < this.stationU.length; k++) {
-            const su = this.stationU[k];
-            if (k !== T.lastStop && (before - su) * (T.u - su) <= 0) { T.u = su; T.waitUntil = now + 16000; T.lastStop = k; break; }
-          }
-        }
-      }
-      const i = Math.min(end - 1, Math.max(0, Math.floor(T.u))), f = T.u - i;
-      const [x0, y0] = rw[i], [x1, y1] = rw[i + 1];
-      T.x = x0 + (x1 - x0) * f; T.y = y0 + (y1 - y0) * f;
-      T.h = Math.atan2((y1 - y0) * T.dir, (x1 - x0) * T.dir);
-    }
+  // ---- walking with tickets: station gates, foot bridges and metro platforms (shared/map.js stepLv) ----
+  stepFor(p, dt, mul) {
+    // moved away in one jump (respawn, jail, landing): back to the ground
+    if (p.lv) { const S = p.lv > 100 ? this.map.stations[p.lv - 101] : this.map.metro.stations[(p.lv - 1) >> 1]; if (!S || Math.hypot(S.x - p.x, S.y - p.y) > 760) p.lv = 0; }
+    const q = SK.stepLv(this.map, p, p.input.mx, p.input.my, dt, mul, { m: !!p.mt || p.bot, r: !!p.tk || p.bot, o: p.ro != null || p.bot, f: !!p.fk || p.bot });
+    if (q.out) { p.ro = null; }
+    if (q.left && p.mt && p.mt.rode) p.mt = null;             // the token drops into the exit gate
+    p.lv = q.lv || 0;
+    return q;
   }
-
-  // get on a train standing at the platform, ride it, get off at any station it stops at
+  // tickets: { kind: "rail", to } at a railway booking window, { kind: "metro", to } at a metro kiosk
+  buyTicket(id, kind, to) {
+    const p = this.players.get(id), now = Date.now(); to |= 0;
+    if (!p || p.car || p.jailUntil > now || p.arrested) return { ok: false };
+    const st = this.map.stores.find((s) => s.kind === (kind === "metro" ? "metro" : "station") && Math.hypot(s.x - p.x, s.y - p.y) < ADV.STORE_R + 40);
+    if (!st) return { ok: false, why: "far" };
+    const from = kind === "metro" ? st.mk : st.sk, S = kind === "metro" ? this.map.metro.stations : this.map.stations;
+    if (!S[to] || to === from) return { ok: false };
+    if (kind === "metro") p.mt = { from, to }; else { p.tk = { from, to }; p.ro = null; }
+    return { ok: true, from, to, fare: SK.fare(kind, from, to), name: S[to].name };
+  }
+  // show the ticket to the examiner at the way out
+  showTicket(id) {
+    const p = this.players.get(id); if (!p || p.lv) return { ok: false };
+    const k = SK.yardAt(this.map, p.x, p.y); if (k < 0) return { ok: false, why: "far" };
+    const S = this.map.stations[k]; if (Math.hypot(S.x + 300 - p.x, S.y + 60 - p.y) > 200) return { ok: false, why: "far" };
+    const t = p.tk; p.ro = k; p.tk = null;
+    if (!t) return { ok: true, res: "none", fine: 30 };
+    if (t.to === k) { this.unlockAch(p, "rail", "🚆 Rail Yatra", "Travelled by train with a ticket!"); return { ok: true, res: "good", name: S.name }; }
+    if (t.from === k && !t.rode) return { ok: true, res: "back" };
+    return { ok: true, res: "wrong", fine: 15 };
+  }
+  railNow() { return Date.now() / 1000; }
+  // the train (line "rail" or "metro") standing at this player's platform, or -1
+  trainHere(p) {
+    const sec = this.railNow(), map = this.map;
+    if (p.lv > 0 && p.lv < 100) {
+      const k = (p.lv - 1) >> 1, dir = (p.lv - 1) & 1 ? -1 : 1, S = map.metro.stations[k], [u, v] = SK.mLoc(S, p.x, p.y);
+      if (Math.abs(v) > 165 || Math.abs(u) > 372) return null;
+      for (let i = 0; i < SK.METRO.N; i++) { const q = SK.metroPose(map.metro, i, sec); if (q.at === k && q.dir === dir) return { line: "metro", i, k, dir }; }
+      return { line: "metro", i: -1, k, dir };
+    }
+    const k = SK.yardAt(map, p.x, p.y); if (k < 0 || p.lv) return null;
+    const S = map.stations[k], u = p.x - S.x, au = Math.abs(u); if (au < 20 || au > 282 || Math.abs(p.y - S.y) > 750) return null;
+    const dir = u > 0 ? 1 : -1;
+    for (let i = 0; i < SK.RAIL.N; i++) { const q = SK.railPose(map, i, sec); if (q.at === k && q.dir === dir) return { line: "rail", i, k, dir }; }
+    return { line: "rail", i: -1, k, dir };
+  }
+  // get on the train standing at the platform; it takes you to any station it stops at
   trainBoard(id) {
     const p = this.players.get(id), now = Date.now();
-    if (!p || p.jailUntil > now || p.arrested || p.onTrain != null) return { ok: false };
-    const sts = this.map.stations || [];
-    let k = -1; sts.forEach((st, i) => { if (Math.hypot(st.x + 90 - p.x, st.y - p.y) < 330) k = i; });
-    if (k < 0) return { ok: false, why: "far" };
-    const ti = this.trains.findIndex((T) => now < T.waitUntil && T.lastStop === k);
-    if (ti < 0) return { ok: false, why: "none" };
-    if (p.car) this.toggleCar(p);
+    if (!p || p.jailUntil > now || p.arrested || p.onTrain != null || p.car) return { ok: false };
+    const h = this.trainHere(p); if (!h) return { ok: false, why: "far" };
+    const t = h.line === "metro" ? p.mt : p.tk; if (!t) return { ok: false, why: "ticket" };
+    if (Math.sign(t.to - h.k) !== h.dir) return { ok: false, why: "dir" };
+    if (h.i < 0) return { ok: false, why: "none" };
     if (p.job) this.quitJob(p);
-    p.onTrain = ti;
-    this.emit({ type: "train_board", id: p.id, st: sts[k].name });
-    return { ok: true, st: sts[k].name };
+    p.onTrain = h.i; p.line = h.line; p.lv = 0; t.rode = 1; p.ro = null;
+    const S = h.line === "metro" ? this.map.metro.stations : this.map.stations;
+    this.emit({ type: "train_board", id: p.id, st: S[h.k].name, line: h.line });
+    return { ok: true, st: S[h.k].name, to: S[t.to].name, line: h.line };
+  }
+  rideAt(p) {      // where the train carries a passenger right now
+    const sec = this.railNow(), m = p.line === "metro", q = m ? SK.metroPose(this.map.metro, p.onTrain, sec) : SK.railPose(this.map, p.onTrain, sec);
+    if (m) { const a = SK.metroAt(this.map.metro, q.s); p.x = a.x; p.y = a.y; p.a = a.h + (q.dir < 0 ? Math.PI : 0); } else { const a = SK.railAt(this.map, q.s, q.side); p.x = a.x; p.y = a.y; p.a = a.h + (q.dir < 0 ? Math.PI : 0); }
+    return q;
   }
   // sit down on a beach chair; walking gets you up again
   sit(id, i) {
@@ -499,16 +538,13 @@ class AdventureRoom extends Room {
     return { ok: true };
   }
   trainLeave(id) {
-    const p = this.players.get(id), now = Date.now();
-    if (!p || p.onTrain == null) return { ok: false };
-    const T = this.trains[p.onTrain];
-    if (!(now < T.waitUntil) || T.lastStop < 0) return { ok: false, why: "moving" };
-    const st = this.map.stations[T.lastStop];
-    p.onTrain = null;
-    const pos = SK.resolveCircle(this.map, st.x + 85, st.y + rand(-80, 80), C.PLAYER_R);
-    p.x = pos.x; p.y = pos.y;
-    this.emit({ type: "train_off", id: p.id, st: st.name, ml: st.ml });
-    return { ok: true, st: st.name };
+    const p = this.players.get(id); if (!p || p.onTrain == null) return { ok: false };
+    const q = this.rideAt(p); if (q.at < 0) return { ok: false, why: "moving" };
+    const m = p.line === "metro", S = (m ? this.map.metro : this.map).stations[q.at], t = m ? p.mt : p.tk, off = rand(-170, 170);
+    p.onTrain = null; p.line = null;
+    if (m) { const w = SK.mWld(S, off, q.dir * 118); p.x = w.x; p.y = w.y; p.lv = 1 + q.at * 2 + (q.dir > 0 ? 0 : 1); } else { p.x = S.x + q.dir * 150; p.y = S.y + off; p.lv = 0; }
+    this.emit({ type: "train_off", id: p.id, st: S.name, ml: S.ml, line: m ? "metro" : "rail" });
+    return { ok: true, st: S.name, right: !!t && t.to === q.at, line: m ? "metro" : "rail" };
   }
 
   buyHouse(id, houseId) {
@@ -550,17 +586,6 @@ class AdventureRoom extends Room {
     p.ach.add(key);
     p.coins += 25; p.points += 250;
     this.emit({ type: "ach", id: p.id, title, desc, bonus: 25 });
-  }
-
-  trainTravel(id, stnId) {
-    const p = this.players.get(id);
-    const st = (this.map.stations || []).find((q) => q.id === stnId);
-    if (!p || !st || p.jailUntil > Date.now() || p.arrested) return { ok: false };
-    if (!(this.map.stations || []).some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 220)) return { ok: false, why: "far" };
-    if (p.car) this.toggleCar(p);
-    p.x = st.x + 60; p.y = st.y;
-    this.emit({ type: "train_go", id: p.id, name: st.name, ml: st.ml });
-    return { ok: true, name: st.name };
   }
 
   startTaxi(id) {
@@ -807,7 +832,7 @@ class AdventureRoom extends Room {
     // tired: walk to the nearest shop and have a chaya
     if (p.en < 22) {
       let s = null, sd = Infinity;
-      for (const q of this.map.stores || []) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < sd) { sd = d; s = q; } }
+      for (const q of this.map.stores || []) { if (q.kind !== "chaya" && q.kind !== "kada") continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < sd) { sd = d; s = q; } }
       if (s && sd < ADV.STORE_R - 40) { p.en = Math.min(100, p.en + 55); p.coins = Math.max(0, p.coins - 10); this.emit({ type: "ate", id: p.id, item: "sarbath" }); }
       else if (s) return this.walkTo(p, s.x, s.y, dt);
     }
@@ -907,6 +932,7 @@ class AdventureRoom extends Room {
     const W = this.map.welcome;
     if (initial && W && !p.bot && !p._returned && this.constructor.name !== "MissionRoom") { const [x, y] = W.spawn[Math.floor(Math.random() * W.spawn.length)]; Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); p.a = Math.atan2(W.hy, W.hx); }
     if (process.env.ADV_SPAWN && !p.bot) { const [x, y, a] = process.env.ADV_SPAWN.split(",").map(Number); Object.assign(p, SK.resolveCircle(this.map, x, y, C.PLAYER_R)); if (!isNaN(a)) p.a = a; }
+    if (process.env.ADV_P && !p.bot) Object.assign(p, JSON.parse(process.env.ADV_P));
   }
 
   ranking() {
@@ -1019,7 +1045,7 @@ class AdventureRoom extends Room {
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);
-    snap.trs = this.trains.map((T) => [Math.round(T.x), Math.round(T.y), +T.h.toFixed(2), now < T.waitUntil ? 1 : 0, T.lastStop, T.dir, Math.max(0, Math.round((T.waitUntil - now) / 1000))]);
+    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;

@@ -41,7 +41,7 @@ export function buildGunShop(s, ctx) {
   rack.position.set(0, 0, D / 2 - 16); g.add(rack);
   // the shop chettan
   const keeper = buildPerson("mundu", "#2f7fd0", "");
-  keeper.position.set(0, 0, cz + 30); keeper.rotation.y = Math.PI / 2;   // faces the front (-z)
+  keeper.scale.setScalar(window.SK.PEOPLE); keeper.position.set(0, 0, cz + 24); keeper.rotation.y = Math.PI / 2;   // faces the front (-z)
   g.add(keeper);
   g.position.set(s.x, ctx.gy, s.y);
   const state = { mode: "idle", t: 0, item: null, gunHand: null, onCounter: null, slots, cz, D, keeper, phase: 0, g };

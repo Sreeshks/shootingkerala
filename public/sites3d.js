@@ -47,14 +47,14 @@ function blockBox(w, h, d, m, unit = 90) {
 // battlements: a row of merlons along the top of a wall of length L (x axis), on both edges
 function merlons(L, T, y, m) {
   const parts = [];
-  for (let x = -L / 2 + 10; x <= L / 2 - 10; x += 26) for (const z of [-T / 2 + 4, T / 2 - 4]) { const b = new THREE.BoxGeometry(14, 16, 8); b.translate(x, y + 8, z); parts.push(b); }
+  for (let x = -L / 2 + 10; x <= L / 2 - 10; x += 44) for (const z of [-T / 2 + 5, T / 2 - 5]) { const b = new THREE.BoxGeometry(27, 30, 10); b.translate(x, y + 15, z); parts.push(b); }
   if (!parts.length) return null;
   return SH(new THREE.Mesh(mergeGeometries(parts, false), m));
 }
 
 // one solid fort wall rect (from map.rects, kind "fwall")
 export function buildFortWall(b, ctx) {
-  const g = new THREE.Group(), L = Math.max(b.w, b.h), T = Math.min(b.w, b.h), H = b.h || 100, m = stone(b.st, ctx);
+  const g = new THREE.Group(), L = Math.max(b.w, b.h), T = Math.min(b.w, b.h), H = b.ht || 100, m = stone(b.st, ctx);
   const horiz = b.w >= b.h;
   const wall = blockBox(L, H, T, m); wall.position.y = H / 2; g.add(wall);
   if (L > 40) { const cr = merlons(L, T, H, m); if (cr) g.add(cr); }
@@ -91,7 +91,7 @@ function cannon(x, z, a) {
   return g;
 }
 function office(x, z, w, d, ctx) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(); g.scale.y = 1.5;
   g.add(at(blockBox(w + 10, 16, d + 10, ctx.laterite), 0, 8, 0));
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(w, 90, d), lam("#efe6d2"))), 0, 16 + 45, 0));
   for (let k = -w / 2 + 14; k <= w / 2 - 14; k += 28) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(14, 40, 2), lam("#3f6b4a")), k, 64, d / 2 + 1));
@@ -105,7 +105,7 @@ function lighthouse(x, z) {
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 4, 18), lam("#2a2a2a")), 0, 240, 0));
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 18, 12), new THREE.MeshBasicMaterial({ color: "#fff3a0" })), 0, 252, 0));
   g.add(at(new THREE.Mesh(new THREE.ConeGeometry(14, 16, 12), lam("#c8372d")), 0, 269, 0));
-  g.position.set(x, 0, z);
+  g.scale.setScalar(1.5); g.position.set(x, 0, z);
   return g;
 }
 
@@ -129,14 +129,14 @@ function squareFort(s, add, ctx) {
   }
   for (const [x, z, a] of s.cannons || []) add(cannon(x, z, a));
   for (const it of s.inner || []) {
-    if (it.kind === "shrine") { add(squareShrine(it.x, it.y, it.s, ctx)); add(deepasthambham(it.x - 90 - 40, it.y)); }
+    if (it.kind === "shrine") { const q = squareShrine(it.x, it.y, it.s, ctx); q.scale.multiplyScalar(1.25); add(q); add(deepasthambham(it.x - 90 - 40, it.y)); }
     if (it.kind === "office") add(office(it.x, it.y, it.w, it.d, ctx));
     if (it.kind === "lighthouse") add(lighthouse(it.x, it.y));
   }
 }
 function roundFort(s, add, ctx) {
   const m = stone(s.stone, ctx);
-  for (let i = 0; i < s.N; i++) { const a = (i / s.N) * Math.PI * 2; add(bastion(s.cx + Math.cos(a) * s.R, s.cy + Math.sin(a) * s.R, 46, s.h, m)); }
+  for (let i = 0; i < s.N; i++) { const a = (i / s.N) * Math.PI * 2; add(bastion(s.cx + Math.cos(a) * s.R, s.cy + Math.sin(a) * s.R, 72, s.h, m)); }
   // the diagonal wall pieces are drawn as long straight walls between the bastions
   for (let i = 0; i < s.N; i++) {
     const a1 = (i / s.N) * Math.PI * 2, a2 = ((i + 1) / s.N) * Math.PI * 2;
@@ -156,7 +156,7 @@ function roundFort(s, add, ctx) {
   tw.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(50, 54, 50, 24), m)), 0, 145, 0));
   for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; { const _m = at(SH(new THREE.Mesh(new THREE.BoxGeometry(14, 16, 10), m)), Math.cos(a) * 46, 178, Math.sin(a) * 46); _m.rotation.y = -a; tw.add(_m); } }
   for (let k = 0; k < 12; k++) { const a = -0.4 + k * 0.32; { const _m = at(SH(new THREE.Mesh(new THREE.BoxGeometry(22, 10, 20), m)), Math.cos(a) * 80, 5 + k * 10, Math.sin(a) * 80); _m.rotation.y = -a; tw.add(_m); } }
-  tw.position.set(s.cx, 0, s.cy); add(tw);
+  tw.scale.set(1.5, 2.3, 1.5); tw.position.set(s.cx, 0, s.cy); add(tw);
 }
 // the seven-tier Dravidian gopuram of Padmanabhaswamy, facing east (+x)
 function dravidaGopuram(x, z, ctx) {
@@ -178,6 +178,7 @@ function dravidaGopuram(x, z, ctx) {
   // barrel-vaulted top with seven golden kalashams in a row
   const vault = SH(new THREE.Mesh(new THREE.CylinderGeometry(d / 2, d / 2, w, 16, 1, false, 0, Math.PI), m)); vault.rotation.x = Math.PI / 2; vault.rotation.z = Math.PI / 2; vault.rotation.set(Math.PI / 2, 0, 0); vault.rotation.y = 0; vault.position.y = y; g.add(vault);
   for (let k = 0; k < 7; k++) { const kz = -w / 2 + 12 + k * ((w - 24) / 6); const ka = kalasham(y + d / 2 - 6); ka.children.forEach((c) => (c.material = gold)); ka.position.z = kz; ka.scale.setScalar(1.3); g.add(ka); }
+  g.scale.setScalar(2.15);            // about 30 metres, like the real one
   g.position.set(x, 0, z);
   return g;
 }
@@ -214,13 +215,13 @@ function padmanabha(s, add, ctx) {
 }
 // St. Francis Church, Fort Kochi: white walls, the stepped gable front facing the sea, tiled roof
 function church(s, add, ctx) {
-  const g = new THREE.Group(), T = "#f1e8d2", R = "#a8553c";
+  const K = 1.8, g = new THREE.Group(), T = "#f1e8d2", R = "#a8553c"; s = { ...s, w: s.w / K, d: s.d / K };
   g.add(at(blockBox(s.w + 10, 12, s.d + 10, ctx.laterite), 0, 6, 0));
   g.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(s.w, 110, s.d), plasterWall(T))), 0, 12 + 55, 0));
   const r = ridge(s.w + 10, s.d + 30, 60, ctx.tileMat); r.position.y = 122; g.add(r);
   const f = churchFront(s.d + 12, 128, T, R); f.rotation.y = Math.PI; f.position.set(-s.w / 2 + 2, 10, 0); g.add(f);
   for (const z of [-1, 1]) { const q = churchSide(s.w - 8, 108, z, T, R); q.position.set(0, 12, z * s.d / 2); g.add(q); }
-  g.rotation.y = Math.PI - s.face; g.position.set(s.x, 0, s.y); add(g);
+  g.rotation.y = Math.PI - s.face; g.scale.setScalar(K); g.position.set(s.x, 0, s.y); add(g);
 }
 // Mattancherry Palace: a Kerala nalukettu with a long sloping tiled roof round an open courtyard
 function palace(s, add, ctx) {
@@ -231,7 +232,7 @@ function palace(s, add, ctx) {
     for (let k = -L / 2 + 16; k <= L / 2 - 16; k += 30) for (const zz of [-1, 1]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(14, 30, 2), lam("#5a3820")), k, 80, zz * (T / 2 + 1)));
     const r = ridge(L + 30, T + 60, 56, ctx.tileMat); r.position.y = 114; g.add(r);
     if (!along) g.rotation.y = Math.PI / 2;
-    g.scale.y = 1.35; g.position.set(x, 0, z); add(g);
+    g.scale.y = 1.9; g.position.set(x, 0, z); add(g);
   };
   wing(s.x, s.y - S / 2 + T / 2, S, true); wing(s.x, s.y + S / 2 - T / 2, S, true); wing(s.x + S / 2 - T / 2, s.y, S - 2 * T, false);
   const sideL = S / 2 - T - 40; for (const sg of [-1, 1]) wing(s.x - S / 2 + T / 2, s.y + sg * (40 + sideL / 2), sideL, false);
@@ -239,7 +240,7 @@ function palace(s, add, ctx) {
 }
 function guruvayur(s, add, ctx) {
   const h2 = s.W / 2;
-  for (const dx of [1, -1]) add(gopuram(s.cx + dx * h2, s.cy, dx > 0 ? 0 : Math.PI, 180, 100, s.gap - 30, ctx));
+  for (const dx of [1, -1]) { const G = gopuram(s.cx + dx * h2, s.cy, dx > 0 ? 0 : Math.PI, 178, 96, 58, ctx); G.scale.multiplyScalar(1.75); G.scale.y *= 0.82; add(G); }
   const [NW, NH, NT] = s.nal;
   const wing = (x, z, L, along) => {
     const g = new THREE.Group();
@@ -261,20 +262,20 @@ function guruvayur(s, add, ctx) {
   sk.add(at(SH(new THREE.Mesh(new THREE.BoxGeometry(46, 16, 46), lam("#f4efe2"))), 0, 108, 0));
   const r2 = hip(80, 80, 40, gold); r2.position.y = 116 + 20; sk.add(r2);
   const ka = kalasham(156); ka.children.forEach((c) => (c.material = gold)); sk.add(ka);
-  sk.scale.y = TALL; sk.position.set(s.cx, 0, s.cy); add(sk);
+  sk.scale.set(1.5, 2.1, 1.5); sk.position.set(s.cx, 0, s.cy); add(sk);
   // the tall golden flagstaff (dhwajasthambham) and the deepasthambham at the east gate
   const fl = new THREE.Group();
   fl.add(at(blockBox(26, 16, 26, ctx.laterite), 0, 8, 0));
-  fl.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 230, 12), gold)), 0, 131, 0));
-  for (let k = 0; k < 8; k++) fl.add(at(new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 3, 12), gold), 0, 40 + k * 26, 0));
-  fl.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 16, 24), gold), 0, 250, 0));
-  fl.position.set(s.cx + h2 - 102, 0, s.cy); add(fl);
-  add(deepasthambham(s.cx + h2 - 62, s.cy));
+  fl.add(at(SH(new THREE.Mesh(new THREE.CylinderGeometry(4, 9, 1050, 14), gold)), 0, 540, 0));      // 33 metres of gold
+  for (let k = 0; k < 34; k++) fl.add(at(new THREE.Mesh(new THREE.CylinderGeometry(11 - k * 0.14, 11 - k * 0.14, 4, 14), gold), 0, 40 + k * 30, 0));
+  fl.add(at(new THREE.Mesh(new THREE.BoxGeometry(6, 24, 40), gold), 0, 1078, 0));
+  fl.position.set(s.cx + h2 - 170, 0, s.cy); add(fl);
+  add(deepasthambham(s.cx + h2 - 112, s.cy));
   // Rudratheertham: stepped laterite banks
   const [tx, tz, tw, td] = s.tank;
   for (let k = 0; k < 3; k++) { const o = 14 + k * 14, hh = 6 + k * 6; for (const [x, z, w, d] of [[tx + tw / 2, tz - o / 2, tw + o * 2, o], [tx + tw / 2, tz + td + o / 2, tw + o * 2, o], [tx - o / 2, tz + td / 2, o, td], [tx + tw + o / 2, tz + td / 2, o, td]]) add(at(blockBox(w, hh, d, ctx.laterite), x, hh / 2, z)); }
   // the temple tuskers waiting outside the east gate
-  for (const e of s.elephants) { const el = compactModel(buildElephant({ dressed: false })); el.rotation.y = -e.a; el.position.set(e.x, 0, e.y); el.traverse((o) => { o.userData.keep = true; }); add(el); if (ctx.beasts) ctx.beasts.push(el); }
+  for (const e of s.elephants) { const el = compactModel(buildElephant({ dressed: false })); el.scale.setScalar(window.SK.PEOPLE); el.rotation.y = -e.a; el.position.set(e.x, 0, e.y); el.traverse((o) => { o.userData.keep = true; }); add(el); if (ctx.beasts) ctx.beasts.push(el); }
 }
 function kovalam(s, add, ctx) {
   // Vizhinjam lighthouse: tall, red and white, on its rocks
@@ -285,7 +286,7 @@ function kovalam(s, add, ctx) {
   for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; g.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.5, 14, 1.5), lam("#2a2a2a")), Math.cos(a) * 21, 355, Math.sin(a) * 21)); }
   g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 20, 14), new THREE.MeshBasicMaterial({ color: "#fff3a0" })), 0, 358, 0));
   g.add(at(new THREE.Mesh(new THREE.ConeGeometry(17, 18, 14), lam("#c8372d")), 0, 377, 0));
-  g.position.set(s.lh[0], 0, s.lh[1]); add(g);
+  g.scale.setScalar(2.95); g.position.set(s.lh[0], 0, s.lh[1]); add(g);      // 36 metres
   // beach shacks with thatched roofs
   for (const [x, z] of s.shacks) {
     const h = new THREE.Group();
@@ -320,7 +321,7 @@ function dam(s, add, ctx) {
     w.add(at(new THREE.Mesh(new THREE.BoxGeometry(70, 70, 4), lam("#3a5a7a")), k * 90, 60, 26));
   }
   for (let k = -s.DW / 2 + 40; k <= s.DW / 2 - 40; k += 120) w.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 40, 6), lam("#2f3b45")), k, 150, 30));
-  w.position.set(s.mx, 0, s.dy); add(w);
+  w.scale.set(1, 3.6, 2.4); w.position.set(s.mx, 0, s.dy); add(w);
   // garden: flower beds, lawns and fountains
   const flowers = ["#d6362b", "#f2c12e", "#e07ab0", "#ffffff", "#9b59b6"];
   void flowers;
@@ -335,12 +336,12 @@ function vchurch(s, add, ctx) {
   const r = ridge(140, 120, 60, ctx.tileMat); r.position.y = 130; g.add(r);
   const f = churchFront(102, 138, ...pal); f.position.set(63, 9, 0); g.add(f); for (const z of [-1, 1]) { const q = churchSide(124, 116, z, ...pal); q.position.set(-2, 10, z * 45); g.add(q); }
   for (let k = 0; k < 3; k++) g.add(at(blockBox(12, 9 - k * 3, 50 + k * 8, ctx.laterite), 80 + k * 9, (9 - k * 3) / 2, 0));
-  g.rotation.y = -s.face; g.position.set(s.x, 0, s.y); add(g);
+  g.rotation.y = -s.face; g.scale.setScalar(1.65); g.position.set(s.x, 0, s.y); add(g);
 }
 // a village mosque: white hall, a green dome and two slim minarets
 function mosque(s, add, ctx) {
   const g = new THREE.Group(); g.add(at(blockBox(168, 10, 142, ctx.laterite), 0, 5, 0)); const m = mosqueBuild(); m.position.y = 6; g.add(m);
-  g.rotation.y = -s.face; g.position.set(s.x, 0, s.y); add(g);
+  g.rotation.y = -s.face; g.scale.setScalar(1.65); g.position.set(s.x, 0, s.y); add(g);
 }
 export function buildSites(sites, add, ctx) {
   for (const s of sites || []) {
@@ -354,7 +355,7 @@ export function buildSites(sites, add, ctx) {
     else if (s.type === "guruvayur") guruvayur(s, add, ctx);
     else if (s.type === "kovalam") kovalam(s, add, ctx);
     else if (s.type === "dam") dam(s, add, ctx);
-    else if (s.type === "smalltemple") { add(squareShrine(s.x, s.y, s.s, ctx)); add(deepasthambham(s.x + Math.cos(s.face) * 90, s.y + Math.sin(s.face) * 90)); }
+    else if (s.type === "smalltemple") { const q = squareShrine(s.x, s.y, s.s, ctx); q.scale.multiplyScalar(1.4); q.scale.y *= 0.9; add(q); add(deepasthambham(s.x + Math.cos(s.face) * 120, s.y + Math.sin(s.face) * 120)); }
   }
 }
 
@@ -448,6 +449,6 @@ export function buildChair(c, gy) {
   g.add(at(new THREE.Mesh(new THREE.BoxGeometry(32, 3, 26), cloth), 0, 19, 0));
   const back = new THREE.Mesh(new THREE.BoxGeometry(3, 34, 26), cloth); back.position.set(-15, 34, 0); back.rotation.z = -0.35; g.add(back);
   for (const z of [-13, 13]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(26, 3, 3), wood), 0, 28, z));
-  g.rotation.y = -c.a; g.position.set(c.x, gy, c.y);
+  g.scale.setScalar(window.SK.PEOPLE); g.rotation.y = -c.a; g.position.set(c.x, gy, c.y);
   return g;
 }
