@@ -11,7 +11,7 @@ import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
 import { createTrains } from "./rail3d.js";
 import { createTerrain, landTint } from "./terrain3d.js";
-import { buildRivers, tickRivers, forest, buildFlyovers, medians } from "./river3d.js";
+import { buildRivers, tickRivers, forest, buildFlyovers, medians, buildGates, tickGates } from "./river3d.js";
 import { buildGunShop, serveGun, takeGun, tickGunShop } from "./gunshop3d.js";
 import { makeBolt, setRainSound, thunder } from "./storm3d.js";
 import { createBirds } from "./birds3d.js";
@@ -1241,6 +1241,7 @@ function buildWorld(map, decoys = false) {
     world.metro = map.metro ? buildMetro(map, { add, dyn, SK }) : null;
     world.rail = createTrains(map, SK, worldGroup);
     world.rivers = map.rivers ? buildRivers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, dyn: (m) => { m.userData.fixY = true; return dyn(m); }, SK }) : null; world.woods = new Map();
+    world.gates = map.crossings ? buildGates(map, { add: (m) => { m.userData.fixY = true; return add(m); }, dyn: (m) => { m.userData.fixY = true; return dyn(m); } }) : null;
     if (map.flyovers) buildFlyovers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, SK, ribbons: (p, g) => buildRoadRibbons(p, g, renderer) });
   }
   world.welcome = null;
@@ -3478,6 +3479,7 @@ function updateWeatherFx(dt) {
   if (world.rail) {
     const sec = world.rail.clock(Date.now() + (clockOffset || 0)), mn = latest && latest.players.find((p) => p.id === myId), ride = mn && mn.tn != null ? { kind: mn.mtr ? "metro" : "rail", i: mn.tn } : null;
     world.rail.tick(sec, me, ride, trainSound); tickStations(world.stations, MAP, SK, sec, me, dt); tickMetro(world.metro, MAP, SK, sec, me);
+    SK.gatesTick(MAP, sec); tickGates(world.gates, sec, me, dt, () => sfx("bell", null, null, 0.08));
   }
   if (world.gpsBeam) {
     const wp = (latest && latest.tx) ? { x: latest.tx[0], y: latest.tx[1] } : window.advWaypoint;

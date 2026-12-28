@@ -330,6 +330,7 @@ class AdventureRoom extends Room {
 
   tick(dt) {
     const now = Date.now();
+    if (now - (this.gatesAt || 0) > 400) { this.gatesAt = now; SK.gatesTick(this.map, now / 1000); }
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
     if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
     // dynamic Kerala climate: clear -> rain (mazha) -> mist (thanupp)

@@ -263,6 +263,8 @@ export function createStreetLife(scene, opts) {
         if (fwd > 0 && fwd < 260 && side < 40) gap = Math.min(gap, fwd - (c.kind === "bus" ? 60 : 20));
       }
       const lvl = drive && Math.abs((drive.alt || 0) - (c.up || 0)) < 80;      // on the same level as my vehicle?
+      // wait at a shut railway gate (those up on a flyover drive on)
+      if (!(c.up > 60)) for (const g of theMap.crossings || []) { if (!g.shut || Math.abs(g.x - x) > 1000 || Math.abs(g.y - z) > 1000) continue; const a = (g.x - x) * hx + (g.y - z) * hz - g.d; if (a > 0 && a < 330 && Math.abs((g.x - x) * lx + (g.y - z) * lz) < g.w) gap = Math.min(gap, a - (c.kind === "bus" ? 40 : 0)); }
       if (lvl) { const dx = drive.x - x, dz = drive.y - z, fwd = dx * hx + dz * hz, side = Math.abs(dx * lx + dz * lz); if (fwd > 0 && fwd < 300 && side < 52) gap = Math.min(gap, fwd - (c.kind === "bus" ? 90 : 50)); }
       for (const o of cars) if (o !== c && o.live && o.dir === c.dir && (!wide || o.ln === c.ln)) { const f = (o.s - c.s) * c.dir; if (f > 0 && f < 300) gap = Math.min(gap, f - (o.kind === "bus" ? 130 : 60) - (c.kind === "bus" ? 60 : 0)); }
       if (c.stunned > 0) { c.stunned -= dt; gap = 0; }

@@ -1,6 +1,7 @@
 /* Kerala's rivers: moving water between sandy banks, boulders in the upper reaches, country boats,
    and a bridge wherever a road or the railway crosses. Also the forest on the mountains. */
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { waterMaterial } from "./realism3d.js";
 import { surface } from "./surface3d.js";
 import { fishingBoat } from "./places3d.js";
@@ -88,4 +89,31 @@ export function medians(map, SK, F, add, chunks) {
   const B = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), t = new THREE.Vector3(), c = new THREE.Color(), rnd = seeded(77), STEP = isTouch ? 105 : 58, pil = map.rects.filter((r) => r.pillar), near = new Set(pil.map((r) => Math.round(r.x / 60) + "," + Math.round(r.y / 60))), rail = new Set((map.railway || []).flatMap(([x, y]) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => (Math.round(x / 150) + a) + "," + (Math.round(y / 150) + b)))));
   for (const P of map.paths) { if (P.w < 250) continue; let acc = 0; for (let i = 0; i < P.pts.length - 1; i++) { const [x1, y1] = P.pts[i], [x2, y2] = P.pts[i + 1], L = Math.hypot(x2 - x1, y2 - y1); for (; acc < L; acc += STEP) { const x = x1 + (x2 - x1) * acc / L, y = y1 + (y2 - y1) * acc / L; if (SK.flyAt(map, x, y) || SK.deckAt(map, x, y) || near.has(Math.round(x / 60) + "," + Math.round(y / 60)) || rail.has(Math.round(x / 150) + "," + Math.round(y / 150))) continue; const k = Math.floor(x / 3000) * 1000 + Math.floor(y / 3000); if (!B.has(k)) B.set(k, []); B.get(k).push([x, y, rnd()]); } acc -= L; } }
   for (const L of B.values()) { const im = new THREE.InstancedMesh(F.blobs[0], F.mango[0], L.length); let cx = 0, cz = 0; L.forEach(([x, y, r], i) => { e.set(0, r * 6.3, 0); q.setFromEuler(e); const z = 13 + r * 8; im.setMatrixAt(i, m.compose(t.set(x, 10 + r * 5, y), q, s.set(z, z, z))); c.setHSL(r > 0.8 ? 0.93 : 0.24 + r * 0.05, r > 0.8 ? 0.5 : 0.35, 0.5 + r * 0.2); im.setColorAt(i, c); cx += x; cz += y; }); cx /= L.length; cz /= L.length; im.computeBoundingSphere(); im.receiveShadow = !isTouch; add(im); chunks.push({ mesh: im, x: cx, z: cz, r: 2250, lim: isTouch ? 2400 : 4200 }); }
+}
+
+// ---- railway level crossings: striped booms, warning lamps, a gatekeeper's cabin and planks between the rails
+export function buildGates(map, { add, dyn }) {
+  const red = lam("#c8261d"), white = lam("#f4f2ea"), post = lam("#e9c21d"), dark = lam("#24282b"), wall = tex("#f0dfae", "plaster", 110, { stain: 1 }), roof = lam("#8c3626"), out = [];
+  for (const g of map.crossings) {
+    const G = new THREE.Group(), D = new THREE.Group(), booms = [], lamps = []; for (const q of [G, D]) { q.position.set(g.x, 0, g.y); q.rotation.y = -Math.atan2(g.n, g.c); }
+    const B = (p, w, h, d, m, x, y, z) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(x, y, z); q.castShadow = !isTouch; q.receiveShadow = true; p.add(q); return q; };
+    const two = g.w > 200, len = two ? g.w / 2 + 6 : g.w + 14;
+    for (const e of [-1, 1]) { for (const s of two ? [-1, 1] : [e]) {
+        const z = s * (g.w / 2 + 14); B(G, 16, 46, 16, post, e * g.d, 23, z); B(G, 9, 110, 9, dark, e * (g.d + 16), 55, z + s * 6); B(G, 5, 20, 46, dark, e * (g.d + 16), 104, z + s * 6);
+        for (const o of [-13, 13]) { const l = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 8), new THREE.MeshBasicMaterial({ color: "#3a0c08" })); l.position.set(e * (g.d + 20), 104, z + s * 6 + o); D.add(l); lamps.push([l, o > 0 ? 1 : 0]); }
+        const arm = new THREE.Group(); arm.position.set(e * g.d, 40, z); const N = Math.max(4, Math.round(len / 26)); const parts = [[], []]; for (let k = 0; k < N; k++) { const b = new THREE.BoxGeometry(5, 7, len / N); b.translate(0, 0, -s * (k + 0.5) * len / N); parts[k % 2].push(b); } for (const [i, m] of [[0, red], [1, white]]) { const q = new THREE.Mesh(mergeGeometries(parts[i], false), m); q.castShadow = !isTouch; arm.add(q); } B(arm, 14, 16, 26, dark, 0, 0, s * 16); D.add(arm); booms.push([arm, s]); } }
+    // planks over the sleepers, and the gatekeeper's cabin
+    B(G, 206, 5, g.w, tex("#5a5752", "concrete", 80), 0, 4, 0); const cx = g.d + 70, cz = g.w / 2 + 120; B(G, 84, 92, 74, wall, cx, 46, cz); B(G, 104, 6, 94, roof, cx, 95, cz); B(G, 26, 60, 2, dark, cx, 30, cz - 37.6); for (const o of [-1, 1]) B(G, 2, 26, 30, dark, cx + o * 42.4, 56, cz);
+    add(G); D.traverse((o) => { o.userData.keep = true; }); dyn(D); out.push({ g, D, booms, lamps, a: 1 });
+  }
+  return out;
+}
+let dingAt = 0;
+export function tickGates(list, sec, me, dt, ding) {
+  for (const L of list || []) {
+    const d = Math.hypot(L.g.x - me.x, L.g.y - me.y); L.D.visible = d < (isTouch ? 2600 : 4500); if (!L.D.visible) continue;
+    const want = L.g.shut ? 0 : 1, st = Math.min(3, Math.max(0, sec - (L.t || sec))) * 0.45; void dt; L.t = sec; L.a += Math.max(-st, Math.min(st, want - L.a)); for (const [b, s] of L.booms) b.rotation.x = s * L.a * 1.36;
+    const on = L.g.shut ? Math.floor(sec * 2.4) % 2 : -1; for (const [l, k] of L.lamps) l.material.color.set(on === k ? "#ff3322" : "#3a0c08");
+    if (L.g.shut && d < 900 && sec - dingAt > 0.8) { dingAt = sec; ding(); }
+  }
 }

@@ -1806,6 +1806,11 @@
           for (let pi = 0; pi < 6; pi++) { const P = map.paths[pi].pts; let last = -99; for (let i = 5; i < P.length - 5; i++) { if (i - last < 30) continue; if (map.railway.some((q) => Math.abs(q[0] - P[i][0]) < 90 && Math.abs(q[1] - P[i][1]) < 90)) { last = i; for (const o of [0, 2, -2, 4, -4]) if (tryAt(pi, i + o, 700, "Railway Overbridge")) break; } } }
           for (const t of map.towns) { let b = null, bd = 1500; for (let pi = 0; pi < 6; pi++) map.paths[pi].pts.forEach((q, i) => { const d = Math.hypot(q[0] - t.x, q[1] - t.y); if (d < bd) { bd = d; b = [pi, i]; } }); if (b) for (let o = 0; o < 36; o += 3) if (tryAt(b[0], b[1] + o, 1300, t.name + " Flyover") || tryAt(b[0], b[1] - o, 1300, t.name + " Flyover")) break; }
           hide(map, "_fy", fsq);
+          // ---- level crossings: wherever a road still meets the track on the ground, with gates that shut for trains ----
+          map.crossings = []; const M = railLine(map), R = M.pts;
+          map.paths.forEach((P, pi) => { if (P.ring) return; for (let i = 0; i < P.pts.length - 1; i++) { const [ax, ay] = P.pts[i], [bx, by] = P.pts[i + 1], rx = bx - ax, ry = by - ay; for (let k = 0; k < R.length - 1; k++) { const [cx, cy] = R[k]; if (Math.abs(cx - ax) > 400 || Math.abs(cy - ay) > 400) continue; const sx = R[k + 1][0] - cx, sy = R[k + 1][1] - cy, den = rx * sy - ry * sx; if (!den) continue; const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den; if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
+            const x = Math.round(ax + rx * t), y = Math.round(ay + ry * t), rl = Math.hypot(rx, ry), sin = Math.max(0.35, Math.abs(den) / (rl * Math.hypot(sx, sy))), cot = Math.sqrt(1 - Math.min(1, sin * sin)) / sin; if (map.crossings.some((q) => Math.hypot(q.x - x, q.y - y) < 260) || deckAt(map, x, y)) continue;
+            map.crossings.push({ id: map.crossings.length, x, y, c: rx / rl, n: ry / rl, w: P.w, d: Math.round(Math.min(560, 130 / sin + P.w / 2 * cot)), s: M.cum[k] + (M.cum[k + 1] - M.cum[k]) * u, path: pi, shut: false }); } } });
         }
         const dry = (x, y, m = 40) => { const r = riverAt(map, x, y); return !r || r.e > m; };
         map.trees = map.trees.filter((t) => dry(t.x, t.y)); map.groves = map.groves.filter(([x, y]) => dry(x, y)); map.mangoTrees = (map.mangoTrees || []).filter((t) => dry(t.x ?? t[0], t.y ?? t[1]));
@@ -2217,6 +2222,10 @@
       }
       st.pitch = 0; st.alt0 = 0;
     }
+    if (map.crossings && !v.air && !v.water) for (const g of map.crossings) {        // a shut railway gate
+      if (!g.shut || Math.abs(nx - g.x) > 900 || Math.abs(ny - g.y) > 900) continue; const at = (x, y) => (x - g.x) * g.c + (y - g.y) * g.n, a = Math.abs(at(st.x, st.y)), b = Math.abs(at(nx, ny)), lim = g.d + (v.len || 0) * 0.66 + 14;
+      if (Math.abs((nx - g.x) * g.n - (ny - g.y) * g.c) < g.w / 2 + 30 && b < a && b < lim && a > lim - 40) { st.s = st.vx = st.vy = 0; return true; }
+    }
     const VR = map.adventure && !v.air ? v.r * 0.72 : v.r, VL = map.adventure ? (v.len || 0) * 0.66 : 0;
     const pos = resolveCircle(map, nx, ny, VR);
     // the nose and tail of a long vehicle don't go through walls either
@@ -2597,6 +2606,11 @@
   // station numbers here count from 0 as in map.stations
   const railPose = (map, i, sec) => { const p = linePose(railLine(map), RAIL, i, sec); if (p.at >= 0) p.at--; p.next = Math.max(0, Math.min(map.stations.length - 1, p.next - 1)); return p; };
   const railEta = (map, k, dir, sec) => lineEta(railLine(map), RAIL, k + 1, dir, sec);
+  // gates shut about nine seconds before a train and open when its last coach has gone by
+  function gatesTick(map, sec) {
+    if (!map.crossings || !map.crossings.length) return; const T = []; for (let i = 0; i < RAIL.N; i++) { const q = linePose(railLine(map), RAIL, i, sec); T.push(q); }
+    for (const g of map.crossings) g.shut = T.some((q) => { const a = (g.s - q.s) * q.dir; return a > -RAIL.LEN / 2 - 60 && a < RAIL.LEN / 2 + 180 + q.v * 9; });
+  }
   // where a point of a train is: s along the line, on the left-hand track of its direction
   function railAt(map, s, side) { const p = metroAt(railLine(map), s); return { x: p.x + Math.sin(p.h) * RAIL.TR * side, y: p.y - Math.cos(p.h) * RAIL.TR * side, h: p.h }; }
   const mLoc = (S, x, y) => [(x - S.x) * S.c + (y - S.y) * S.n, (x - S.x) * S.n - (y - S.y) * S.c], mWld = (S, u, v) => ({ x: S.x + u * S.c + v * S.n, y: S.y + u * S.n - v * S.c });
@@ -2666,7 +2680,7 @@
   // are modelled larger (51.5 to the metre), so there they are drawn at this size.
   const PEOPLE = 0.62;
   const SK = {
-    PEOPLE, METRO, RAIL, metroAt, metroPose, metroEta, metroGate, railLine, railPose, railEta, railAt, yardAt, inYard, riverAt, deckAt, flyAt, fare, stepLv, floorAt, mLoc, mWld, RAMP,
+    PEOPLE, METRO, RAIL, metroAt, metroPose, metroEta, metroGate, railLine, railPose, railEta, railAt, yardAt, inYard, riverAt, deckAt, flyAt, gatesTick, fare, stepLv, floorAt, mLoc, mWld, RAMP,
     flightPose, FLIGHT_T,
     KUTTI, VALLAM,
     GOTTI,
