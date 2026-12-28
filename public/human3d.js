@@ -165,19 +165,32 @@ export class Human {
     if (hand) { gq[h].multiplyQuaternions(gq[f], bones[h].quaternion); turn(h, f, off[h], T7.set(hand[0], hand[1], hand[2])); }
   }
   bend(b, ang) { const p = this.m.h.par[b]; Q1.setFromAxisAngle(AX, ang); Q2.multiplyQuaternions(Q1, this.gq[b]); this.gq[b].copy(Q2); this.bones[b].quaternion.multiplyQuaternions(Q1.copy(this.gq[p]).invert(), Q2); }
+  // turn a bone about an axis of the body (after fk); children follow
+  rot(b, ax, ang) { const p = this.m.h.par[b]; Q1.setFromAxisAngle(ax, ang); Q2.multiplyQuaternions(Q1, this.gq[b]); this.gq[b].copy(Q2); this.bones[b].quaternion.multiplyQuaternions(Q1.copy(this.gq[p]).invert(), Q2); }
+  // fighting: S = { k, t } seconds since the blow began. Arms are placed by reach(), body and legs by turning bones
+  fight(dt) {
+    const S = this.hitS, D = S ? FIGHT[S.k] : null; let u = 2; if (S && D) { S.t += dt; u = S.t / D.d; if (u >= 1) { if (S.k !== "off" && S.k !== "ouch") this.guard = 2.2; this.hitS = null; } } this.guard = Math.max(0, (this.guard || 0) - dt);
+    const g = Math.min(1, this.guard * 1.6) * Math.max(0, 1 - this.speed / M / 1.6), on = this.hitS && D; if (!on && g < 0.02) return;
+    this.fk(21); const w = on ? Math.min(1, u * 7, (1 - u) * 5) : 0, key = (K, i) => { let a = K[0], b = K[K.length - 1]; for (let q = 0; q < K.length - 1; q++) if (u >= K[q][0] && u <= K[q + 1][0]) { a = K[q]; b = K[q + 1]; break; } const t = b[0] === a[0] ? 0 : Math.max(0, Math.min(1, (u - a[0]) / (b[0] - a[0]))), s = t * t * (3 - 2 * t); return a[i] + (b[i] - a[i]) * s; };
+    if (on) { if (D.tw) { const tw = key(D.tw, 1) * w; this.rot(1, AY, tw * 0.45); this.fk(21); this.rot(2, AY, tw * 0.55); this.fk(21); } if (D.bend) { this.rot(1, AX, -key(D.bend, 1) * w); this.fk(21); } if (D.leg) { this.rot(18, AX, key(D.leg, 1) * w); this.fk(21); this.rot(19, AX, -key(D.leg, 2) * w); this.fk(21); } }
+    const fem = this.m.female ? 0.94 : 1, G = Math.max(g, on && !D.free ? w : 0);
+    for (const side of ["L", "R"]) { const K = on && D[side], z = side === "L" ? -1 : 1;
+      if (K === "foot") { const f = this.gp[19]; this.reach(side, f.x + 0.02, f.y - 0.36, f.z, null, w); } else if (K) this.reach(side, key(K, 1), key(K, 2) * fem, key(K, 3), D.open ? [0.9, 0.2, -0.35 * z] : [1, 0.1, 0], Math.max(w, g)); else if (G > 0.02) this.reach(side, side === "L" ? 0.36 : 0.29, (side === "L" ? 1.38 : 1.33) * fem, z * 0.13, [0.35, 0.95, -0.2 * z], G); }
+  }
   // speed in game units a second; o: { armed, act: "sit"|"talk"|"angry"|"phone"|"wave", pray, wheel }
   update(dt, speed, o) {
     this.speed += (speed - this.speed) * Math.min(1, dt * 9);
     const v = this.speed / M, F = this.w, tgt = {};
     const wc = this.clip("walk"), rc = this.clip("run");
     if (o.act) tgt[o.act] = 1;
-    else { const mv = Math.min(1, v / 0.7), rn = Math.max(0, Math.min(1, (v - 1.9) / 1.0)); tgt.idle = 1 - mv; tgt.walk = mv * (1 - rn); tgt.run = mv * rn; 
+    else { const mv = Math.min(1, v / 0.7), rn = Math.max(0, Math.min(1, (v - 2.75) / 0.9)); tgt.idle = 1 - mv; tgt.walk = mv * (1 - rn); tgt.run = mv * rn; 
       const st = wc.speed * wc.dur * (1 - rn) * Math.min(1.25, Math.max(0.75, v / wc.speed)) + rc.speed * rc.dur * rn * Math.min(1.5, Math.max(1, v / rc.speed)); this.cyc = (this.cyc + (v * dt) / st) % 1; }
     this.t += dt;
     const k = dt ? Math.min(1, dt * 7) : 1;
     for (const n in tgt) if (!(n in F)) F[n] = 0;
     for (const n in F) { F[n] += ((tgt[n] || 0) - F[n]) * k; if (F[n] < 0.003 && !tgt[n]) delete F[n]; }
     this.sample();
+    if (this.hitS || this.guard > 0) this.fight(dt);
     if (o.armed || o.pray || o.wheel || o.up) {
       this.fk(17);
       if (o.pray) { this.reach("L", 0.23, 1.17, -0.05, [0.35, 1, 0.12]); this.reach("R", 0.23, 1.17, 0.05, [0.35, 1, -0.12]); this.bend(5, -0.3); }
@@ -186,9 +199,22 @@ export class Human {
       else { this.reach("R", 0.44, 1.19, 0.03); this.reach("L", 0.58, 1.2, -0.05); }
     }
   }
+  // the chappal in the right hand
+  chap(on) { if (!on === !this.chapM) return; if (!on) { this.chapM.parent.remove(this.chapM); this.chapM = null; return; } const g = new THREE.Group(), m = (c) => new THREE.MeshLambertMaterial({ color: c }), sh = new THREE.Shape(); sh.absellipse(0, 0, 0.135, 0.05, 0, Math.PI * 2); const sole = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.018, bevelEnabled: false, curveSegments: 14 }), m("#2f62c4")), top = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: false, curveSegments: 14 }), m("#f1efe6")); top.position.z = 0.018; g.add(sole, top); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.11, 6), m("#2f62c4")); b.position.set(0.035, s * 0.024, 0.04); b.rotation.set(0.35 * s, 0, 1.2 * s); g.add(b); } g.position.set(0.17, 0.0, 0.0); g.traverse((o) => { o.userData.keep = true; if (o.isMesh) o.castShadow = !isTouch; }); this.bones[17].add(g); this.chapM = g; }
   dispose() { this.mesh.material.dispose(); this.mesh.skeleton.dispose(); }
 }
-const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), T7 = new V3(), Q1 = new Q4(), Q2 = new Q4(), AX = new V3(0, 0, 1);
+const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), T7 = new V3(), Q1 = new Q4(), Q2 = new Q4(), AX = new V3(0, 0, 1), AY = new V3(0, 1, 0);
+// blows: d seconds; R/L hand paths [part of the blow, forward, up, right] in metres; tw twist, leg [_, thigh, knee], bend forward
+const FIGHT = {
+  punchR: { d: 0.42, R: [[0, 0.24, 1.3, 0.16], [0.14, 0.1, 1.28, 0.24], [0.36, 0.68, 1.42, 0.0], [0.5, 0.66, 1.42, 0], [1, 0.29, 1.33, 0.13]], tw: [[0, 0], [0.14, -0.35], [0.36, 0.55], [1, 0]] },
+  punchL: { d: 0.42, L: [[0, 0.3, 1.34, -0.14], [0.14, 0.14, 1.3, -0.24], [0.36, 0.7, 1.43, 0.0], [0.5, 0.68, 1.43, 0], [1, 0.36, 1.38, -0.13]], tw: [[0, 0], [0.14, 0.35], [0.36, -0.55], [1, 0]] },
+  slap: { d: 0.55, open: 1, R: [[0, 0.2, 1.3, 0.3], [0.24, -0.02, 1.52, 0.56], [0.42, 0.5, 1.5, 0.12], [0.58, 0.42, 1.44, -0.28], [1, 0.29, 1.3, 0.13]], tw: [[0, 0], [0.24, -0.6], [0.5, 0.65], [1, 0]] },
+  kick: { d: 0.72, leg: [[0, 0, 0], [0.24, 0.9, 1.5], [0.4, 1.35, 0.12], [0.52, 1.3, 0.15], [0.72, 0.7, 1.1], [1, 0, 0]], bend: [[0, 0], [0.4, -0.28], [1, 0]] },
+  chap: { d: 0.56, open: 1, R: [[0, 0.2, 1.3, 0.25], [0.26, -0.16, 1.86, 0.36], [0.44, 0.52, 1.42, 0.06], [0.58, 0.5, 1.1, -0.1], [1, 0.29, 1.3, 0.13]], tw: [[0, 0], [0.26, -0.45], [0.5, 0.5], [1, 0]], bend: [[0, 0], [0.26, -0.14], [0.52, 0.3], [1, 0]] },
+  throw: { d: 0.7, R: [[0, 0.2, 1.3, 0.25], [0.3, -0.36, 1.68, 0.34], [0.42, 0.45, 1.72, 0.1], [0.6, 0.5, 1.2, -0.05], [1, 0.29, 1.3, 0.13]], tw: [[0, 0], [0.3, -0.7], [0.45, 0.5], [1, 0]], bend: [[0, 0], [0.3, -0.15], [0.55, 0.32], [1, 0]] },
+  off: { d: 0.85, free: 1, R: "foot", leg: [[0, 0, 0], [0.3, 1.25, 1.7], [0.6, 1.25, 1.7], [1, 0, 0]], bend: [[0, 0], [0.32, 0.72], [0.6, 0.72], [1, 0]] },
+  ouch: { d: 0.4, free: 1, bend: [[0, 0], [0.2, -0.34], [1, 0]], tw: [[0, 0], [0.2, 0.5], [1, 0]] },
+};
 
 // ---------- which outfits of the game are worn by which body ----------
 const MAN = { mundu: ["m_mundu", 1], lungi: ["m_mundu2", 1], kasavu: ["m_mundu", 1], groom: ["m_mundu", 1], fisher: ["m_mundu2", 1], chumattu: ["m_mundu2", 1], gulf: ["m_shirt", 1], jersey: ["m_polo", 1], police: ["m_police", 1], chef: ["m_shirt", 1], kallan: ["m_polo", 1] };
@@ -230,6 +256,7 @@ export function humanSeat(g, o = {}) { g.userData.pose = { seat: true, wheel: o.
 export function humanStep(g, phase, moving, armed, dt, act) {
   const H = g.userData.human; if (!H) return false;
   if (g.userData.pose && g.userData.pose.seat) { if (!isTouch) H.update(dt, 0, { act: "sit", wheel: g.userData.pose.wheel }); return true; }
+  if (g.userData.strike) { H.hitS = { k: g.userData.strike, t: 0 }; g.userData.strike = null; } if (g.userData.chapIn !== undefined) H.chap(g.userData.chapIn);
   const d = H.last == null ? 0 : phase - H.last; H.last = phase;
   let v = dt > 0 ? Math.min(420, Math.max(0, d / 0.085 / dt)) : 0; if (!moving) v = 0;
   H.vs = (H.vs || 0) + (v - (H.vs || 0)) * Math.min(1, dt * 6);

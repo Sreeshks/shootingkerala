@@ -30,6 +30,8 @@ function cleanProfile(p) {
   if (Number.isFinite(+p.wallet)) out.wallet = Math.max(0, Math.min(10000000, Math.floor(+p.wallet)));
   for (const k of ["owned-w", "owned-o", "owned-x"]) { const a = arr(p[k]); if (a) out[k] = a; }
   for (const k of ["eq-o", "eq-w", "eq-x", "oc"]) if (typeof p[k] === "string" && p[k].length < 120) out[k] = p[k];
+  // screen layouts: a few numbers for each button
+  for (const k of ["hud-ph", "hud-pc"]) if (p[k] && typeof p[k] === "object" && !Array.isArray(p[k])) { const o = {}; for (const id of Object.keys(p[k]).slice(0, 40)) { const c = p[k][id]; if (!/^[a-z]{2,10}$/.test(id) || !c || typeof c !== "object") continue; const n = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d); o[id] = { x: n(c.x, 0, -1, 1), y: n(c.y, 0, -1, 1), s: n(c.s, 1, 0.5, 2), o: n(c.o, 1, 0.2, 1), h: c.h ? 1 : 0 }; } out[k] = o; }
   return out;
 }
 function publicUser(u) { return { name: u.name, profile: u.profile || {}, home: Object.keys(db.plots).find((id) => db.plots[id].owner === key(u.name)) || null }; }

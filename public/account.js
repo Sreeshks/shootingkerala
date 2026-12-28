@@ -2,7 +2,7 @@
    your coins and everything you own are saved on the server and come back on any device. */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const KEYS = ["wallet", "owned-w", "owned-o", "owned-x", "eq-o", "eq-w", "eq-x", "oc"];
+const KEYS = ["wallet", "owned-w", "owned-o", "owned-x", "eq-o", "eq-w", "eq-x", "oc", "hud-ph", "hud-pc"];
 
 export function initAccount(socket, store) {
   let acct = store.get("acct", null);     // { token, name }

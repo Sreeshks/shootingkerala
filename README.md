@@ -98,6 +98,10 @@ Thrown things fly in an arc of fun: the water gun, banana peel, dried fish and k
 | Reload | R | R button |
 | Scoreboard | Hold Tab | 🏆 button |
 | Jump | Space | ⤒ button |
+| Walk / run (Adventure) | WASD walks, hold Shift to run | Push the stick to walk, right out to run, far up to keep running |
+| Fight with free hands (Adventure) | Click: punch, slap, kick · right-click: slap · Z: kick | 👊 · 🖐️ |
+| Chappal (Adventure) | C: off / on · click: hit · right-click: throw | 🩴 · 🎯 |
+| Edit your own screen | H → Edit screen | ☰ → Edit screen |
 | Get in / out of a vehicle (Adventure) | E | 🚗 button |
 | Take a job / open a shop (Adventure) | E at the job sign or shop | The button that shows up |
 | All controls | H (or the ⌨️ button) | ⌨️ button |
@@ -236,4 +240,6 @@ Credits: people, animals and their movement from Microsoft Rocketbox (MIT, see `
 - **Rivers and the Western Ghats** (`public/river3d.js`, `public/terrain3d.js`): eleven rivers with bridges for every road and railway line, Athirappilly on the Chalakudy river, forested mountains in the east. Their places are worked out by `node tools/rivers.cjs`; run it again after moving roads, stations, forts or plots.
 - **Download screen** (`public/boot.js`, `public/sw.js`, `server/assets.js`): the first visit downloads everything (about 7 MB on a phone, 17 MB on a computer) and keeps it on the device. Later visits only fetch what changed. Keeping files needs `https`; on plain `http` the browser's own cache is used.
 - **Highways:** NH 66 and NH 544 have six lanes, MC Road and the other national highways four, with a planted median. Flyovers with ramps, service roads below and railway overbridges (`map.flyovers` in `shared/map.js`, models in `public/river3d.js`). You can drive or walk over or under them.
+- **Free-hand fighting**: `SK.STRIKES` holds damage, reach and timing; the server checks each blow (`strike`, `landBlows`, `chappal`, `trainHits` in `server/adventure.js`), poses are in `FIGHT` in `public/human3d.js`, street people react in `street3d.js` (`strike`, `aim`).
+- **Screen layout** (`public/hudedit.js`): position, size, opacity and hidden state per button, in `hud-ph` / `hud-pc`, saved with the account.
 - **Level crossings** (`map.crossings`): where a road meets the track on the ground, gates with lamps and a bell shut about nine seconds before a train. Vehicles and traffic wait; people can walk across.

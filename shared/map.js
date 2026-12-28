@@ -2253,6 +2253,9 @@
     { id: "kappa", name: "Kappa & meen curry", ml: "കപ്പയും മീനും", emoji: "🍛", price: 18, en: 100, at: ["kada"] },
   ];
   // tired players walk slower
+  // bare hands and chappal: damage, reach, time between blows (ms), when the blow lands, how far it pushes
+  const STRIKES = { punchR: { dmg: 9, r: 66, cd: 360, at: 150, knock: 8 }, punchL: { dmg: 9, r: 66, cd: 360, at: 150, knock: 8 }, slap: { dmg: 7, r: 62, cd: 480, at: 210, knock: 6 }, kick: { dmg: 15, r: 74, cd: 700, at: 260, knock: 38 }, chap: { dmg: 16, r: 74, cd: 520, at: 220, knock: 14 }, throw: { dmg: 0, r: 460, cd: 900, at: 260, knock: 0 } };
+  const WALK = 0.4;      // how much of running speed a walk is
   const tiredSpeed = (en) => (en == null ? 1 : en <= 0 ? 0.5 : en < 20 ? 0.72 : 1);
 
   // ---- Paambum Koniyum (snakes & ladders) ----
@@ -2687,7 +2690,7 @@
     MONO,
     CARROM,
     LUDO,
-    JOBS, FOODS, tiredSpeed, SNL,
+    JOBS, FOODS, tiredSpeed, STRIKES, WALK, SNL,
     C, WEAPONS, OUTFITS, EXTRAS, cleanExtras, parseExtras, botExtras, DISTRICTS, DISGUISES, ZONE, MAPS, MAP_LIST, RACE_MAPS, ADV_MAPS, POLICE_MAPS, POLICE, VEHICLES, RACE, getMap, trackDist, onTrack, driveStep,
     clamp, inZone, zoneAt, inWater, heightAt, speedFactor, resolveCircle, step, blocksBullet, lineClear, segDist,
   };

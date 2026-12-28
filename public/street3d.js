@@ -44,7 +44,7 @@ function drawBubble(b, text, angry) {
 }
 
 export function createStreetLife(scene, opts) {
-  const { isTouch, getMap, groundY, sfx, getDrive, onCarHit, onCivKill, speak, flyAt } = opts;
+  const { isTouch, getMap, groundY, sfx, getDrive, onCarHit, onCivKill, speak, flyAt, onCivPunch } = opts;
   const root = new THREE.Group(); scene.add(root);
   const NPED = isTouch ? 10 : 18, NVEH = isTouch ? 8 : 16, PED_SEE = isTouch ? 850 : 1600, CAR_SEE = isTouch ? 1700 : 3000;
   let rnd = 12345; const rr = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
@@ -121,7 +121,7 @@ export function createStreetLife(scene, opts) {
     if (peds.some((o) => o !== p && o.live && Math.hypot(o.x - p.x, o.z - p.z) < 170)) { p.live = false; return false; }
     if (rr() < 0.5) { p.ux = -p.ux; p.uz = -p.uz; }
     p.lx = p.x; p.lz = p.z;                       // a point on the line they keep to
-    p.live = true; p.idle = 0; p.state = "walk"; p.t = 0; p.vx = p.vz = 0; p.mesh.rotation.set(0, 0, 0);
+    p.hits = 0; p.brave = undefined; p.cross = null; p.live = true; p.idle = 0; p.state = "walk"; p.t = 0; p.vx = p.vz = 0; p.mesh.rotation.set(0, 0, 0);
     p.mesh.visible = true;
     return true;
   }
@@ -167,6 +167,15 @@ export function createStreetLife(scene, opts) {
     return killed;
   }
 
+  // a blow from my hand, foot or chappal: the nearest person in front takes it
+  function aim(x, z, a, reach) { let b = null, bd = reach; for (const p of peds) { if (!p.live || p.state === "dead" || p.state === "down") continue; const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < bd && (dx * Math.cos(a) + dz * Math.sin(a)) > d * 0.35) { bd = d; b = p; } } return b; }
+  function strike(x, z, a, reach, power) {
+    const p = aim(x, z, a, reach); if (!p) return null; p.hits = (p.hits || 0) + power; p.mesh.userData.strike = "ouch"; const down = p.hits >= 3.2;
+    if (p.brave === undefined) p.brave = rr() < 0.55; knock(p, Math.cos(a), Math.sin(a), down ? 240 : power > 1.4 ? 150 : 95, "hit"); if (down) { p.hits = 0; p.brave = false; } p.cross = down ? "run" : p.brave ? "fight" : "run"; if (!down && rr() < 0.5) say(p, "hit");
+    for (const o of peds) if (o !== p && o.live && o.state === "walk" && Math.hypot(o.x - p.x, o.z - p.z) < 420) { o.state = "flee"; o.t = 3 + rr() * 2; o.fx = o.x - x; o.fz = o.z - z; if (rr() < 0.3) say(o, "panic", 110); }
+    return { x: p.x, z: p.z, down };
+  }
+
   const P = {}, tmpBlock = [];
   function update(dt, me, people, active) {
     const map = getMap();
@@ -197,7 +206,11 @@ export function createStreetLife(scene, opts) {
         const tx = (drive ? drive.x : me.x) - p.x, tz = (drive ? drive.y : me.y) - p.z;
         p.mesh.rotation.y = -Math.atan2(tz, tx);
         p.mesh.rotation.x = 0;
-        if (p.t <= 0) { p.state = "walk"; p.mesh.rotation.z = 0; }
+        if (p.t <= 0 || p.cross === "fight" && p.t < 1.6) { p.mesh.rotation.z = 0; p.state = "walk"; if (p.cross === "fight" && !drive) { p.state = "fight"; p.t = 9; } else if (p.cross === "run") { p.state = "flee"; p.t = 5; p.fx = p.x - me.x; p.fz = p.z - me.y; } p.cross = null; }
+      } else if (p.state === "fight") {      // comes back at you and swings
+        p.mesh.rotation.z += (0 - p.mesh.rotation.z) * Math.min(1, dt * 8); const dx = me.x - p.x, dz = me.y - p.z, d = Math.hypot(dx, dz) || 1; p.mesh.rotation.y = -Math.atan2(dz, dx); p.swing = (p.swing || 0) - dt;
+        if (d > 46) { const sp = Math.min(150, d * 2.2); p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.phase += sp * dt * 0.085 / PSZ; moving = true; } else if (p.swing <= 0) { p.swing = 1 + rr() * 0.7; p.mesh.userData.strike = ["slap", "punchR", "punchL"][Math.floor(rr() * 3)]; setTimeout(() => { if (p.state === "fight" && Math.hypot(me.x - p.x, me.y - p.z) < 62 && onCivPunch) onCivPunch(p.x, p.z); }, 190); }
+        if (p.t <= 0 || drive || d > 700) { p.state = "walk"; p.lx = p.x; p.lz = p.z; }
       } else if (p.state === "flee") {
         const L = Math.hypot(p.fx, p.fz) || 1, sp = 170;
         p.x += (p.fx / L) * sp * dt; p.z += (p.fz / L) * sp * dt; moving = true; p.phase += sp * dt * 0.085 / PSZ;
@@ -301,5 +314,5 @@ export function createStreetLife(scene, opts) {
       b.sp.position.set(ox, groundY(ox, oz) + b.dy, oz);
     }
   }
-  return { update, root, shoot, peds, cars };
+  return { update, root, shoot, strike, aim, peds, cars };
 }

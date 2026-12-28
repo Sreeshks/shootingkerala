@@ -331,6 +331,8 @@ class AdventureRoom extends Room {
   tick(dt) {
     const now = Date.now();
     if (now - (this.gatesAt || 0) > 400) { this.gatesAt = now; SK.gatesTick(this.map, now / 1000); }
+    if (this.phase === "playing") { this.landBlows(now); if (now - (this.trainHitAt || 0) > 90) { this.trainHitAt = now; this.trainHits(now); }
+      for (const p of this.players.values()) { if (p.ch && (p.weapon !== "kai" || p.car || !p.alive)) p.ch = 0; if (p.lastHp > p.hp) p.hurtAt = now; if (p.alive && p.hp < C.MAX_HP && now - (p.hurtAt || 0) > 8000) { p.heal = (p.heal || 0) + dt * 6; if (p.heal >= 1) { p.heal -= 1; p.hp = Math.min(C.MAX_HP, p.hp + 1); } } p.lastHp = p.hp; } }
     // advance day/night cycle (1 full Kerala day = 4 minutes) & AI Kerala Express train
     if (this.phase === "playing") this.tod = (this.tod + dt / 720) % 1;     // one Kerala day = 12 minutes
     // dynamic Kerala climate: clear -> rain (mazha) -> mist (thanupp)
@@ -470,6 +472,7 @@ class AdventureRoom extends Room {
 
   // ---- walking with tickets: station gates, foot bridges and metro platforms (shared/map.js stepLv) ----
   stepFor(p, dt, mul) {
+    if (p.downUntil > Date.now()) return { x: p.x, y: p.y };
     // moved away in one jump (respawn, jail, landing): back to the ground
     if (p.lv >= 300) { if (!SK.flyAt(this.map, p.x, p.y)) p.lv = 0; }
     else if (p.lv) { const S = p.lv > 100 ? this.map.stations[p.lv - 101] : this.map.metro.stations[(p.lv - 1) >> 1]; if (!S || Math.hypot(S.x - p.x, S.y - p.y) > 760) p.lv = 0; }
@@ -535,6 +538,41 @@ class AdventureRoom extends Room {
     const sec = this.railNow(), m = p.line === "metro", q = m ? SK.metroPose(this.map.metro, p.onTrain, sec) : SK.railPose(this.map, p.onTrain, sec);
     if (m) { const a = SK.metroAt(this.map.metro, q.s); p.x = a.x; p.y = a.y; p.a = a.h + (q.dir < 0 ? Math.PI : 0); } else { const a = SK.railAt(this.map, q.s, q.side); p.x = a.x; p.y = a.y; p.a = a.h + (q.dir < 0 ? Math.PI : 0); }
     return q;
+  }
+  // ---- fighting with free hands: punch, slap, kick, a chappal in the hand, or thrown ----
+  strike(id, k, a) {
+    const p = this.players.get(id), S = SK.STRIKES[k], now = Date.now(); a = Number(a) || 0;
+    if (!p || !S || !p.alive || p.weapon !== "kai" || p.car || p.onTrain != null || p.fly || p.arrested || p.jailUntil > now || now < (p.strikeAt || 0) - 60 || SK.inWater(this.map, p.x, p.y)) return;
+    if ((k === "chap" || k === "throw") !== !!p.ch) return;
+    p.strikeAt = now + S.cd; p.a = a; p.shieldUntil = Math.min(p.shieldUntil, now); this.emit({ type: "strike", id: p.id, k, a: +a.toFixed(2) });
+    this.blows = this.blows || []; this.blows.push({ p, k, S, a, t: now + S.at });
+  }
+  landBlows(now) {
+    if (!this.blows || !this.blows.length) return; const left = [];
+    for (const b of this.blows) {
+      if (now < b.t) { left.push(b); continue; } const { p, S, a, k } = b; if (!p.alive || !this.players.has(p.id)) continue;
+      if (k === "throw") { p.ch = 0; p.chBack = now + 5000; this.bullets.push({ id: this.nextId++, owner: p.id, x: p.x + Math.cos(a) * 26, y: p.y + Math.sin(a) * 26, vx: Math.cos(a) * 650, vy: Math.sin(a) * 650, left: S.r, dmg: 20, kind: "chappal", boom: 0, slow: 0, knock: 10 }); continue; }
+      let best = null, bd = S.r + C.PLAYER_R;
+      for (const q of this.players.values()) { if (q === p || !q.alive || q.car || q.onTrain != null || q.fly || (q.lv || 0) !== (p.lv || 0)) continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d < bd && (dx * Math.cos(a) + dy * Math.sin(a)) > d * 0.5) { bd = d; best = q; } }
+      if (best) { this.emit({ type: "ouch", id: best.id, by: p.id, k, x: Math.round(best.x), y: Math.round(best.y) }); this.damage(best, { owner: p.id, dmg: S.dmg, knock: S.knock, vx: Math.cos(a), vy: Math.sin(a) }, now); }
+    }
+    this.blows = left;
+  }
+  // take the chappal off the foot into the hand, or put it back on
+  chappal(id) { const p = this.players.get(id), now = Date.now(); if (!p || !p.alive || p.weapon !== "kai" || p.car) return { ok: false }; if (now < (p.chBack || 0)) return { ok: false, why: "gone", s: Math.ceil((p.chBack - now) / 1000) }; p.ch = p.ch ? 0 : 1; p.strikeAt = now + 650; this.emit({ type: "strike", id: p.id, k: "off", a: +p.a.toFixed(2) }); return { ok: true, on: p.ch }; }
+  // somebody on the street hit back
+  civHit(id) { const p = this.players.get(id), now = Date.now(); if (!p || !p.alive || p.car || now < (p.civHitAt || 0) || now < p.shieldUntil) return; p.civHitAt = now + 800; const d = Math.min(5, Math.max(0, p.hp - 15)); p.hurtAt = now; if (d) { p.hp -= d; this.emit({ type: "hit", id: p.id, by: null, x: Math.round(p.x), y: Math.round(p.y), dmg: d }); } }
+  // standing on the track when a train comes through
+  trainHits(now) {
+    const T = []; for (let i = 0; i < SK.RAIL.N; i++) { const q = SK.railPose(this.map, i, now / 1000); if (q.v > 60) { const c = SK.railAt(this.map, q.s, q.side); T.push([q, c]); } }
+    if (!T.length) return; const under = (x, y, r) => { for (const [q, c] of T) { if (Math.hypot(c.x - x, c.y - y) > 1000) continue; for (let d = -SK.RAIL.LEN / 2; d <= SK.RAIL.LEN / 2; d += 40) { const a = SK.railAt(this.map, q.s + d, q.side); if (Math.hypot(a.x - x, a.y - y) < 34 + r) { const h = a.h + (q.dir < 0 ? Math.PI : 0), sd = (x - a.x) * -Math.sin(h) + (y - a.y) * Math.cos(h) >= 0 ? 1 : -1; return { v: q.v, h, nx: -Math.sin(h) * sd, ny: Math.cos(h) * sd }; } } } return null; };
+    for (const p of this.players.values()) {
+      if (!p.alive || p.onTrain != null || p.fly || p.lv || now < (p.trainAt || 0) || p.jailUntil > now) continue; const c = p.car && this.cars.find((q) => q.id === p.car); if (c && (c.alt > 40 || c.driver !== p.id)) continue;
+      const h = under(p.x, p.y, c ? 30 : 12); if (!h) continue; p.trainAt = now + 2500; const f = Math.min(1, h.v / 600), ox = p.x, oy = p.y;
+      if (!c) { const w = SK.resolveCircle(this.map, p.x + h.nx * (110 + 70 * f) + Math.cos(h.h) * 190 * f, p.y + h.ny * (110 + 70 * f) + Math.sin(h.h) * 190 * f, C.PLAYER_R); p.x = w.x; p.y = w.y; p.downUntil = now + 2300; }
+      this.emit({ type: "train_hit", id: p.id, car: c ? 1 : 0, x: Math.round(ox), y: Math.round(oy), tx: Math.round(p.x), ty: Math.round(p.y), nx: +h.nx.toFixed(2), ny: +h.ny.toFixed(2), f: +f.toFixed(2) });
+      p.shieldUntil = 0; this.damage(p, { owner: null, dmg: Math.round((c ? 45 : 25 + 85 * f)) }, now);
+    }
   }
   // sit down on a beach chair; walking gets you up again
   sit(id, i) {
@@ -730,6 +768,11 @@ class AdventureRoom extends Room {
     this.raiseWanted(killer, now, 1);
   }
 
+  // knocked somebody out with bare hands: the third one within a minute and a half brings the police
+  civDown(id) {
+    const p = this.players.get(id), now = Date.now(); if (!p || p.bot || this.phase !== "playing" || p.jailUntil > now || p.arrested || now - (p.downAt || 0) < 700) return; p.downAt = now;
+    p.downs = (p.downs || []).filter((t) => now - t < 90000); p.downs.push(now); if (p.downs.length >= 3) { p.downs = []; if ((p.wanted || 0) < 2) this.raiseWanted(p, now, 1); }
+  }
   // stars: each one brings more police; at 3+ a helicopter joins
   raiseWanted(killer, now, add) {
     const before = killer.wanted === true ? 1 : (killer.wanted || 0);
@@ -1051,7 +1094,7 @@ class AdventureRoom extends Room {
     snap.places = this.map.landmarks.length;
     snap.w = this.weather;
     snap.tod = +this.tod.toFixed(3);
-    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
+    for (const p of snap.players) { const q = byId.get(p.id); if (!q) continue; if (q.lv) p.lv = q.lv; if (q.ch) p.ch = 1; if (q.line === "metro") p.mtr = 1; if (q.tk) p.tk = [q.tk.from, q.tk.to, q.tk.rode ? 1 : 0]; if (q.mt) p.mt = [q.mt.from, q.mt.to, q.mt.rode ? 1 : 0]; if (q.ro != null) p.ro = 1; if (q.ch) p.ch = 1; if (q.fk) p.fk = q.fk; if (q.fly) p.fl = q.fly; }
     for (const p of snap.players) { const q = byId.get(p.id); if (q && q.car) { p.cr = q.car; const c = this.cars.find((x) => x.id === q.car) || {}; p.s = Math.round(c.s || 0); p.cd = c.driver === q.id ? 1 : 0; } }
     snap.cars = this.cars.map((c) => [c.id, c.veh, Math.round(c.x), Math.round(c.y), +c.h.toFixed(3), Math.round(c.s), c.driver ? 1 : 0, c.rs || 0, c.pax.length, c.team || 0, Math.round(c.alt || 0), Math.round(c.fuel ?? 100)]);
     return snap;

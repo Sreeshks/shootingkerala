@@ -1325,3 +1325,50 @@ body.touch #leaveBtn, body.touch #fsBtn, body.touch #helpBtn, body.touch .room-p
 body.mode-adventure.driving.touch :is(#fireBtn, #fireBtnL, #reloadBtn, #swapBtn), body.mode-adventure.driving .crosshair { display: none !important; }
 /* the Leave button is a word, so it needs a pill, not a circle */
 body:not(.touch) #leaveBtn { width: auto; min-width: 40px; padding: 0 12px; border-radius: 99px; }
+
+/* ---------- walking, running, free hands ---------- */
+.stick { transition: border-color 0.15s; }
+.stick.run { border-color: var(--gold-lt); }
+.stick.run .knob { background: var(--gold-lt); }
+.run-lock { position: absolute; left: 50%; top: -46px; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; display: none; place-items: center; font-style: normal; background: rgba(0, 0, 0, 0.45); border: 2px solid rgba(255, 255, 255, 0.45); }
+.stick.run .run-lock { display: grid; }
+.stick.lock .run-lock { background: var(--gold); border-color: #fff; }
+.tbtn.fire.hand { font-size: 2.1rem !important; background: rgba(47, 107, 63, 0.75); }
+.tbtn.sel { background: var(--gold); border-color: #fff; }
+#chapBtn { right: 150px; bottom: 40px; font-size: 1.4rem; }
+#throwBtn { right: 212px; bottom: 40px; font-size: 1.4rem; }
+body:not(.mode-adventure) :is(#chapBtn, #throwBtn), body.driving :is(#chapBtn, #throwBtn) { display: none !important; }
+.dmg.comic { font-size: 1.7rem; color: #ffe04a; -webkit-text-stroke: 5px #7a1c10; paint-order: stroke fill; text-shadow: none; }
+@media (max-width: 1000px), (max-height: 560px) {
+  body.touch #chapBtn { right: calc(120px + var(--sr)); bottom: 22px; font-size: 1.25rem; }
+  body.touch #throwBtn { right: calc(176px + var(--sr)); bottom: 22px; font-size: 1.25rem; }
+}
+
+/* ---------- edit your own screen ---------- */
+.hud-off { display: none !important; }
+.hud-fade { opacity: var(--hud-o, 1) !important; }
+#hudEdit { position: fixed; inset: 0; z-index: 90; background: rgba(12, 28, 19, 0.62); touch-action: none; }
+.he-boxes { position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 32px 32px; }
+.he-box { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; border: 2px dashed rgba(251, 243, 223, 0.8); border-radius: 12px; background: rgba(31, 61, 43, 0.82); color: var(--cream); cursor: grab; touch-action: none; line-height: 1.1; text-align: center; }
+.he-box.round { border-radius: 50%; }
+.he-box span { font-size: 1.15rem; font-weight: 800; }
+.he-box small { font-size: 0.62rem; max-width: 100%; }
+.he-box.on { border: 3px solid var(--gold-lt); background: rgba(47, 107, 63, 0.95); z-index: 2; }
+.he-box.off { background: rgba(90, 20, 14, 0.85); text-decoration: line-through; }
+.he-bar { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 62vw); padding: 10px 14px; border-radius: 14px; background: var(--cream); color: var(--ink); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45); transition: opacity 0.15s; }
+.he-bar.dim { opacity: 0.12; pointer-events: none; }
+.he-top, .he-row { display: flex; align-items: center; gap: 8px; }
+.he-row { margin-top: 8px; }
+.he-name { flex: 1; min-width: 0; font-size: 1rem; }
+.he-row label { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.75rem; }
+.he-row input { width: 100%; accent-color: var(--green); min-height: 26px; }
+.he-bar button { min-height: 38px; padding: 4px 12px; border: 1px solid rgba(43, 29, 18, 0.25); border-radius: 10px; background: #fff; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.he-bar button:disabled, .he-row input:disabled { opacity: 0.4; }
+.he-tabs { display: flex; gap: 4px; }
+.he-bar .he-tabs .on { background: var(--green); color: #fff; }
+.he-end { justify-content: space-between; }
+.he-bar .he-save { background: var(--green); color: #fff; border-color: var(--green); padding: 4px 22px; }
+@media (orientation: portrait) { .he-bar { width: 92vw; } .he-row { flex-wrap: wrap; } }
+.he-top { cursor: move; touch-action: none; }
+.he-grip { font-style: normal; font-size: 1.3rem; color: var(--ink-2); }
+body.free-hands.mode-adventure .crosshair { opacity: 0.25; }

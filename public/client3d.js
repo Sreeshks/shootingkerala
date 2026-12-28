@@ -6,6 +6,7 @@ import { buildVehicle, TOWN_SIZE, seatRiders } from "./vehicles3d.js";
 import { buildPerson, buildGun, projectileMesh, buildProp, animatePerson, compactModel, prayPose, seatPerson } from "./person3d.js";
 import { buildStreetBuilding, setTownNight } from "./town3d.js";
 import { createStreetLife } from "./street3d.js";
+import { createHud } from "./hudedit.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
 import { buildRailTrain } from "./train3d.js";
@@ -193,7 +194,7 @@ function myLook() {
 const lobbyChar = createLobbyChar($("#lbChar"), myLook);
 $("#lbDress").onclick = () => openShop();
 window.addEventListener("loadout-change", () => lobbyChar.refresh());
-window.addEventListener("profile-loaded", () => { lobbyChar.refresh(); const w = $("#walletAmt"); if (w) w.textContent = store.get("wallet", 0); });
+window.addEventListener("profile-loaded", () => { hud.apply(); lobbyChar.refresh(); const w = $("#walletAmt"); if (w) w.textContent = store.get("wallet", 0); });
 // house-and-land plots: who owns which (everyone sees the owner's name on the gate)
 const plotOwners = new Map();
 socket.on("plot_update", (u) => { if (u && u.id) { plotOwners.set(u.id, u.name); drawPlotBoard(u.id); } });
@@ -257,6 +258,7 @@ gameMenu.addEventListener("click", (e) => { if (e.target === gameMenu) closeGame
 $("#gmMap").onclick = () => { closeGameMenu(); $("#mapBtn").click(); };
 $("#gmFs").onclick = () => { closeGameMenu(); toggleFullscreen(); };
 $("#gmHelp").onclick = () => { closeGameMenu(); $("#helpBtn").click(); };
+$("#gmHud").onclick = () => { closeGameMenu(); editHud(); };
 $("#gmCopy").onclick = () => $("#copyBtn").click();
 $("#gmSound").onclick = () => { muted = !muted; store.set("muted", muted); $("#gmSound").textContent = muted ? "🔇 Sound off" : "🔊 Sound on"; };
 $("#gmLeave").onclick = () => { closeGameMenu(); $("#leaveBtn").click(); };
@@ -489,6 +491,15 @@ function handleEvents(s) {
     switch (e.type) {
       case "shot": { const W = WEAPONS[e.w] || {}; if (e.id === myId && curMode === "adventure" && street && e.a != null && e.w !== "kai") street.shoot(e.x, e.y, e.a, W.range || 600); if (!W.thrown && !W.melee) fxFlash(e.x, e.y); sfx(W.thrown || W.melee ? "hop" : "shot", e.x, e.y); if (e.id === myId) kickCrosshair(); break; }
       case "spark": fxSpark(e.x, e.y); break;
+      case "strike": { const av = avatars.get(e.id); if (av && (e.id !== myId || e.k === "off")) { av.strike(e.k, e.a); if (e.k !== "off") sfx("swish", av.root.position.x, av.root.position.z); } break; }
+      case "ouch": { const av = avatars.get(e.id); if (av) av.strike("ouch"); sfx(e.k === "slap" || e.k === "chap" ? "slap" : "punch", e.x, e.y); comic(e.x, e.y, HITS[Math.floor(Math.random() * HITS.length)]); if (e.id === myId || e.by === myId) shake = Math.max(shake, e.id === myId ? 7 : 3); break; }
+      case "train_hit": {
+        const av = avatars.get(e.id), mineT = e.id === myId; sfx("boom", e.x, e.y); sfx("horn", e.x, e.y); fxPuff(e.x, e.y);
+        if (mineT) { shake = 16; killedByText = "🚆 A train hit you. Wait for the gate to open!"; }
+        pushFeed(`🚆 <b>${esc((findPlayer(e.id) || {}).n || "Someone")}</b> was hit by the train`, mineT ? "me" : "info"); if (e.car) break;
+        if (av) av.thrown = { t: 0, x: e.x, y: e.y, tx: e.tx, ty: e.ty, f: e.f }; if (mineT) { me.downTill = performance.now() + 2300; me.x = e.tx; me.y = e.ty; inputHist = []; visOff.x = visOff.y = 0; }
+        break;
+      }
       case "boom": fxBoom(e.x, e.y, e.r); sfx("boom", e.x, e.y); break;
       case "blocked": fxRing(e.x, e.y); break;
       case "zdie": {
@@ -736,6 +747,7 @@ scene.onBeforeRender = () => {
     onCarHit: (f) => { if (myDrive.ready) { myDrive.s *= 1 - f * 0.8; if (myDrive.vx != null) { myDrive.vx *= 1 - f * 0.8; myDrive.vy *= 1 - f * 0.8; } if (performance.now() - (onCarHitAt || 0) > 600) { onCarHitAt = performance.now(); sfx("hit"); shake = Math.max(shake, 6); } } },
     onCivKill: (x, y) => socket.emit("civkill", Math.round(x), Math.round(y)),
     speak: speakMl,
+    onCivPunch: (x, y) => { socket.emit("civ_hit"); sfx("punch", x, y); const av = avatars.get(myId); if (av) av.strike("ouch"); comic(me.x, me.y, HITS[Math.floor(Math.random() * HITS.length)]); shake = Math.max(shake, 5); },
   });
   {
     const live = inGame && curMode === "adventure" && latest;
@@ -1966,16 +1978,32 @@ class Avatar {
     this.bubbleUntil = performance.now() + 6000;
   }
 
+  // a blow, a flinch, or bending down for the chappal
+  strike(k, a) { this.person.userData.strike = k; if (a != null) { this.face = a; this.aimT = 2.2; } }
+  // hit by a train: through the air, down on the back, and up again if still alive
+  tumble(dt) {
+    const T = this.thrown; T.t += dt; const u = Math.min(1, T.t / 0.75), up = T.t > 1.75 ? Math.min(1, (T.t - 1.75) / 0.5) : 0, x = T.x + (T.tx - T.x) * u, y = T.y + (T.ty - T.y) * u, ps = PS();
+    this.root.visible = true; this.label.visible = false; this.shield.visible = false; this.gun.visible = false; this.root.scale.setScalar(ps); this.root.position.set(x, SK.heightAt(MAP, x, y) + (Math.sin(u * Math.PI) * (50 + 70 * T.f) + 7 * (1 - up)) * ps, y);
+    this.root.rotation.y = -Math.atan2(T.y - T.ty, T.x - T.tx); this.body.position.y = 0; this.body.rotation.z = (Math.PI / 2 + (u < 1 ? (1 - u) * -Math.PI * 2 * (T.f > 0.5 ? 1 : 0) : 0)) * (1 - up) * Math.min(1, u * 5);
+    animatePerson(this.person, this.walk, false, false, dt); if (T.t > 2.25) { this.thrown = null; this.body.rotation.z = 0; this.lastX = T.tx; this.lastY = T.ty; }
+  }
   update(p, dt, isMe, leader, nowP) {
+    if (this.thrown) { this.tumble(dt); return; }
     this.root.visible = !!p.al && p.tn == null;
     if (this.bubble) this.bubble.visible = performance.now() < this.bubbleUntil;
     if (!p.al) return;
     const swim = SK.inWater(MAP, p.x, p.y);
     const ps = PS(); if (this.ps !== ps) { this.ps = ps; this.root.scale.setScalar(ps); this.label.scale.set(105 / Math.sqrt(ps), 46 / Math.sqrt(ps), 1); }
     this.root.position.set(p.x, swim ? SK.heightAt(MAP, p.x, p.y) - 46 * ps : (MAP.floorAt ? MAP.floorAt(p) : SK.heightAt(MAP, p.x, p.y)) + (isMe ? jumpY(performance.now() - myJumpAt) : p.jp != null ? jumpY(p.jp + (Date.now() - latest.recv) - INTERP_DELAY) : 0), p.y);
-    this.root.rotation.y = -p.a;
-    const moved = Math.hypot(p.x - this.lastX, p.y - this.lastY);
+    const dxm = p.x - this.lastX, dym = p.y - this.lastY, moved = Math.hypot(dxm, dym);
+    // with free hands the body turns the way it walks; in a fight or with a weapon it faces the aim
+    if (curMode === "adventure" && p.w === "kai" && !p.pr) {
+      this.aimT = Math.max(0, (this.aimT || 0) - dt); if (this.face == null) this.face = p.a; let want = this.face; if (this.aimT > 0) want = isMe || moved < 0.2 ? this.face : p.a; else if (moved > dt * 25 && moved < 60) want = Math.atan2(dym, dxm);
+      if (this.aimT > 0 || moved > dt * 25) this.want = want; let da = ((this.want ?? this.face) - this.body3 + Math.PI * 3) % (Math.PI * 2) - Math.PI; if (!Number.isFinite(da)) { this.body3 = this.face; da = 0; } if (da < -Math.PI) da += Math.PI * 2; this.body3 += da * Math.min(1, dt * (this.aimT > 0 ? 22 : 11)); this.root.rotation.y = -this.body3;
+    } else { this.root.rotation.y = -p.a; this.face = this.body3 = this.want = p.a; }
+    this.person.userData.chapIn = !!p.ch;
     this.lastX = p.x; this.lastY = p.y;
+    if (isMe && curMode === "adventure") footstep(moved, dt, swim);
     this.walk += moved * 0.085 / ps;
     const walking = moved > 0.3 && moved < 60;
     // a gentle up-down twice per stride, plus the legs and arms of the walk cycle
@@ -2157,6 +2185,39 @@ function dmgText(x, y, txt, cls) {
   dmgLayer.appendChild(el);
   setTimeout(() => el.remove(), 760);
 }
+// fighting words over the head, comic-book style
+const HITS = ["പടേ!", "ഠേ!", "ഡിഷ്യും!", "പ്ടക്ക്!", "ഠപ്പേ!"];
+function comic(x, y, txt) {
+  tmpV.set(x, SK.heightAt(MAP, x, y) + 78, y).project(camera); if (tmpV.z > 1) return; const el = document.createElement("div"); el.className = "dmg comic"; el.textContent = txt; el.lang = "ml";
+  el.style.left = ((tmpV.x + 1) / 2) * innerWidth + (Math.random() * 50 - 25) + "px"; el.style.top = ((1 - tmpV.y) / 2) * innerHeight + "px"; el.style.rotate = `${Math.random() * 24 - 12}deg`; dmgLayer.appendChild(el); setTimeout(() => el.remove(), 760);
+}
+// ---------------- walking, running and free-hand fighting (Adventure) ----------------
+const gait = { run: 0, lock: false, step: 0, on: false }, fist = { at: 0, n: 0, last: 0, press: false, chapAt: 0, slap: false };
+function footstep(moved, dt, swim) { gait.step += moved; const v = moved / Math.max(dt, 0.001), L = v > 120 ? 34 : 23; if (gait.step > L) { gait.step = 0; if (!swim && v > 25 && performance.now() - myJumpAt > 600) sfx("step", null, null, v > 120 ? 1 : 0.45); } }
+const chapOn = () => { const m = latest && latest.players.find((p) => p.id === myId); return !!(m && m.ch); };
+const freeHands = () => { const m = latest && inGame && curMode === "adventure" && latest.phase === "playing" && latest.players.find((p) => p.id === myId); return m && m.al && !m.cr && m.tn == null && !m.fl && m.w === "kai" && !m.pr ? m : null; };
+function strikeNow(k) {
+  const m = freeHands(), now = performance.now(), S = SK.STRIKES[k]; if (!m || now < fist.at || now < (me.downTill || 0) || SK.inWater(MAP, me.x, me.y)) return; fist.at = now + S.cd; const T = k === "throw", R = T ? S.r : S.r + 26;
+  // aim help: the nearest person in front of the camera takes the blow
+  let a = view.yaw, ped = street ? street.aim(me.x, me.y, a, R) : null, bd = ped ? Math.hypot(ped.x - me.x, ped.z - me.y) : R, tx = ped && ped.x, ty = ped && ped.z;
+  for (const q of latest.players) { if (q.id === myId || !q.al || q.cr || q.tn != null) continue; const dx = q.x - me.x, dy = q.y - me.y, d = Math.hypot(dx, dy); if (d < bd && dx * Math.cos(a) + dy * Math.sin(a) > d * 0.35) { bd = d; tx = q.x; ty = q.y; ped = null; } }
+  if (tx != null) a = Math.atan2(ty - me.y, tx - me.x); socket.emit("strike", k, +a.toFixed(3)); const av = avatars.get(myId); if (av) av.strike(k, a); sfx("swish");
+  setTimeout(() => {
+    if (!inGame || !street) return; const land = () => { const h = !ped ? null : T ? ped.live && street.strike(ped.x - Math.cos(a) * 30, ped.z - Math.sin(a) * 30, a, 60, 1.5) : street.strike(me.x, me.y, a, R, S.dmg / 9); if (!h) return; sfx(k === "slap" || k === "chap" || T ? "slap" : "punch", h.x, h.z); comic(h.x, h.z, HITS[Math.floor(Math.random() * HITS.length)]); shake = Math.max(shake, h.down ? 6 : 3); hitMarker(); if (navigator.vibrate && isTouch) navigator.vibrate(h.down ? 45 : 18); if (h.down) socket.emit("civ_down"); };
+    if (T && ped) setTimeout(land, Math.hypot(ped.x - me.x, ped.z - me.y) / 650 * 1000); else land();
+  }, S.at);
+}
+function chapToggle() { const now = performance.now(); if (now < fist.chapAt || !freeHands()) return; fist.chapAt = now + 700; socket.emit("chappal", (r) => { if (r && r.why === "gone") pushFeed(`🩴 Your chappal comes back in ${r.s}s`, "info"); else if (r && r.ok) fist.at = Math.max(fist.at, performance.now() + 650); }); }
+function second() { strikeNow(chapOn() ? "throw" : "slap"); }
+// the main button: right, left, slap, kick. With a chappal in the hand it is always the chappal
+function fightInput(down) { if (down && freeHands()) { const now = performance.now(); if (now >= fist.at) { if (now - fist.last > 1500) fist.n = 0; fist.last = now; strikeNow(chapOn() ? "chap" : ["punchR", "punchL", "slap", "kick"][fist.n++ % 4]); } } }
+let handKey = "";
+function handButtons(m) {
+  const f = !!freeHands(), c = !!(m && m.ch), key = `${f}${c}${curMode}`; if (key === handKey) return; handKey = key; document.body.classList.toggle("free-hands", f && !c); if (curMode !== "adventure") return; $("#chapBtn").classList.toggle("hidden", !f); $("#throwBtn").classList.toggle("hidden", !f); $("#chapBtn").classList.toggle("sel", c); $("#throwBtn").textContent = c ? "🎯" : "🖐️"; $("#throwBtn").setAttribute("aria-label", c ? "Throw the chappal" : "Slap"); $("#fireBtn").textContent = f ? (c ? "🩴" : "👊") : "FIRE"; $("#fireBtn").classList.toggle("hand", f); $("#reloadBtn").classList.toggle("hidden", f);
+}
+// your own layout of the screen
+const hud = createHud({ isTouch, store, onToggle: (on) => { if (on && document.pointerLockElement) document.exitPointerLock(); keys.clear(); mouseDown = false; stopStick(); touchIn.fire = false; } });
+const editHud = () => hud.edit();
 let chTimer = 0;
 function kickCrosshair() { const c = $("#crosshair"); c.classList.add("fire"); clearTimeout(chTimer); chTimer = setTimeout(() => c.classList.remove("fire"), 90); }
 let hmTimer = 0;
@@ -2201,6 +2262,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR") wantReload = true;
   if (e.code === "KeyQ") { if (curMode === "police") wantAbility = true; else wantSwap = true; }
   if (e.code === "KeyE") pressE();
+  if (e.code === "KeyC" && curMode === "adventure" && !e.repeat) { audioInit(); chapToggle(); }
+  if (e.code === "KeyZ" && curMode === "adventure") strikeNow(chapOn() ? "chap" : "kick");
   if (e.code === "KeyV" && rideView.on) rideView.out = !rideView.out;
   if (e.code === "KeyX" && curMode === "adventure") { audioInit(); sfx("horn"); }
   if (e.code === "KeyB" && curMode === "adventure") socket.emit("taxi", (r) => { if (r && r.ok && r.cancelled) pushFeed("🚕 Taxi ride cancelled", "info"); });
@@ -2231,6 +2294,7 @@ cv.addEventListener("mousedown", (e) => {
   if (curMode === "race" || BOARD[curMode]) return;
   if (document.pointerLockElement !== cv) { cv.requestPointerLock?.(); return; }
   if (e.button === 0) mouseDown = true;
+  if (e.button === 2 && curMode === "adventure") second();
 });
 addEventListener("mouseup", () => (mouseDown = false));
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -2254,14 +2318,19 @@ function stickVec(t) {
   if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
   stickL.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
   touchIn.mx = dx / max; touchIn.my = dy / max;
+  if (curMode === "adventure") { gait.lock = t.clientY - cy < -max * 1.75 && Math.abs(t.clientX - cx) < max * 1.2; stickL.classList.toggle("lock", gait.lock); stickL.classList.toggle("run", Math.hypot(touchIn.mx, touchIn.my) > 0.84); }
 }
+function stopStick() { stickId = null; gait.lock = false; touchIn.mx = touchIn.my = 0; stickL.classList.remove("lock", "run"); stickL.firstElementChild.style.transform = ""; }
+// the stick can be moved anywhere: it owns the left side of the screen, or just the space around it when it sits elsewhere
+function onStick(t) { const r = stickL.getBoundingClientRect(); if (!r.width) return t.clientX < innerWidth * 0.42; if (r.left + r.width / 2 < innerWidth * 0.42) return t.clientX < innerWidth * 0.42; return Math.hypot(t.clientX - r.left - r.width / 2, t.clientY - r.top - r.height / 2) < r.width * 0.8; }
 addEventListener("touchstart", (e) => {
-  if (!inGame) return;
+  if (!inGame || hud.open) return;
   audioInit();
   for (const t of e.changedTouches) {
     if (t.target.closest && t.target.closest("button")) continue;
-    if (t.clientX < innerWidth * 0.42 && stickId == null) { stickId = t.identifier; stickVec(t); }
-    else if (t.clientX >= innerWidth * 0.42 && touchIn.lookId == null) { touchIn.lookId = t.identifier; touchIn.lx = t.clientX; touchIn.ly = t.clientY; }
+    const on = onStick(t);
+    if (on && stickId == null) { stickId = t.identifier; stickVec(t); }
+    else if (!on && touchIn.lookId == null) { touchIn.lookId = t.identifier; touchIn.lx = t.clientX; touchIn.ly = t.clientY; }
   }
 }, { passive: true });
 addEventListener("touchmove", (e) => {
@@ -2277,7 +2346,7 @@ addEventListener("touchmove", (e) => {
 }, { passive: true });
 const endTouch = (e) => {
   for (const t of e.changedTouches) {
-    if (t.identifier === stickId) { stickId = null; touchIn.mx = touchIn.my = 0; stickL.firstElementChild.style.transform = ""; }
+    if (t.identifier === stickId) { if (gait.lock) { stickId = null; touchIn.mx = 0; touchIn.my = -1; } else stopStick(); }
     if (t.identifier === touchIn.lookId) touchIn.lookId = null;
   }
 };
@@ -2297,6 +2366,8 @@ for (const id of ["#fireBtn", "#fireBtnL"]) {
   b.addEventListener("touchend", up); b.addEventListener("touchcancel", up);
 }
 $("#reloadBtn").onclick = () => (wantReload = true);
+$("#chapBtn").addEventListener("touchstart", (e) => { e.preventDefault(); audioInit(); chapToggle(); }, { passive: false }); $("#throwBtn").addEventListener("touchstart", (e) => { e.preventDefault(); audioInit(); second(); }, { passive: false });
+$("#chapBtn").onclick = () => chapToggle(); $("#throwBtn").onclick = () => second();
 $("#swapBtn").onclick = () => (wantSwap = true);
 $("#carBtn").onclick = () => pressE();
 $("#rideCam").onclick = () => { rideView.out = !rideView.out; };
@@ -2434,6 +2505,11 @@ function readInput() {
   let mx = f * cy - s * sy, my = f * sy + s * cy;
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
+  // Adventure: a normal push walks. Shift, or the stick pushed right out, runs
+  if (curMode === "adventure" && len > 0) {
+    const touch = !!(touchIn.mx || touchIn.my), q = Math.min(1, len), run = touch ? gait.lock || q > 0.84 : keys.has("ShiftLeft") || keys.has("ShiftRight"), want = performance.now() < (me.downTill || 0) || touch && q < 0.12 ? 0 : run ? 1 : touch ? SK.WALK * Math.min(1, 0.45 + q * 0.75) : SK.WALK;
+    gait.on = run && want > 0; gait.k = want ? want : 0; mx = mx / q * gait.k; my = my / q * gait.k;
+  } else gait.on = false;
   // aim: where the crosshair ray hits, seen from the gun
   let a = view.yaw;
   camera.getWorldDirection(camDir);
@@ -2464,7 +2540,7 @@ function updateCamera(dt) {
   lookDir.set(cyw * cp, -sp, syw * cp);
   const vx = me.x + visOff.x, vy = me.y + visOff.y;
   const ps = PS(), base = MAP.floorAt && meFloor() != null ? meFloor() : SK.heightAt(MAP, vx, vy);
-  camTarget.set(vx, (swim ? 44 : 90) * ps + base + jumpY(performance.now() - myJumpAt) * 0.5, vy).addScaledVector(right, 34 * ps);
+  camTarget.set(vx, (swim ? 44 : 90) * ps + base + jumpY(performance.now() - myJumpAt) * 0.5 + (gait.run > 0.05 ? Math.sin(performance.now() / 88) * 1.1 * ps * gait.run : 0), vy).addScaledVector(right, 34 * ps);
   let dist = 205 * ps;
   camRay.set(camTarget, lookDir.clone().negate());
   camRay.far = dist;
@@ -2498,6 +2574,11 @@ function sfx(kind, x, y, arg) {
   }
   if (x != null) { const d = Math.hypot(x - me.x, y - me.y); vol = 0.22 * Math.max(0, 1 - d / (kind === "whistle" ? 2600 : 1300)); if (vol < 0.01) return; }
   const t = actx.currentTime;
+  if (kind === "slap" || kind === "punch" || kind === "swish" || kind === "step") {
+    // a slap is a sharp crack, a punch a dull thud, a swish just air, a step a soft pat
+    const [len, type, fq, q, g0, pw] = { slap: [0.11, "bandpass", 1500, 0.8, 3.2, 5], punch: [0.13, "lowpass", 420, 0.7, 4, 3], swish: [0.16, "bandpass", 900, 1.4, 0.35, 1], step: [0.06, "lowpass", 480 + Math.random() * 160, 0.7, 0.42 * (arg || 1), 3] }[kind], n = Math.floor(actx.sampleRate * len), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (kind === "swish" ? Math.sin(Math.PI * i / n) : Math.pow(1 - i / n, pw)); const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(); s.buffer = buf; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(fq, t); if (kind === "swish") f.frequency.linearRampToValueAtTime(2200, t + len); g.gain.value = vol * g0; s.connect(f).connect(g).connect(actx.destination); s.start(t); return;
+  }
   if (kind === "shot" || kind === "boom") {
     const len = kind === "boom" ? 0.6 : 0.11, buf = actx.createBuffer(1, actx.sampleRate * len, actx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
@@ -2957,7 +3038,7 @@ function frame(nowP) {
   const driving = !!(mine && mine.cr);
   document.body.classList.toggle("driving", driving);
   document.body.classList.toggle("riding", driving && mine.cd === 0);
-  if (driving) { $("#lockHint").classList.add("hidden"); driveFrame(nowP, dt, mine); return; }
+  if (driving) { $("#lockHint").classList.add("hidden"); if (gait.lock) stopStick(); driveFrame(nowP, dt, mine); return; }
   myDrive.ready = false;
   const inp = readInput();
   if (mine) {
@@ -2990,9 +3071,9 @@ function frame(nowP) {
   }
   if (nowP - lastSend > 33) {
     const q = ++inputSeq;
-    let fire = inp.fire && !sbOpen;
+    let fire = inp.fire && !sbOpen; if (curMode === "adventure" && mine && mine.w === "kai") { fightInput(fire); fire = false; }
     if (curMode === "police") { const edge = fire && !lastFireDown; lastFireDown = fire; fire = edge || wantAbility; wantAbility = false; }
-    socket.emit("input", { q, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: +inp.a.toFixed(3), fire, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE, dg: curMode === "hide" ? myDg : undefined });
+    socket.emit("input", { q, mx: +inp.mx.toFixed(3), my: +inp.my.toFixed(3), a: +inp.a.toFixed(3), fire, reload: wantReload, sw: wantSwap, jump: wantJump, e: wantE, dg: curMode === "hide" ? myDg : undefined });
     wantJump = false; wantE = false;
     recordInput(q);
     wantReload = false; wantSwap = false; lastSend = nowP;
@@ -3031,7 +3112,7 @@ function frame(nowP) {
       const pool = specialPool[k];
       if (!pool[used[k]]) { pool[used[k]] = projectileMesh(k); scene.add(pool[used[k]]); }
       const m = pool[used[k]++];
-      m.visible = true; m.position.set(px, GUN_Y + 6, pz); m.rotation.set(nowP / 80, -a, nowP / 120);
+      m.visible = true; m.scale.setScalar(PS()); m.position.set(px, curMode === "adventure" ? SK.heightAt(MAP, px, pz) + 66 * PS() : GUN_Y + 6, pz); m.rotation.set(nowP / 80, -a, nowP / 120);
     } else {
       const m = bulletMesh(bi++);
       m.visible = true; m.position.set(px, GUN_Y + 2, pz); m.rotation.y = -a;
@@ -3054,6 +3135,9 @@ function frame(nowP) {
   if (polFx) updatePoliceFx(nowP);
   if (curMode === "adventure") { chatNearby(nowP); updateWeatherFx(dt); animateNpcs(nowP); renderCritters(nowP); updateMission(nowP); }
   updateFx(nowP);
+  // running widens the view a little
+  gait.run += ((gait.on && mine && mine.al ? 1 : 0) - gait.run) * Math.min(1, dt * 5); const fv = (innerWidth < innerHeight ? 75 : 62) + gait.run * 6; if (Math.abs(camera.fov - fv) > 0.04) { camera.fov = fv; camera.updateProjectionMatrix(); }
+  handButtons(mine);
   updateCamera(dt);
   paintFrame();
   drawMinimap();
@@ -3656,7 +3740,7 @@ function helpFor(mode) {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],
     zombie: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Jump", k("Space")], ["Tip", "Stay together; red dots on the minimap are zombies"], ...common],
     hide: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Turn into an object (hider)", k("1") + "…" + k("7")], ["Catch (seeker)", "Face it, get close, left click"], ["Jump", k("Space")], ["Free the mouse", k("Esc")], ...common],
-    adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
+    adventure: [["Walk", k("W") + k("A") + k("S") + k("D")], ["Run", "Hold " + k("Shift")], ["Fight (free hands)", "Click: punch, slap, kick · right-click: slap · " + k("Z") + " kick"], ["Chappal", k("C") + " take it off or put it on · click to hit · right-click to throw"], ["Look", "Mouse (click the game first)"], ["Jump", k("Space")], ["Take a job / open a shop", k("E") + " at the sign or shop"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out of a vehicle", k("E")], ["Drive", `${k("W")} gas · ${k("S")} brake · ${k("A")}${k("D")} steer`], ["Free the mouse", k("Esc")], ...common],
     police: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look", "Mouse"], ["Steal / jeep in & out", k("E")], ["Whistle (police) · Sprint (thief)", k("Q") + " or click"], ["Drive", k("W") + k("S") + " gas/brake, " + k("A") + k("D") + " steer"], ["Scoreboard", k("Tab")], ["Map", k("M")]],
     kutti: [["Aim (batting)", k("A") + " " + k("D") + " or drag"], ["Pop, then hit", k("Space") + " when the meter is high, " + k("Space") + " again in the air"], ["Run (fielding)", k("W") + k("A") + k("S") + k("D") + " or click a spot on the field"], ["Catch", "Be under the kutti when it lands"], ["Sound on/off", k("N")]],
     vallam: [["Row (thuzha)", k("Space") + " or click, on every drum beat"], ["Timing", "Tap when the shrinking ring meets the circle"], ["Together", "When your whole crew is on time, the boat surges"], ["Don't splash", "Extra taps between beats spoil the stroke"], ["Sound on/off", k("N")]],
@@ -3672,7 +3756,7 @@ function helpFor(mode) {
     shoot: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Jump", "⤒ button"], ["Reload / switch", "R / weapon button"], ["Map / scores", "🗺 / 🏆"]],
     zombie: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Shoot", "Hold FIRE"], ["Reload / switch", "R / weapon button"], ["Map", "🗺"]],
     hide: [["Move", "Left stick"], ["Look", "Drag the right side"], ["Turn into an object", "Object buttons at the bottom"], ["Catch", "CATCH button"], ["Jump", "⤒ button"], ["Map", "🗺"]],
-    adventure: [["Walk", "Left stick"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
+    adventure: [["Walk", "Left stick"], ["Run", "Push the stick right out. Slide it far up to keep running"], ["Fight (free hands)", "👊 punch, slap, kick · 🖐️ slap"], ["Chappal", "🩴 take it off or put it on · 🎯 throw it"], ["Look", "Drag the right side"], ["Jump", "⤒ button"], ["Take a job / open a shop", "The button that shows up near it"], ["Do the job", "Walk into the yellow light, stand still"], ["Get in / out", "🚗 button near a vehicle"], ["Drive", "◀ ▶ steer · GAS · BRAKE"], ["Map", "🗺"]],
     police: [["Move", "Left stick"], ["Look", "Drag on the right side"], ["Steal / jeep", "The action button"], ["Whistle / Sprint", "The big button"], ["Drive", "◀ ▶ GAS BRAKE"]],
     kutti: [["Aim", "Drag left or right"], ["Pop, then hit", "Tap POP when the meter is high, then ADI in the air"], ["Field", "Tap a spot to run there; be under the kutti to catch"]],
     vallam: [["Row", "Tap THUZHA (or anywhere) on every drum beat"], ["Timing", "When the ring meets the circle"], ["Together", "Your whole crew on time = faster"]],
@@ -3696,6 +3780,7 @@ function toggleHelp(force) {
   $("#help").classList.toggle("hidden", !open);
 }
 $("#helpBtn").onclick = () => toggleHelp();
+$("#hudBtn").onclick = () => { toggleHelp(); editHud(); };
 $("#helpClose").onclick = () => toggleHelp(false);
 $("#help").addEventListener("click", (e) => { if (e.target.id === "help") toggleHelp(false); });
 
