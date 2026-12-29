@@ -731,11 +731,16 @@ const _blueDay = new THREE.Color("#2f74c4"), _blueNight = new THREE.Color("#0206
 let lastSkyT = performance.now();
 // walking people and self-driving traffic (Adventure, while playing)
 let street = null, birds = null;
+const mapOver = () => !!(window.MapUI && MapUI.isFullOpen());      // the big map covers the view: the last picture stays behind it
+let freshPicture = true;      // HD draws the scene several times for one picture; the street, birds and grass move only once
 function paintFrame() {
+  if (mapOver()) { perf.t0 = 0; return; }
+  freshPicture = true;
   if (flying) flightCam(Math.min(0.05, (performance.now() - (flying.at || performance.now())) / 1000)), flying && (flying.at = performance.now()); if (!gfxLow) skyLight(renderer, scene, sky, performance.now()); draw(renderer, scene, camera, !isTouch && !gfxLow && inGame); }
 preloadPeople();
 const streetPeople = [];
 scene.onBeforeRender = () => {
+  if (!freshPicture) return; freshPicture = false;
   const now = performance.now(), dt = Math.min(0.1, (now - lastSkyT) / 1000); lastSkyT = now;
   const u = sky.uni, hz = scene.background && scene.background.isColor ? scene.background : SKY;
   u.horizon.value.copy(hz);
@@ -789,23 +794,31 @@ function setGfx(v, auto) {
   if (!auto) { gfx = v; store.set("gfx", v); }
   applyGfx();
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (b) setGfx(b.dataset.gfx); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (!b) return; if (perf.level) setLevel(0); perf.t0 = perf.was = perf.up = perf.hot = 0; perf.told = false; setGfx(b.dataset.gfx); });
+// ---- pictures a second: "auto", "60", or "30" (half the work, so a laptop stays cool) ----
+let fps = store.get("fps", "auto"), cool = fps === "30";
+function setCool(on) { cool = on; perf.t0 = perf.was = 0; document.querySelectorAll("[data-fps]").forEach((b) => b.classList.toggle("on", (b.dataset.fps === "30") === cool)); }
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-fps]"); if (b) { fps = b.dataset.fps; store.set("fps", fps); setCool(fps === "30"); } });
 applyGfx();
 // on "auto", keep an eye on the frame time all the while and give up one thing at a time when it is slow:
 // first grass and clouds, then sharpness, then how far you see. When it runs well for long, take a step back.
 const LEVELS = [{ res: 1, see: 1 }, { res: 1, see: 1, low: 1 }, { res: 0.82, see: 0.88, low: 1 }, { res: 0.7, see: 0.74, low: 1 }, { res: 0.58, see: 0.62, low: 1 }];
 const perf = { level: 0, see: 1, t0: 0, n: 0, sum: 0, last: 0, good: 0, up: 0, told: false, res: 1 };
+setCool(cool);
 const baseRatio = () => Math.min(window.devicePixelRatio || 1, isTouch ? (MAP.adventure ? 1.15 : 1.25) : MAP.adventure ? 1.5 : 2);
-function setLevel(l) { perf.level = l; const L = LEVELS[l]; perf.see = L.see; if (perf.res !== L.res) { perf.res = L.res; renderer.setPixelRatio(baseRatio() * L.res); } if (gfx === "auto" && !!L.low !== gfxLow) setGfx(L.low ? "low" : "high", true); }
+function setLevel(l) { perf.level = l; const L = LEVELS[l]; perf.see = L.see; if (perf.res !== L.res) { perf.res = L.res; renderer.setPixelRatio(baseRatio() * L.res); } const lite = !!L.low && (gfx === "auto" || l >= 2); if (gfx !== "low" && lite !== gfxLow) setGfx(lite ? "low" : "high", true); }
 function watchGfx(now) {
-  if (gfx === "high" || !MAP.adventure || !inGame || document.hidden) { perf.t0 = 0; if (perf.level && gfx === "high") setLevel(0); return; }
+  if (!MAP.adventure || !inGame || document.hidden) { perf.t0 = 0; return; }
   if (!perf.t0) { perf.t0 = now + 5000; perf.n = perf.sum = perf.good = 0; perf.last = now; return; }
   const d = now - perf.last; perf.last = now; if (now < perf.t0 || d > 400) return; perf.n++; perf.sum += d; if (perf.n < 100) return;
   const avg = perf.sum / perf.n; perf.n = perf.sum = 0; perf.avg = avg;
+  // a computer that cannot keep up (often because it got hot): an even 30 is smoother and cooler than an uneven 40
+  if (!isTouch && fps === "auto" && !cool) { perf.hot = avg > 23 ? (perf.hot || 0) + (avg > 34 ? 2 : 1) : 0; if (perf.hot >= 3) { perf.hot = 0; setCool(true); pushFeed("❄️ കൂൾ മോഡ് (30 FPS) ഓണായി · Controls-ൽ മാറ്റാം"); return; } if (perf.hot) return; }
+  if (cool) { if (avg > 40 && perf.level < LEVELS.length - 1) { setLevel(Math.max(2, perf.level + 1)); perf.good = 0; perf.up++; perf.t0 = now + 2500; } else if (avg < 35 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * Math.max(1, perf.up)) { setLevel(perf.level === 2 && gfx === "high" ? 0 : perf.level - 1); perf.good = 0; perf.t0 = now + 2500; } return; }
   // a phone that saves battery draws 30 pictures a second whatever we do: then giving things up is no use
   if (perf.was) { const w = perf.was; perf.was = 0; if (avg > w * 0.94 && avg > 31.5 && avg < 35.5) { perf.lock = 1; setLevel(Math.max(0, perf.level - 1)); return; } } if (perf.lock && avg < 37) return; perf.lock = 0;
-  if (avg > (isTouch ? 30 : 34) && perf.level < LEVELS.length - 1) { perf.was = avg; setLevel(Math.max(gfxLow && !perf.level ? 2 : 0, perf.level + 1)); perf.good = 0; perf.t0 = now + 2500; perf.up++; if (!perf.told && perf.level >= 1) { perf.told = true; pushFeed("⚙️ ഗ്രാഫിക്സ് ഫോണിനനുസരിച്ച് ക്രമീകരിച്ചു · Controls-ൽ മാറ്റാം"); } }
-  else if (avg < 19 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * perf.up) { setLevel(perf.level - 1); perf.good = 0; perf.t0 = now + 2500; }
+  if (avg > (isTouch ? 30 : 34) && perf.level < LEVELS.length - 1) { perf.was = avg; setLevel(Math.max((gfxLow || gfx === "high") && !perf.level ? 2 : 0, perf.level + 1)); perf.good = 0; perf.t0 = now + 2500; perf.up++; if (!perf.told && perf.level >= 1) { perf.told = true; pushFeed("⚙️ ഗ്രാഫിക്സ് ഫോണിനനുസരിച്ച് ക്രമീകരിച്ചു · Controls-ൽ മാറ്റാം"); } }
+  else if (avg < 19 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * perf.up) { setLevel(perf.level === 2 && gfx === "high" ? 0 : perf.level - 1); perf.good = 0; perf.t0 = now + 2500; }
 }
 // sun direction from the time of day (morning in the east, evening in the west), kept high enough for sane shadows
 function placeSun(x, z) {
@@ -1341,7 +1354,7 @@ function buildWorld(map, decoys = false) {
   renderer.shadowMap.enabled = !isTouch;
   // nothing beyond the fog needs drawing (adventure draws further for the LED boards; far chunks are hidden by distance)
   camera.far = map.adventure ? 16000 : map.theme.fog[1] + 300; camera.updateProjectionMatrix();
-  world.cullAt = 0; world.cells = null; world.loose = []; if (map.adventure) settleWorld();
+  world.cullAt = 0; world.sweepAt = 0; world.texs = null; world.cells = null; world.loose = []; if (map.adventure) settleWorld();
 }
 
 // Thousands of extra coconut palms, drawn as instanced meshes in 3000-unit squares
@@ -1916,17 +1929,26 @@ function settleWorld() {
   const cells = new Map(); for (const c of world.chunks) { c.on = c.mesh.parent === worldGroup; if (c.mesh.matrixAutoUpdate) { c.mesh.updateMatrix(); c.mesh.matrixAutoUpdate = false; } const k = Math.floor(c.x / CELL) + "," + Math.floor(c.z / CELL); let q = cells.get(k); if (!q) cells.set(k, (q = { x: (Math.floor(c.x / CELL) + 0.5) * CELL, z: (Math.floor(c.z / CELL) + 0.5) * CELL, r: 0, live: true, L: [] })); q.r = Math.max(q.r, c.r); q.L.push(c); }
   world.cells = [...cells.values()]; world.cullFrom = null;
 }
+// pictures (signs, boards, walls) of places left behind leave the graphics memory too; they are sent again when needed
+const TEX = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "alphaMap", "bumpMap", "lightMap"];
+const texOf = (o, add) => { for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) for (const k of TEX) if (m[k]) add(m[k]); };
+function sweepTextures() {
+  if (!world.texs) { world.texs = new Set(); const add = (t) => world.texs.add(t); for (const c of world.chunks) texOf(c.mesh, add); for (const c of world.loose) c.o.traverse((o) => texOf(o, add)); }
+  const used = new Set(), add = (t) => used.add(t); scene.traverse((o) => texOf(o, add));
+  for (const t of world.texs) if (!used.has(t) && !t.isRenderTargetTexture && renderer.properties.has(t)) t.dispose();
+}
 function unsettleWorld() { for (const c of world.chunks || []) if (!c.mesh.parent) worldGroup.add(c.mesh); for (const c of world.loose || []) if (!c.on) worldGroup.add(c.o); world.loose = []; world.cells = null; }
 function cullChunks() {
   const now = performance.now(); if (!MAP.adventure || !world.cells || now - world.cullAt < (isTouch ? 260 : 200)) return; world.cullAt = now;
   const lim = Math.min(scene.fog.far, camera.far) - 300, cx = camera.position.x, cz = camera.position.z, jump = !world.cullFrom || Math.hypot(cx - world.cullFrom[0], cz - world.cullFrom[1]) > 900; world.cullFrom = [cx, cz];
   let room = jump ? 1e9 : isTouch ? 14 : 60; const want = [];
-  const off = (c, d) => { c.on = false; worldGroup.remove(c.mesh); if (isTouch && !c.mesh.isInstancedMesh && d > lim) c.mesh.geometry.dispose(); };
+  const off = (c, d) => { c.on = false; worldGroup.remove(c.mesh); if (!c.mesh.isInstancedMesh && d > lim) c.mesh.geometry.dispose(); };
   for (const q of world.cells) {
     const dq = Math.hypot(q.x - cx, q.z - cz) - q.r - CELL * 0.72; if (dq > lim + 500) { if (q.live) { q.live = false; for (const c of q.L) if (c.on) off(c, 1e9); } continue; } q.live = true;
     for (const c of q.L) { const d = Math.hypot(c.x - cx, c.z - cz) - c.r, L = Math.min(lim, c.lim || lim); if (c.on) { if (d > L + 260) off(c, d); } else if (d < L) want.push([d, c]); }
   }
   if (want.length > room) want.sort((a, b) => a[0] - b[0]); for (const [, c] of want) { if (room-- <= 0) break; c.on = true; c.mesh.visible = true; worldGroup.add(c.mesh); }
+  if (now - (world.sweepAt || 0) > 20000) { if (world.sweepAt) sweepTextures(); world.sweepAt = now; }
   for (const c of world.loose) { const d = Math.hypot(c.o.position.x + c.dx - cx, c.o.position.z + c.dz - cz) - c.r, on = d < (c.r < 300 ? Math.min(lim, isTouch ? 2600 : 4600) : lim) + (c.on ? 300 : 0); if (on !== c.on) { c.on = on; if (on) worldGroup.add(c.o); else worldGroup.remove(c.o); } }
 }
 
@@ -2898,7 +2920,7 @@ function driveFrame(nowP, dt, mine) {
     }
     me.x = myDrive.x; me.y = myDrive.y;
   }
-  if (nowP - lastSend > 33) {
+  if (nowP - lastSend > 30) {
     socket.emit("input", { q: ++inputSeq, mx: 0, my: 0, a: +myDrive.h.toFixed(3), th: riding ? 0 : inp.th, st: riding ? 0 : inp.st, e: wantE, fire: false, cs: myDrive.ready && !riding ? [Math.round(myDrive.x * 10) / 10, Math.round(myDrive.y * 10) / 10, +myDrive.h.toFixed(3), Math.round(myDrive.s), Math.round(myDrive.alt || 0)] : undefined });
     wantE = false; lastSend = nowP;
   }
@@ -2967,7 +2989,7 @@ function raceFrame(nowP, dt) {
     }
     engineSet(meCar.s);
   }
-  if (nowP - lastSend > 33) { socket.emit("input", { th: inp.th, st: inp.st, reset: inp.reset }); lastSend = nowP; }
+  if (nowP - lastSend > 30) { socket.emit("input", { th: inp.th, st: inp.st, reset: inp.reset }); lastSend = nowP; }
 
   const players = interpPlayers();
   const seen = new Set();
@@ -3088,6 +3110,7 @@ const BOARD = { snakes: createSnakes(BG_DEPS), ludo: createLudo(BG_DEPS), onam: 
 const boardGame = () => BOARD[curMode] || null;
 function frame(nowP) {
   requestAnimationFrame(frame);
+  if (nowP - lastFrame < (cool ? 26 : 10.5)) return;      // fast screens (120, 144 Hz) do not need every picture
   const dt = Math.min(0.05, (nowP - lastFrame) / 1000);
   lastFrame = nowP;
   if (world.waters && world.waters[0]) world.waters[0].material.opacity = 0.8 + Math.sin(nowP / 900) * 0.04;
@@ -3138,7 +3161,7 @@ function frame(nowP) {
     else if (curMode === "hide") updateHideHud(mine);
     else if (curMode === "police") updatePoliceHud(mine);
   }
-  if (nowP - lastSend > 33) {
+  if (nowP - lastSend > 30) {
     const q = ++inputSeq;
     let fire = inp.fire && !sbOpen; if (curMode === "adventure" && mine && mine.w === "kai") { fightInput(fire); fire = false; }
     if (curMode === "police") { const edge = fire && !lastFireDown; lastFireDown = fire; fire = edge || wantAbility; wantAbility = false; }
@@ -3643,7 +3666,7 @@ function houseFrame(nowP, dt, mine) {
   if (mine.hs) { me.x = mine.x; me.y = mine.y; inputHist = []; visOff.x = visOff.y = 0; }
   else { reconcile(mine); const q = SK.stepLv(MAP, me, inp.mx, inp.my, dt, SK.tiredSpeed(mine.en) * (chatOpen ? 0 : 1), {}); me.x = q.x; me.y = q.y; }
   easeVis(dt);
-  if (nowP - lastSend > 33) { const q = ++inputSeq; socket.emit("input", { q, mx: +inp.mx.toFixed(3), my: +inp.my.toFixed(3), a: +inp.a.toFixed(3), fire: false, reload: false, sw: false, jump: wantJump, e: false }); wantJump = wantE = wantReload = wantSwap = false; recordInput(q); lastSend = nowP; }
+  if (nowP - lastSend > 30) { const q = ++inputSeq; socket.emit("input", { q, mx: +inp.mx.toFixed(3), my: +inp.my.toFixed(3), a: +inp.a.toFixed(3), fire: false, reload: false, sw: false, jump: wantJump, e: false }); wantJump = wantE = wantReload = wantSwap = false; recordInput(q); lastSend = nowP; }
   const at = { x: me.x + visOff.x, y: me.y + visOff.y }, tip = house.frame(dt, me, mine, latest, k);
   actKind = tip && tip[2] ? "house-in" : null; actStore = tip && tip[2]; $("#carTip").classList.toggle("hidden", !tip); $("#carBtn").classList.toggle("hidden", !actKind); if (tip) { $("#carTip").classList.add("travel"); if ($("#carTip").dataset.h !== tip[0]) { $("#carTip").dataset.h = tip[0]; } if ($("#carTip").innerHTML !== tip[0]) $("#carTip").innerHTML = tip[0]; if ($("#carBtn").textContent !== tip[1]) $("#carBtn").textContent = tip[1]; }
   if (phone) phone.frame(me, mine, latest, nowP);
@@ -3655,7 +3678,7 @@ function houseFrame(nowP, dt, mine) {
   }
   for (const [id, av] of avatars) if (!seen.has(id)) { av.dispose(); avatars.delete(id); }
   handButtons(mine); if (!(phone && phone.cam && phone.camera(camera))) house.camera(camera, dt, at.x, at.y);
-  house.scene.environment = scene.environment; house.scene.environmentIntensity = 0.35; renderer.render(house.scene, camera);
+  house.scene.environment = scene.environment; house.scene.environmentIntensity = 0.35; if (!mapOver()) renderer.render(house.scene, camera);
 }
 // a black screen with the place's name while the auto drives
 function fade(big, small) { let f = $("#fade"); if (!f) { f = document.createElement("div"); f.id = "fade"; document.body.appendChild(f); } clearTimeout(fadeT); if (big == null) { f.classList.remove("on"); return; } f.innerHTML = `<b>${esc(big)}</b><span>${esc(small || "")}</span>`; f.classList.add("on"); fadeT = setTimeout(() => f.classList.remove("on"), 6000); }

@@ -131,7 +131,9 @@
     sizeCanvas();
     centreOnMe(true);
     cancelAnimationFrame(fmRaf);
-    const loop = () => { if (!fmOpen) return; draw(); fmRaf = requestAnimationFrame(loop); };
+    // every frame only while the view moves; standing still, ten times a second is plenty
+    let at = 0, was = "";
+    const loop = () => { if (!fmOpen) return; const t = performance.now(), k = `${cam.x},${cam.y},${cam.s},${W},${H}`; if (k !== was || t - at > 100) { was = k; at = t; draw(); } fmRaf = requestAnimationFrame(loop); };
     loop();
   }
   function closeFull() { fmOpen = false; $("#fullmap").classList.add("hidden"); cancelAnimationFrame(fmRaf); pointers.clear(); }
