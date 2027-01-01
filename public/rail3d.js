@@ -1,7 +1,7 @@
 /* Runs the trains on the clock (shared/map.js knows where each one is at any second), slides the
    doors, and puts you on a seat inside: Kerala Express, Kochi Metro and the aeroplane cabin. */
 import * as THREE from "three";
-import { buildRailTrain, buildMetroTrain, metroDoors, buildCabin, rideLoad, RAIL_SEAT, METRO_SEAT, CABIN_SEAT } from "./train3d.js";
+import { destBoards, buildRailTrain, buildMetroTrain, metroDoors, buildCabin, rideLoad, RAIL_SEAT, METRO_SEAT, CABIN_SEAT } from "./train3d.js";
 
 const isTouch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 export function createTrains(MAP, SK, parent) {
@@ -21,7 +21,7 @@ export function createTrains(MAP, SK, parent) {
       for (let i = 0; i < N; i++) {
         const q = kind === "rail" ? SK.railPose(MAP, i, sec) : SK.metroPose(MAP.metro, i, sec), p = point(kind, q.s, q.side), d = Math.hypot(p.x - me.x, p.y - me.y), mine = ride && ride.kind === kind && ride.i === i; let g = pool[kind][i];
         if (d > far && !mine) { if (g && g.parent) parent.remove(g); continue; }
-        g = get(kind, i); if (!g.parent) parent.add(g); place(kind, g, q);
+        g = get(kind, i); if (!g.parent) parent.add(g); place(kind, g, q); if (kind === "rail" && g.userData.to !== q.dir) { g.userData.to = q.dir; destBoards(g, q.dir, MAP.stations[q.dir > 0 ? MAP.stations.length - 1 : 0]); }
         if (kind === "metro") { const o = q.at >= 0 ? Math.min(1, (SK.METRO.DWELL - q.left) / 1.4, q.left / 1.4) : 0; metroDoors(g, Math.max(0, o), q.side); }
         for (const c of g.userData.cars) { const near = Math.hypot(c.position.x - me.x, c.position.z - me.y) < (isTouch ? 900 : 1900); if (c.userData.px) c.userData.px.visible = near && c.userData.px.geometry.index != null && c !== inside; if (c.userData.inside) c.userData.inside.visible = near || d < 2600; }
         hum = Math.max(hum, (0.25 + q.v / 900) * Math.max(0, 1 - d / 1700) * (q.v > 5 ? 1 : 0.25)); if (mine) { live.pose = q; hum = 0.35 + q.v / 1600; }

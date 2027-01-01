@@ -13,6 +13,7 @@ import { storyMode } from "./story.js";
 import { phoneApp } from "./phone.js";
 import { homeApp } from "./home.js";
 import { createPad } from "./gamepad.js";
+import { createRailGuide, short as stName } from "./railguide.js";
 import { buildPoliceStation } from "./police3d.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
@@ -353,7 +354,7 @@ function bankCoins() {
 }
 
 function exitGame() {
-  bankCoins(); if (story) story.clear(); if (phone) phone.clear(); if (house) leaveHouse(true);
+  bankCoins(); if (story) story.clear(); if (guide) guide.off(); if (phone) phone.clear(); if (house) leaveHouse(true);
   inGame = false;
   socket.emit("leave");
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1278,7 +1279,7 @@ function buildWorld(map, decoys = false) {
     }
     flush();
     const dyn = (m) => { m.userData.keep = true; return add(m); };
-    world.stations = (map.stations || []).map((st, k) => buildStation(st, k, { add, dyn, SK, tileMat, gy: SK.heightAt(map, st.x, st.y), rake: (q) => buildRailTrain(q, true), vehicle: (v, q) => buildVehicle(v, ["#e8c21c", "#1f7a45", "#e8c21c", "#e8c21c", "#d9dde0"][q % 5], true) }));
+    world.stations = (map.stations || []).map((st, k) => buildStation(st, k, { stations: map.stations, add, dyn, SK, tileMat, gy: SK.heightAt(map, st.x, st.y), rake: (q) => buildRailTrain(q, true), vehicle: (v, q) => buildVehicle(v, ["#e8c21c", "#1f7a45", "#e8c21c", "#e8c21c", "#d9dde0"][q % 5], true) }));
     world.metro = map.metro ? buildMetro(map, { add, dyn, SK }) : null;
     world.rail = createTrains(map, SK, worldGroup);
     world.rivers = map.rivers ? buildRivers(map, { add: (m) => { m.userData.fixY = true; return add(m); }, dyn: (m) => { m.userData.fixY = true; return dyn(m); }, SK }) : null; world.woods = new Map();
@@ -2451,31 +2452,29 @@ let wantAbility = false, lastFireDown = false;
 let gateAt = 0;
 function gateStop(w) { const n = performance.now(); if (n - gateAt < 3500) return; gateAt = n; sfx("bell", null, null, 0.12); pushFeed({ rail: "🎫 Ticket holders only. Buy a ticket at the counter in the hall", metro: "Ⓜ️ Buy a ticket at the kiosk beside the gates first", tte: "🧑‍✈️ Show your ticket to the examiner (TTE) first", air: "✈️ Passengers only. Buy a ticket at the counter" }[w] || "", "info"); }
 // tickets, platforms, trains and flights: what the button does where you stand
+let guide = null;
 function ticketPrompt(m, k) {
   const tip = (html, btn, act) => { actKind = act || "none"; $("#carTip").classList.remove("hidden"); $("#carTip").classList.add("travel"); $("#carTip").innerHTML = html; $("#carBtn").classList.toggle("hidden", !btn); if (btn) $("#carBtn").textContent = btn; return true; };
+  const quiet = () => { actKind = "none"; $("#carTip").classList.add("hidden"); $("#carBtn").classList.add("hidden"); return true; };      // the station board (railguide.js) says the rest
   const sec = world.rail ? world.rail.sec : Date.now() / 1000, mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`, nm = (s) => `<b>${esc(s.name)}</b> <span lang="ml">${esc(s.ml)}</span>`;
   $("#rideCam").classList.toggle("hidden", !(m.tn != null || m.fl));
   if (m.fl) { const q = SK.flightPose(MAP.airports[m.fl[0]], m.fl[1], sec), to = MAP.airports[m.fk ? m.fk[1] : 0]; return tip(`✈️ ${q.phase === "boarding" ? "Boarding. The door closes soon" : q.phase === "takeoff" ? "Take-off!" : "Taxiing to the runway"} · to <b>${esc(to.name)}</b>`, "⏩ Skip to landing", "flyskip"); }
   if (m.tn != null) {
     const metro = !!m.mtr, q = metro ? SK.metroPose(MAP.metro, m.tn, sec) : SK.railPose(MAP, m.tn, sec), S = metro ? MAP.metro.stations : MAP.stations, t = metro ? m.mt : m.tk, dest = t && S[t[1]];
-    if (q.at >= 0) { const mine = t && t[1] === q.at; return tip(`${metro ? "🚇" : "🚆"} ${nm(S[q.at])} · ${mine ? "<b>your station!</b> " : ""}${k("E")} to get off (${Math.ceil(q.left)}s)`, mine ? "🚶 Get off here" : "🚶 Get off", "trainoff"); }
-    if (q.turn) return tip(`${metro ? "🚇" : "🚆"} The train is turning round for its way back`, "", "none");
-    return tip(`${metro ? "🚇 Next" : "🚆 Next stop"}: ${nm(S[Math.max(0, q.next)])} · ${mmss(q.left)}${dest ? ` · 🎫 ${esc(dest.name)}` : ""}`, "", "none");
+    if (q.at >= 0) { const mine = t && t[1] === q.at; return tip(`${metro ? "🚇" : "🚆"} <b lang="ml">${esc(stName(S[q.at]))}</b> · ${k("E")} ${mine ? "ഇറങ്ങാം ✓" : "ഇവിടെ ഇറങ്ങാം"}`, "🚶 ഇറങ്ങാം", "trainoff"); }
+    void dest; void mmss; return quiet();
   }
-  const side = (S, dir, here, t, metro) => {      // standing on a platform
-    if (!t) return tip("🎫 You need a ticket to travel", "", "none"); const want = Math.sign(t[1] - here); if (!want) return metro ? tip("🚇 Take the escalator or the stairs down to the street", "", "none") : null;
-    if (want !== dir) return tip(metro ? `↔️ Trains to ${nm(S[t[1]])} leave from the platform opposite. Go down and come up on the other side` : `↔️ Trains to ${nm(S[t[1]])} leave from <b>platform ${want > 0 ? 1 : 2}</b>. Cross by the foot bridge`, "", "none");
-    const e = metro ? SK.metroEta(MAP.metro, here, dir, sec) : SK.railEta(MAP, here, dir, sec);
-    return e <= 0 ? tip(`${metro ? "🚇 The metro" : "🚆 The Kerala Express"} is here! ${k("E")} to get in · to ${nm(S[t[1]])}`, "🚪 Get in", "board") : tip(`⏳ ${metro ? "Metro" : "Kerala Express"} to ${nm(S[t[1]])} in <b>${mmss(e)}</b>. Wait on the platform`, "", "none"); };
-  if (me.lv > 0 && me.lv < 100) { const h = (me.lv - 1) >> 1, dir = (me.lv - 1) & 1 ? -1 : 1, S = MAP.metro.stations[h], [u, v] = SK.mLoc(S, me.x, me.y); if (Math.abs(v) > 165) return tip(`Ⓜ️ ${nm(S)} · ${u > 0 ? "escalator" : "stairs"} ${dir > 0 ? "to platform 1" : "to platform 2"}`, "", "none"); return side(MAP.metro.stations, dir, h, m.mt, true); }
+  const side = (dir, here, t, metro) => {      // standing on a platform
+    if (!t || Math.sign(t[1] - here) !== dir) return quiet(); const S = metro ? MAP.metro.stations : MAP.stations, e = metro ? SK.metroEta(MAP.metro, here, dir, sec) : SK.railEta(MAP, here, dir, sec);
+    return e <= 0 ? tip(`${metro ? "🚇" : "🚆"} ${k("E")} കയറാം · <b lang="ml">${esc(stName(S[t[1]]))}</b>`, "🚪 കയറാം", "board") : quiet(); };
+  if (me.lv > 0 && me.lv < 100) { const h = (me.lv - 1) >> 1, dir = (me.lv - 1) & 1 ? -1 : 1, [, v] = SK.mLoc(MAP.metro.stations[h], me.x, me.y); return Math.abs(v) > 165 ? quiet() : side(dir, h, m.mt, true); }
   if (me.lv >= 300) return false;
-  if (me.lv > 100) return tip("🌉 Foot bridge", "", "none");
+  if (me.lv > 100) return quiet();
   const s = SK.yardAt(MAP, me.x, me.y);
   if (s >= 0) { const S = MAP.stations[s], u = me.x - S.x, v = me.y - S.y; if (SK.inYard(S, u, v)) {
-    if (m.ro) return tip("✅ Ticket checked. You can go out", "", "none");
-    if (Math.hypot(u - 300, v - 60) < 110 && !(m.tk && m.tk[0] === s && !m.tk[2] && u < 0)) return tip(`🧑‍✈️ TTE at the exit · ${k("E")} to show your ticket${m.tk ? "" : " (you have none)"}`, "🎫 Show ticket", "tte");
-    if (m.tk && m.tk[2] && m.tk[1] === s) return tip(`📍 You have arrived at ${nm(S)}. Show your ticket to the TTE at the exit${u < 0 ? " (cross the foot bridge)" : ""}`, "", "none");
-    return side(MAP.stations, u > 0 ? 1 : -1, s, m.tk, false) || false; } }
+    if (m.ro) return quiet();
+    const going = m.tk && m.tk[1] !== s; if (Math.hypot(u - 300, v - 60) < (going ? 60 : 110)) return tip(`🧑‍✈️ TTE · ${k("E")} ${m.tk ? "ടിക്കറ്റ് കാണിക്കാം" : "ടിക്കറ്റില്ല, ഫൈൻ അടയ്ക്കാം"}`, "🎫 TTE", "tte");
+    return going ? side(u > 0 ? 1 : -1, s, m.tk, false) : quiet(); } }
   if (m.fk) { const A = MAP.airports[m.fk[0]]; if (A && me.x > A.tx && me.x < A.tx + 135 && me.y > A.ty && me.y < A.ty + A.th) {
     let best = null; for (const slot of [0, 1]) { const q = SK.flightPose(A, slot, sec), g = slot ? 2 : 0; for (let t = 0; t < 230; t += 2) { const z = t ? SK.flightPose(A, slot, sec + t) : q; if (z.phase === "boarding" && z.dock > 0.95) { if (!best || t < best.t) best = { t, g, slot, y: A.y + A.stands[g] - 170 }; break; } } }
     if (best) { const near = Math.abs(me.y - best.y) < 260; return best.t < 1 ? near ? tip(`🛫 Gate ${best.g + 1} · boarding to <b>${esc(MAP.airports[m.fk[1]].name)}</b> · ${k("E")} to board`, "🛫 Board", "flyboard") : tip(`🛫 Boarding now at <b>Gate ${best.g + 1}</b>. Walk ${best.y < me.y ? "north" : "south"} along the glass`, "", "none") : tip(`⏳ Flight to <b>${esc(MAP.airports[m.fk[1]].name)}</b> boards at Gate ${best.g + 1} in <b>${mmss(best.t)}</b>`, "", "none"); } } }
@@ -3373,7 +3372,7 @@ function renderStore() {
     $("#stFoods").innerHTML = S.map((s, i) => { if (i === here) return ""; const f = SK.fare(metro ? "metro" : "rail", here, i); return `
       <button class="food" data-ticket="${i}" data-line="${metro ? "metro" : "rail"}" data-fare="${f}" ${wallet < f ? "data-poor" : ""}>
         <span class="fem">${metro ? "🚇" : "🚆"}</span><b>${esc(s.name)}</b><span lang="ml">${esc(s.ml)}</span>
-        <small>Platform ${i > here ? 1 : 2}</small><em>${f} 🪙</em>
+        <small lang="ml">പ്ലാറ്റ്ഫോം ${i > here ? 1 : 2} · ട്രെയിൻ ${((e) => e <= 0 ? "വന്നു" : Math.floor(e / 60) + ":" + String(Math.floor(e % 60)).padStart(2, "0"))(metro ? SK.metroEta(MAP.metro, here, i > here ? 1 : -1, world.rail ? world.rail.sec : Date.now() / 1000) : SK.railEta(MAP, here, i > here ? 1 : -1, world.rail ? world.rail.sec : Date.now() / 1000))}</small><em>${f} 🪙</em>
       </button>`; }).join("");
     $("#stMine").innerHTML = `<span class="mine on">${cur ? `🎫 Your ticket: ${esc(S[cur[0]].name)} → ${esc(S[cur[1]].name)}` : metro ? "Ⓜ️ Kochi Metro · buy, go up by escalator, get in" : "🚆 Buy a ticket, go in through the gate, wait on the platform"}</span>`;
     return;
@@ -3647,7 +3646,8 @@ function trainSound(what, a, st, mine, p) {
 let rideView = { on: false, out: false, h: 0 };
 const flyNow = (mine) => (mine && mine.fl ? SK.flightPose(MAP.airports[mine.fl[0]], mine.fl[1], world.rail ? world.rail.sec : Date.now() / 1000) : null);
 function rideCamera(mine) {
-  const fl = flyNow(mine), on = !!(world.rail && (fl || (world.rail.ride && mine && mine.tn != null))); if (!on) { if (rideView.on) { rideView.on = false; world.rail && world.rail.cabinOff(); camera.near = rideView.near; camera.updateProjectionMatrix(); } return false; }
+  const fl = flyNow(mine), on = !!(world.rail && (fl || (world.rail.ride && mine && mine.tn != null))); if (!on) { if (rideView.on) { rideView.on = false; const st = SK.yardAt(MAP, me.x, me.y); if (st >= 0) { view.yaw = me.y > MAP.stations[st].y ? -Math.PI / 2 : Math.PI / 2; view.pitch = 0.12; }      // look along the platform, not from inside the train
+    world.rail && world.rail.cabinOff(); camera.near = rideView.near; camera.updateProjectionMatrix(); } return false; }
   let h; if (fl) { h = world.rail.cabin(fl, camPos); if (rideView.out) world.rail.cabinOff(); } else h = world.rail.seat(camPos);
   if (!rideView.on) { rideView.on = true; rideView.near = camera.near; camera.near = 1.2; camera.updateProjectionMatrix(); view.yaw = h + (fl ? 0.9 : world.rail.ride.kind === "rail" ? 0.65 : -Math.PI / 2 + 0.5); view.pitch = 0.05; }
   else { let d = h - rideView.h; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; view.yaw += d; }
@@ -3718,6 +3718,7 @@ function updateWeatherFx(dt) {
   if (world.rail) {
     const sec = world.rail.clock(Date.now() + (clockOffset || 0)), mn = latest && latest.players.find((p) => p.id === myId), ride = mn && mn.tn != null ? { kind: mn.mtr ? "metro" : "rail", i: mn.tn } : null;
     world.rail.tick(sec, me, ride, trainSound); tickStations(world.stations, MAP, SK, sec, me, dt); tickMetro(world.metro, MAP, SK, sec, me);
+    if (!guide) guide = createRailGuide({ SK, scene, esc, k, isTouch, pad, hud: $("#hud") }); guide.tick(MAP, me, mn, sec, performance.now());
     SK.gatesTick(MAP, sec); tickGates(world.gates, sec, me, dt, () => sfx("bell", null, null, 0.08));
   }
   if (world.gpsBeam) {

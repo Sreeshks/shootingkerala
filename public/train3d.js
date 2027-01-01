@@ -87,6 +87,14 @@ export function buildRailTrain(i = 0, still = false) {
   g.userData.cars = cars; return g;
 }
 
+// where the train goes, written on both sides of every coach, above the windows and below them
+const boards = new Map(); let bHigh = null, bLow = null;
+export function destBoards(g, dir, st) {
+  if (!boards.has(dir)) { const c = document.createElement("canvas"); c.width = 1536; c.height = 96; const x = c.getContext("2d"); x.fillStyle = dir > 0 ? "#f6c81f" : "#f7f4ea"; x.fillRect(0, 0, 1536, 96); x.strokeStyle = "#151515"; x.lineWidth = 8; x.strokeRect(4, 4, 1528, 88); x.fillStyle = "#151515"; x.textBaseline = "middle"; x.font = "800 62px 'Baloo Chettan 2','Noto Sans Malayalam',sans-serif"; x.fillText(st.ml.replace(/ സെൻട്രൽ$/, ""), 40, 54, 640); x.textAlign = "right"; x.font = "800 56px Inter,sans-serif"; x.fillText(st.name.replace(/ (Station|Central)$/, "").replace("TVM", "Thiruvananthapuram").toUpperCase(), 1496, 52, 780); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; boards.set(dir, share(new THREE.MeshLambertMaterial({ map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0.25 }))); }
+  if (!bHigh) { bHigh = new THREE.PlaneGeometry(200, 12.5); bLow = new THREE.PlaneGeometry(208, 13); } const m = boards.get(dir);
+  for (const c of g.userData.cars) { if (!c.userData.inside) continue; if (!c.userData.dest) { c.userData.dest = []; for (const s of [-1, 1]) for (const [geo, y] of [[bHigh, 107.5], [bLow, 50]]) { const q = new THREE.Mesh(geo, m); q.position.set(0, y, s * (y > 60 ? 41.5 : 41.3)); q.rotation.y = s > 0 ? 0 : Math.PI; q.userData.keep = true; c.add(q); c.userData.dest.push(q); } } for (const q of c.userData.dest) q.material = m; }
+}
+
 // ---------------------------------------------------------------- the Kochi Metro
 const ML = 250, MD = [-82, 0, 82], DW = 21;
 export const METRO_SEAT = { x: 41, y: 50, z: 31, a: -Math.PI / 2 };

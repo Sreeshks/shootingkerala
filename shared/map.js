@@ -2582,7 +2582,7 @@
   }
   const METRO = { N: 5, DWELL: 15, TURN: 12, SPEED: 480, ACC: 110, CAR: 250, CARS: 3, OUT: 460 };
   // the Kerala Express: stops at all stations, runs out past the last one to turn round
-  const RAIL = { N: 8, DWELL: 22, TURN: 14, SPEED: 1000, ACC: 85, OUT: 0, TR: 60, SC: 1.25, LEN: 1540, P1: 106, P2: 276, PH: 38, HALF: 760, GATE: 330, DECK: 236 };
+  const RAIL = { N: 9, DWELL: 30, TURN: 14, SPEED: 1000, ACC: 85, OUT: 0, TR: 60, SC: 1.25, LEN: 1540, P1: 106, P2: 276, PH: 38, HALF: 760, GATE: 330, DECK: 236 };
   const hop = (D, v, a) => (D > v * v / a ? D / v + v / a : 2 * Math.sqrt(D / a));
   const hopAt = (D, v, a, t) => { const T = hop(D, v, a), tu = Math.min(v / a, T / 2); t = Math.max(0, Math.min(T, t)); if (t < tu) return a * t * t / 2; if (t > T - tu) return D - a * (T - t) * (T - t) / 2; return a * tu * tu / 2 + a * tu * (t - tu); };
   // M: { stations: [{ s }] }; O: METRO or RAIL. The whole timetable of one round trip
