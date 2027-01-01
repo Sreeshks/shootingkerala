@@ -81,6 +81,7 @@ export function phoneApp(d) {
 
   return {
     get cam() { return !!cam; }, get open() { return open; }, get call() { return call; },
+    look(x, y) { if (!cam) return; if (cam.back) { d.view.yaw += x * 0.005; cam.p = Math.max(-0.6, Math.min(0.6, cam.p + y * 0.004)); } else { cam.a += x * 0.006; cam.p = Math.max(-0.25, Math.min(0.5, cam.p + y * 0.003)); } },
     key(c) { if (cam) { if (c === "Escape" || c === "KeyO") camera(false); else if (c === "Space" || c === "Enter") snap(); else if (c === "KeyF") camUi.querySelector("[data-c=flip]").click(); else if (c === "KeyC") cam.pose = (cam.pose + 1) % POSES.length; return true; } if (c === "KeyO") { set(!open); return true; } if (open && c === "Escape") { set(false); return true; } return false; },
     event(e) { if (e.id !== d.myId()) return; if (e.type === "ride_here") { if (ride) ride.here = 1; sfx("horn"); d.feed("🛺 സുഗുണൻ എത്തി! ഓട്ടോയിൽ കയറൂ"); if (open) draw(); } else if (e.type === "ride_go") { d.pay(e.fare); ride = null; set(false); d.fade(`🛺 ${e.ml || e.name}`, `${e.name} · ${e.fare} 🪙`); sfx("horn"); } else if (e.type === "ride_end") { d.fade(null); d.feed(`🛺 ${esc(e.ml || e.name)} എത്തി. ഇറങ്ങിക്കോ!`); } },
     camera(c3) {

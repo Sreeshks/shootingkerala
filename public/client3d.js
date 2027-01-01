@@ -12,6 +12,7 @@ import { pooramGame } from "./pooram.js";
 import { storyMode } from "./story.js";
 import { phoneApp } from "./phone.js";
 import { homeApp } from "./home.js";
+import { createPad } from "./gamepad.js";
 import { buildPoliceStation } from "./police3d.js";
 import { buildStation, tickStations } from "./station3d.js";
 import { buildMetro, tickMetro } from "./metro3d.js";
@@ -787,14 +788,14 @@ const groundMats = new Set();
 function applyGfx() {
   sky.dome.visible = !gfxLow;
   for (const m of groundMats) { m.userData.lite = gfxLow; m.needsUpdate = true; }
-  document.querySelectorAll("[data-gfx]").forEach((b) => b.classList.toggle("on", (b.dataset.gfx === "low") === gfxLow));
+  document.querySelectorAll("[data-gfx]").forEach((b) => b.classList.toggle("on", b.dataset.gfx === gfx));
 }
 function setGfx(v, auto) {
   gfxLow = v === "low";
   if (!auto) { gfx = v; store.set("gfx", v); }
   applyGfx();
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (!b) return; if (perf.level) setLevel(0); perf.t0 = perf.was = perf.up = perf.hot = 0; perf.told = false; setGfx(b.dataset.gfx); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-gfx]"); if (!b) return; if (perf.level) setLevel(0); perf.t0 = perf.was = perf.up = perf.hot = 0; perf.told = false; if (fps === "auto" && cool) setCool(false); setGfx(b.dataset.gfx); });
 // ---- pictures a second: "auto", "60", or "30" (half the work, so a laptop stays cool) ----
 let fps = store.get("fps", "auto"), cool = fps === "30";
 function setCool(on) { cool = on; perf.t0 = perf.was = 0; document.querySelectorAll("[data-fps]").forEach((b) => b.classList.toggle("on", (b.dataset.fps === "30") === cool)); }
@@ -806,19 +807,20 @@ const LEVELS = [{ res: 1, see: 1 }, { res: 1, see: 1, low: 1 }, { res: 0.82, see
 const perf = { level: 0, see: 1, t0: 0, n: 0, sum: 0, last: 0, good: 0, up: 0, told: false, res: 1 };
 setCool(cool);
 const baseRatio = () => Math.min(window.devicePixelRatio || 1, isTouch ? (MAP.adventure ? 1.15 : 1.25) : MAP.adventure ? 1.5 : 2);
-function setLevel(l) { perf.level = l; const L = LEVELS[l]; perf.see = L.see; if (perf.res !== L.res) { perf.res = L.res; renderer.setPixelRatio(baseRatio() * L.res); } const lite = !!L.low && (gfx === "auto" || l >= 2); if (gfx !== "low" && lite !== gfxLow) setGfx(lite ? "low" : "high", true); }
+function setLevel(l) { perf.level = l; const L = LEVELS[l]; perf.see = L.see; if (perf.res !== L.res) { perf.res = L.res; renderer.setPixelRatio(baseRatio() * L.res); } const lite = !!L.low; if (gfx === "auto" && lite !== gfxLow) setGfx(lite ? "low" : "high", true); }
 function watchGfx(now) {
+  if (gfx !== "auto") return;      // chosen by hand: it stays as it is, however slow
   if (!MAP.adventure || !inGame || document.hidden) { perf.t0 = 0; return; }
   if (!perf.t0) { perf.t0 = now + 5000; perf.n = perf.sum = perf.good = 0; perf.last = now; return; }
   const d = now - perf.last; perf.last = now; if (now < perf.t0 || d > 400) return; perf.n++; perf.sum += d; if (perf.n < 100) return;
   const avg = perf.sum / perf.n; perf.n = perf.sum = 0; perf.avg = avg;
   // a computer that cannot keep up (often because it got hot): an even 30 is smoother and cooler than an uneven 40
   if (!isTouch && fps === "auto" && !cool) { perf.hot = avg > 23 ? (perf.hot || 0) + (avg > 34 ? 2 : 1) : 0; if (perf.hot >= 3) { perf.hot = 0; setCool(true); pushFeed("❄️ കൂൾ മോഡ് (30 FPS) ഓണായി · Controls-ൽ മാറ്റാം"); return; } if (perf.hot) return; }
-  if (cool) { if (avg > 40 && perf.level < LEVELS.length - 1) { setLevel(Math.max(2, perf.level + 1)); perf.good = 0; perf.up++; perf.t0 = now + 2500; } else if (avg < 35 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * Math.max(1, perf.up)) { setLevel(perf.level === 2 && gfx === "high" ? 0 : perf.level - 1); perf.good = 0; perf.t0 = now + 2500; } return; }
+  if (cool) { if (avg > 40 && perf.level < LEVELS.length - 1) { setLevel(Math.max(2, perf.level + 1)); perf.good = 0; perf.up++; perf.t0 = now + 2500; } else if (avg < 35 && perf.level > 0 && ++perf.good > 14 * Math.max(1, perf.up)) { setLevel(perf.level - 1); perf.good = 0; perf.t0 = now + 2500; } return; }
   // a phone that saves battery draws 30 pictures a second whatever we do: then giving things up is no use
   if (perf.was) { const w = perf.was; perf.was = 0; if (avg > w * 0.94 && avg > 31.5 && avg < 35.5) { perf.lock = 1; setLevel(Math.max(0, perf.level - 1)); return; } } if (perf.lock && avg < 37) return; perf.lock = 0;
-  if (avg > (isTouch ? 30 : 34) && perf.level < LEVELS.length - 1) { perf.was = avg; setLevel(Math.max((gfxLow || gfx === "high") && !perf.level ? 2 : 0, perf.level + 1)); perf.good = 0; perf.t0 = now + 2500; perf.up++; if (!perf.told && perf.level >= 1) { perf.told = true; pushFeed("⚙️ ഗ്രാഫിക്സ് ഫോണിനനുസരിച്ച് ക്രമീകരിച്ചു · Controls-ൽ മാറ്റാം"); } }
-  else if (avg < 19 && perf.level > (gfx === "low" ? 1 : 0) && ++perf.good > 14 * perf.up) { setLevel(perf.level === 2 && gfx === "high" ? 0 : perf.level - 1); perf.good = 0; perf.t0 = now + 2500; }
+  if (avg > (isTouch ? 30 : 34) && perf.level < LEVELS.length - 1) { perf.was = avg; setLevel(perf.level + 1); perf.good = 0; perf.t0 = now + 2500; perf.up++; if (!perf.told && perf.level >= 1) { perf.told = true; pushFeed("⚙️ ഗ്രാഫിക്സ് ഫോണിനനുസരിച്ച് ക്രമീകരിച്ചു · Controls-ൽ മാറ്റാം"); } }
+  else if (avg < 19 && perf.level > 0 && ++perf.good > 14 * perf.up) { setLevel(perf.level - 1); perf.good = 0; perf.t0 = now + 2500; }
 }
 // sun direction from the time of day (morning in the east, evening in the west), kept high enough for sane shadows
 function placeSun(x, z) {
@@ -2282,12 +2284,19 @@ let chTimer = 0;
 function kickCrosshair() { const c = $("#crosshair"); c.classList.add("fire"); clearTimeout(chTimer); chTimer = setTimeout(() => c.classList.remove("fire"), 90); }
 let hmTimer = 0;
 function hitMarker() { const c = $("#crosshair"); c.classList.add("hit"); clearTimeout(hmTimer); hmTimer = setTimeout(() => c.classList.remove("hit"), 160); }
-function hurtFlash() { const d = $("#hurt"); d.classList.remove("on"); void d.offsetWidth; d.classList.add("on"); }
+function hurtFlash() { pad.rumble(0.6, 180); const d = $("#hurt"); d.classList.remove("on"); void d.offsetWidth; d.classList.add("on"); }
 
 // ---------------- input ----------------
 const keys = new Set();
 let mouseDown = false, wantReload = false, wantSwap = false, wantJump = false, myJumpAt = -9999, wantE = false;
 let myDg = null;
+// Xbox and PlayStation controllers (gamepad.js)
+const pad = createPad({
+  inGame: () => inGame, mode: () => curMode, board: () => !!BOARD[curMode], chat: () => chatOpen, closeChat, sfx, second: () => { audioInit(); second(); }, hands: () => !!freeHands(), mission: () => !!(latest && latest.mission),
+  jailed: () => { const m = latest && latest.players && latest.players.find((p) => p.id === myId); return !!(m && m.jl > 0); }, photo: (x, y) => phone && phone.look(x, y),
+  look: (x, y) => { if (story && story.talking) return; view.yaw += x; view.pitch = Math.max(-0.35, Math.min(0.75, view.pitch + y)); },
+  disguise: (s) => { if (myRole !== "h") return; const L = SK.DISGUISES, i = L.findIndex((q) => q.id === myDg); setDisguise(L[(Math.max(i, s < 0 ? 0 : -1) + s + L.length) % L.length].id); },
+});
 function setDisguise(id) { myDg = id; renderDgBar(); sfx("coin"); }
 function renderDgBar() {
   $("#dgBar").innerHTML = SK.DISGUISES.map((d) => `<button class="dg ${d.id === myDg ? "on" : ""}" data-dg="${d.id}" title="${d.name} (${d.key})"><span>${d.emoji}</span><small>${isTouch ? d.name : d.key}</small></button>`).join("");
@@ -2553,6 +2562,7 @@ function readRaceInput() {
   if (keys.has("KeyD") || keys.has("ArrowRight") || raceBtn.R) st += 1;
   const reset = wantReload || raceBtn.reset;
   wantReload = false; raceBtn.reset = false;
+  th = Math.max(-1, Math.min(1, th + pad.th)); st = Math.max(-1, Math.min(1, st + pad.st));
   return { th, st, reset };
 }
 $("#scoreBtn").onclick = () => openSb(!sbOpen);
@@ -2568,13 +2578,14 @@ function readInput() {
   if (keys.has("KeyA") || keys.has("ArrowLeft")) s -= 1;
   if (keys.has("KeyD") || keys.has("ArrowRight")) s += 1;
   if (touchIn.mx || touchIn.my) { f = -touchIn.my; s = touchIn.mx; }
+  const padded = !!(pad.mx || pad.my); if (padded) { f = -pad.my; s = pad.mx; }
   const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
   let mx = f * cy - s * sy, my = f * sy + s * cy;
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   // Adventure: a normal push walks. Shift, or the stick pushed right out, runs
   if (curMode === "adventure" && len > 0) {
-    const touch = !!(touchIn.mx || touchIn.my), q = Math.min(1, len), run = touch ? gait.lock || q > 0.84 : keys.has("ShiftLeft") || keys.has("ShiftRight"), want = performance.now() < (me.downTill || 0) || touch && q < 0.12 ? 0 : run ? 1 : touch ? SK.WALK * Math.min(1, 0.45 + q * 0.75) : SK.WALK;
+    const touch = padded || !!(touchIn.mx || touchIn.my), q = Math.min(1, len), run = touch ? gait.lock || pad.run || q > 0.84 : keys.has("ShiftLeft") || keys.has("ShiftRight"), want = performance.now() < (me.downTill || 0) || touch && q < 0.12 ? 0 : run ? 1 : touch ? SK.WALK * Math.min(1, 0.45 + q * 0.75) : SK.WALK;
     gait.on = run && want > 0; gait.k = want ? want : 0; mx = mx / q * gait.k; my = my / q * gait.k;
   } else gait.on = false;
   // aim: where the crosshair ray hits, seen from the gun
@@ -2586,7 +2597,7 @@ function readInput() {
   const target = hit ? hit.point : camera.position.clone().addScaledVector(camDir, 2000);
   if (Math.hypot(target.x - me.x, target.z - me.y) > 40) a = Math.atan2(target.z - me.y, target.x - me.x);
   if (story && story.talking || phone && phone.cam) return { mx: 0, my: 0, a, fire: false };
-  const fire = isTouch ? touchIn.fire : mouseDown && document.pointerLockElement === cv;
+  const fire = pad.fire || (isTouch ? touchIn.fire : mouseDown && document.pointerLockElement === cv);
   return { mx, my, a, fire };
 }
 function aimTargets() {
@@ -3875,9 +3886,14 @@ function updateAdvHud(mine) {
 }
 
 // ---------------- controls help ----------------
-const k = (x) => x.split("+").map((t) => `<kbd>${t}</kbd>`).join(" ");
+let plainKeys = false;      // the help lists the keyboard; hints in the game name the controller when one is in use
+const k = (x) => x.split("+").map((t) => `<kbd>${plainKeys ? t : pad.glyph(t)}</kbd>`).join(" ");
 function helpRows(rows) { return `<ul>${rows.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join("")}</ul>`; }
 function helpFor(mode) {
+  plainKeys = true; try { helpBody(mode); } finally { plainKeys = false; }
+  $("#helpBody").insertAdjacentHTML(pad.here() ? "afterbegin" : "beforeend", `<div><h3>🎮 Xbox / PlayStation</h3>${helpRows(pad.help(mode))}</div>`);
+}
+function helpBody(mode) {
   const common = [["Full map", k("M")], ["Scoreboard (hold)", k("Tab")], ["Controls (this)", k("H")], ["Sound on/off", k("N")]];
   const pc = {
     shoot: [["Move", k("W") + k("A") + k("S") + k("D")], ["Look / aim", "Mouse (click the game first)"], ["Shoot", "Left click"], ["Jump", k("Space")], ["Reload", k("R")], ["Switch weapon", k("Q")], ["Free the mouse", k("Esc")], ...common],

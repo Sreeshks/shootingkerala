@@ -350,6 +350,8 @@
     onSelect(fn) { onChange = fn; },
     refresh: renderCards,
     openFull, closeFull, toggleFull,
+    // a controller: dx, dy in screen pixels, z = how fast to zoom in (+) or out (-)
+    pad(dx, dy, z) { if (!fmOpen) return; if (z) zoomAt(Math.exp(z), W / 2, H / 2); cam.x += dx / cam.s; cam.y += dy / cam.s; clampCam(); },
     isFullOpen: () => fmOpen,
   };
 })();
